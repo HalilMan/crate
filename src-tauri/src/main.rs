@@ -66,7 +66,25 @@ fn start_backend_services(
         }
     });
     spawn_library_watcher(db.clone(), cfg_arc.clone(), events_tx.clone());
-    spawn_download_orchestrator(db, cfg_arc, slskd, slskd_limiter, events_tx);
+    spawn_download_orchestrator(db, cfg_arc, slskd, slskd_limiter, events_tx.clone());
+
+    let radar_catalog = state.catalog.clone();
+    let radar_events = events_tx;
+    rt.spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_secs(90)).await;
+        let mut interval = tokio::time::interval(std::time::Duration::from_secs(6 * 3600));
+        loop {
+            interval.tick().await;
+            if let Ok(res) = crate::missing::radar::compute_new_drops(&radar_catalog, true).await {
+                if !res.releases.is_empty() {
+                    let _ = radar_events.send(serde_json::json!({
+                        "type": "radar_new_drops",
+                        "data": { "count": res.releases.len() }
+                    }));
+                }
+            }
+        }
+    });
 }
 
 fn focus_main_window(app: &tauri::AppHandle) {

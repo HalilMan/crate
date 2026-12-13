@@ -6,6 +6,8 @@ import { mediaUrl } from '../state/connection';
 import type { CatalogAlbumResult } from '../api/types';
 import { InlineAlbumAction } from '../components/InlineDownloadControl';
 import { SegmentedControl } from '../components/SegmentedControl';
+import { AlbumGridSkeleton, DetailHeaderSkeleton } from '../components/Skeletons';
+import { useAmbientArtworkColor } from '../lib/artworkColor';
 import {
   albumOptimisticKey,
   findJobsForAlbum,
@@ -121,6 +123,7 @@ export function ArtistDetailPage({
   const headerArt = effectiveLocalId
     ? mediaUrl(`/api/v1/artwork/artist/${effectiveLocalId}`)
     : (catalogQuery.data?.artist.image_url ?? null);
+  const ambientRgb = useAmbientArtworkColor(headerArt);
 
   const catalogLists = catalogQuery.data
     ? {
@@ -132,10 +135,30 @@ export function ArtistDetailPage({
     : null;
 
   const gridClass = gridColsForCardSize(cardSize);
+  const isInitialLoading =
+    (localDirectQuery.isLoading || catalogQuery.isLoading) && !localData && !catalogQuery.data;
+
+  if (isInitialLoading) {
+    return (
+      <div className="space-y-6">
+        <DetailHeaderSkeleton />
+        <AlbumGridSkeleton count={6} gridClass={gridClass} />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
-      <div className="relative overflow-hidden rounded-2xl border border-[#f3efe6]/[0.08] bg-[#151412] p-6">
+      <div
+        className="relative overflow-hidden rounded-2xl border border-[#f3efe6]/[0.08] bg-[#151412] p-6"
+        style={
+          ambientRgb
+            ? {
+                backgroundImage: `radial-gradient(ellipse 80% 90% at 15% 20%, rgba(${ambientRgb}, 0.14), transparent 70%)`,
+              }
+            : undefined
+        }
+      >
         {headerArt && (
           <img
             src={headerArt}
@@ -218,8 +241,10 @@ export function ArtistDetailPage({
               >
                 <div className="aspect-square overflow-hidden rounded-lg bg-[#151412] ring-1 ring-[#f3efe6]/[0.08]">
                   <img
-                    src={mediaUrl(`/api/v1/artwork/album/${alb.id}`) ?? ''}
+                    src={mediaUrl(`/api/v1/artwork/album/${alb.id}?size=320`) ?? ''}
                     alt={alb.title}
+                    loading="lazy"
+                    decoding="async"
                     onError={(e) => {
                       e.currentTarget.style.display = 'none';
                     }}
@@ -287,6 +312,8 @@ export function ArtistDetailPage({
                         <img
                           src={alb.cover_url}
                           alt={alb.title}
+                          loading="lazy"
+                          decoding="async"
                           className="h-full w-full object-cover transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03]"
                         />
                       )}

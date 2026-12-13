@@ -3,7 +3,7 @@ use crate::db::DownloadJob;
 use crate::forensics::ForensicsReport;
 use crate::importer::lyrics::fetch_and_save_lyrics_if_missing;
 use crate::importer::tagger::{tag_and_import_file, ImportMetadata};
-use crate::library::scanner::scan_library;
+use crate::library::scanner::{scan_library, upsert_single_local_file};
 use crate::missing::diff::remove_imported_track_from_missing_cache;
 use crate::server::state::{ApiError, AppState};
 use crate::soulseek::client::SlskdClient;
@@ -603,8 +603,27 @@ pub async fn approve_suspect_job(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let job = load_job_by_id(&st.db, &id).await?;
     let cfg = st.cfg.read().unwrap().clone();
-    import_single_suspect_job(&st, &cfg, &job).await?;
-    let _ = scan_library(st.db.clone(), cfg, st.events.clone()).await;
+    let dest = import_single_suspect_job(&st, &cfg, &job).await?;
+    let audit_override = job
+        .forensics_json
+        .as_deref()
+        .and_then(|s| serde_json::from_str::<ForensicsReport>(s).ok())
+        .map(|rep| (rep.recommended_quality_tier().to_string(), job.forensics_json.clone()));
+    if upsert_single_local_file(
+        st.db.clone(),
+        cfg.clone(),
+        dest,
+        job.replace_local_track_id,
+        audit_override,
+        st.events.clone(),
+    )
+    .await
+    .ok()
+    .flatten()
+    .is_none()
+    {
+        let _ = scan_library(st.db.clone(), cfg, st.events.clone()).await;
+    }
     let _ = st
         .events
         .send(serde_json::json!({ "type": "import_complete", "data": { "id": id } }));
@@ -634,15 +653,40 @@ pub async fn approve_all_suspect_jobs(
     let cfg = st.cfg.read().unwrap().clone();
     let mut approved = 0usize;
     let mut errors: Vec<String> = Vec::new();
+    let mut fallback_full_scan = false;
     for job in jobs {
         match import_single_suspect_job(&st, &cfg, &job).await {
-            Ok(_) => approved += 1,
+            Ok(dest) => {
+                approved += 1;
+                let audit_override = job
+                    .forensics_json
+                    .as_deref()
+                    .and_then(|s| serde_json::from_str::<ForensicsReport>(s).ok())
+                    .map(|rep| (rep.recommended_quality_tier().to_string(), job.forensics_json.clone()));
+                if upsert_single_local_file(
+                    st.db.clone(),
+                    cfg.clone(),
+                    dest,
+                    job.replace_local_track_id,
+                    audit_override,
+                    st.events.clone(),
+                )
+                .await
+                .ok()
+                .flatten()
+                .is_none()
+                {
+                    fallback_full_scan = true;
+                }
+            }
             Err(e) => errors.push(format!("{}: {}", job.target_track, e)),
         }
     }
 
     if approved > 0 {
-        let _ = scan_library(st.db.clone(), cfg, st.events.clone()).await;
+        if fallback_full_scan {
+            let _ = scan_library(st.db.clone(), cfg, st.events.clone()).await;
+        }
         let _ = st
             .events
             .send(serde_json::json!({ "type": "import_complete", "data": { "approved": approved } }));

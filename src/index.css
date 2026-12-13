@@ -177,18 +177,35 @@
   transition:
     transform 180ms var(--ease-crate),
     background-color 150ms var(--ease-crate),
-    border-color 150ms var(--ease-crate);
+    border-color 150ms var(--ease-crate),
+    box-shadow 180ms var(--ease-crate);
 }
 
 .crate-card:hover {
   transform: translateY(-2px);
 }
 
+@keyframes crate-skeleton-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+.crate-skeleton {
+  animation: crate-skeleton-pulse 1.5s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .crate-view-enter,
   .crate-backdrop-in,
   .crate-modal-in,
-  .crate-drawer-in {
+  .crate-drawer-in,
+  .crate-sheet-in,
+  .crate-skeleton {
     animation: none !important;
   }
   .crate-press,
@@ -202,7 +219,9 @@
 html[data-reduce-motion="true"] .crate-view-enter,
 html[data-reduce-motion="true"] .crate-backdrop-in,
 html[data-reduce-motion="true"] .crate-modal-in,
-html[data-reduce-motion="true"] .crate-drawer-in {
+html[data-reduce-motion="true"] .crate-drawer-in,
+html[data-reduce-motion="true"] .crate-sheet-in,
+html[data-reduce-motion="true"] .crate-skeleton {
   animation: none !important;
 }
 

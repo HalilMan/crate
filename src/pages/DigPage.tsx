@@ -17,6 +17,7 @@ import { usePlayerStore } from '../components/MiniPlayerBar';
 import { QualityBadge } from '../components/QualityBadge';
 import { PlaylistImportModal } from '../components/PlaylistImportModal';
 import { SegmentedControl } from '../components/SegmentedControl';
+import { AlbumGridSkeleton, TrackListSkeleton } from '../components/Skeletons';
 import {
   albumOptimisticKey,
   findJobForTrack,
@@ -220,6 +221,7 @@ export function DigPage({
           <DigIcon className="pointer-events-none absolute left-3.5 top-1/2 h-4.5 w-4.5 -translate-y-1/2 text-[#6e675e]" />
           <input
             ref={inputRef}
+            data-crate-search="true"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder={
@@ -245,6 +247,13 @@ export function DigPage({
           {catalogError && (
             <div className="rounded-xl border border-[#e8482c]/30 bg-[#e8482c]/10 p-3.5 text-[13.5px] text-[#e8482c]">
               Catalog error: {(catalogError as Error).message}
+            </div>
+          )}
+
+          {catalogFetching && !catalogData && (
+            <div className="space-y-6">
+              <AlbumGridSkeleton count={6} gridClass={`grid ${gridClass}`} />
+              <TrackListSkeleton rows={6} />
             </div>
           )}
 
@@ -274,6 +283,8 @@ export function DigPage({
                             <img
                               src={art.image_url}
                               alt={art.name}
+                              loading="lazy"
+                              decoding="async"
                               className="h-full w-full object-cover transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03]"
                             />
                           ) : (

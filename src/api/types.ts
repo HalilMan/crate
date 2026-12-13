@@ -447,3 +447,24 @@ export interface AuditSummary {
   verified_cd_count: number;
   unverified_flac_count: number;
 }
+
+export interface RadarRelease {
+  provider: string;
+  id: string;
+  title: string;
+  artist_id: string;
+  artist_name: string;
+  local_artist_id: number;
+  cover_url: string | null;
+  release_type: string;
+  release_date: string;
+  days_ago: number;
+  track_count: number | null;
+  explicit: boolean;
+}
+
+export interface RadarResponse {
+  generated_at: number;
+  followed_artists: number;
+  releases: RadarRelease[];
+}

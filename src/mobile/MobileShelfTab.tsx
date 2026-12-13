@@ -1,11 +1,17 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CloudOff, Disc3, Download, Loader2, RefreshCw, Search } from 'lucide-react';
 import { api } from '../api/client';
 import { QualityBadge } from '../components/QualityBadge';
 import { SegmentedControl } from '../components/SegmentedControl';
+import { AlbumGridSkeleton } from '../components/Skeletons';
 import { mediaUrl, useConnectionStore } from '../state/connection';
 import { useEnqueueDownloads } from '../state/downloadsUi';
+import {
+  loadOfflineShelfSnapshot,
+  saveOfflineShelfSnapshot,
+  type OfflineShelfSnapshot,
+} from '../state/offlineShelfCache';
 import { hapticMedium, hapticTap } from './mobileNative';
 import type { MobileCertPayload } from './MobileSheets';
 
@@ -30,19 +36,37 @@ export function MobileShelfTab({
 
   const [filter, setFilter] = useState('');
   const [pullDist, setPullDist] = useState(0);
+  const [offlineSnap, setOfflineSnap] = useState<OfflineShelfSnapshot | null>(null);
   const touchStartY = useRef<number | null>(null);
+
+  useEffect(() => {
+    void loadOfflineShelfSnapshot().then((snap) => {
+      if (snap) setOfflineSnap(snap);
+    });
+  }, []);
 
   const { data: albums = [], isFetching: albumsFetching, refetch: refetchAlbums } = useQuery({
     queryKey: ['library', 'albums', 'recent'],
     queryFn: () => api.getAlbums({ sort: 'recent' }),
-    enabled: isOnline && sub === 'albums',
+    enabled: isOnline && (sub === 'albums' || sub === 'artists'),
   });
 
   const { data: artists = [], isFetching: artistsFetching, refetch: refetchArtists } = useQuery({
     queryKey: ['library', 'artists', 'all'],
     queryFn: () => api.getArtists(),
-    enabled: isOnline && sub === 'artists',
+    enabled: isOnline && (sub === 'artists' || sub === 'albums'),
   });
+
+  useEffect(() => {
+    if (!isOnline || (albums.length === 0 && artists.length === 0)) return;
+    const next: OfflineShelfSnapshot = {
+      updatedAt: Date.now(),
+      albums,
+      artists,
+    };
+    setOfflineSnap(next);
+    void saveOfflineShelfSnapshot(next);
+  }, [isOnline, albums, artists]);
 
   const { data: missing, refetch: refetchMissing } = useQuery({
     queryKey: ['missing', 'summary'],
@@ -69,14 +93,20 @@ export function MobileShelfTab({
     else void refetchAudit();
   };
 
+  const effectiveAlbums = isOnline ? albums : (offlineSnap?.albums ?? []);
+  const effectiveArtists = isOnline ? artists : (offlineSnap?.artists ?? []);
+
   const q = filter.trim().toLowerCase();
   const filteredAlbums = useMemo(
-    () => albums.filter((a) => !q || a.title.toLowerCase().includes(q) || a.artist_name.toLowerCase().includes(q)),
-    [albums, q],
+    () =>
+      effectiveAlbums.filter(
+        (a) => !q || a.title.toLowerCase().includes(q) || a.artist_name.toLowerCase().includes(q),
+      ),
+    [effectiveAlbums, q],
   );
   const filteredArtists = useMemo(
-    () => artists.filter((a) => !q || a.display_name.toLowerCase().includes(q)),
-    [artists, q],
+    () => effectiveArtists.filter((a) => !q || a.display_name.toLowerCase().includes(q)),
+    [effectiveArtists, q],
   );
   const filteredGroups = useMemo(
     () =>
@@ -87,7 +117,7 @@ export function MobileShelfTab({
   );
   const filteredMp3 = useMemo(
     () =>
-      (audit?.mp3_tracks ?? []).filter(
+      (audit?.lossy_tracks ?? audit?.mp3_tracks ?? []).filter(
         (t) =>
           !q ||
           t.title.toLowerCase().includes(q) ||
@@ -97,13 +127,13 @@ export function MobileShelfTab({
     [audit, q],
   );
 
-  if (!isOnline) {
+  if (!isOnline && !offlineSnap) {
     return (
       <div className="rounded-2xl border border-[#f3efe6]/[0.08] bg-[#151412] p-6 text-center space-y-2">
         <CloudOff className="mx-auto h-7 w-7 text-[#a8a095]" />
         <p className="text-[15px] font-medium text-[#f3efe6]">Shelf Needs Your PC Online</p>
         <p className="text-[13px] text-[#a8a095]">
-          Switch to Dig to search &amp; queue new releases offline while your PC is asleep.
+          Open Shelf once while connected to your PC to cache your library offline, or switch to Dig.
         </p>
       </div>
     );
@@ -170,7 +200,25 @@ export function MobileShelfTab({
         />
       </div>
 
-      {sub === 'albums' && (
+      {!isOnline && (
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-[#d4a853]/30 bg-[#d4a853]/10 px-3 py-2">
+          <span className="inline-flex items-center gap-1.5 font-mono-spec text-[11px] uppercase text-[#d4a853]">
+            <CloudOff className="h-3.5 w-3.5" /> Cached · PC Offline
+          </span>
+          <span className="font-mono-spec text-[10.5px] text-[#a8a095]">
+            {effectiveAlbums.length} ALBUMS · {effectiveArtists.length} ARTISTS
+          </span>
+        </div>
+      )}
+
+      {!isOnline && (sub === 'wanted' || sub === 'lab') ? (
+        <div className="rounded-2xl border border-[#f3efe6]/[0.08] bg-[#151412] p-6 text-center text-[13px] text-[#a8a095]">
+          Wanted &amp; Mastering Lab require your PC online. Browse cached Albums &amp; Artists or use Dig to queue offline.
+        </div>
+      ) : sub === 'albums' && (
+        albumsFetching && effectiveAlbums.length === 0 ? (
+          <AlbumGridSkeleton count={6} gridClass="grid grid-cols-2 gap-3" />
+        ) : (
         <div className="grid grid-cols-2 gap-3">
           {filteredAlbums.slice(0, 120).map((alb) => {
             const total = alb.expected_tracks ?? 0;
@@ -180,16 +228,19 @@ export function MobileShelfTab({
               <button
                 key={alb.id}
                 type="button"
+                disabled={!isOnline}
                 onClick={() => {
                   hapticTap();
                   onOpenLocalAlbum(alb.id);
                 }}
-                className="crate-press rounded-2xl border border-[#f3efe6]/[0.08] bg-[#151412] p-2 text-left"
+                className="crate-press rounded-2xl border border-[#f3efe6]/[0.08] bg-[#151412] p-2 text-left disabled:opacity-90"
               >
                 <div className="relative aspect-square overflow-hidden rounded-xl bg-[#1b1917]">
                   <img
-                    src={mediaUrl(`/api/v1/artwork/album/${alb.id}`) ?? ''}
+                    src={mediaUrl(`/api/v1/artwork/album/${alb.id}?size=320`) ?? ''}
                     alt={alb.title}
+                    loading="lazy"
+                    decoding="async"
                     className="h-full w-full object-cover"
                     onError={(e) => {
                       e.currentTarget.style.display = 'none';
@@ -217,24 +268,31 @@ export function MobileShelfTab({
             );
           })}
         </div>
+        )
       )}
 
-      {sub === 'artists' && (
+      {isOnline || (sub !== 'wanted' && sub !== 'lab') ? sub === 'artists' && (
+        artistsFetching && effectiveArtists.length === 0 ? (
+          <AlbumGridSkeleton count={6} gridClass="grid grid-cols-2 gap-3" />
+        ) : (
         <div className="grid grid-cols-2 gap-3">
           {filteredArtists.map((ar) => (
             <button
               key={ar.id}
               type="button"
+              disabled={!isOnline}
               onClick={() => {
                 hapticTap();
                 onOpenLocalArtist(ar.id);
               }}
-              className="crate-press rounded-2xl border border-[#f3efe6]/[0.08] bg-[#151412] p-2 text-left"
+              className="crate-press rounded-2xl border border-[#f3efe6]/[0.08] bg-[#151412] p-2 text-left disabled:opacity-90"
             >
               <div className="aspect-square overflow-hidden rounded-xl bg-[#1b1917]">
                 <img
-                  src={mediaUrl(`/api/v1/artwork/artist/${ar.id}`) ?? ''}
+                  src={mediaUrl(`/api/v1/artwork/artist/${ar.id}?size=320`) ?? ''}
                   alt={ar.display_name}
+                  loading="lazy"
+                  decoding="async"
                   className="h-full w-full object-cover"
                   onError={(e) => {
                     e.currentTarget.style.display = 'none';
@@ -248,9 +306,10 @@ export function MobileShelfTab({
             </button>
           ))}
         </div>
-      )}
+        )
+      ) : null}
 
-      {sub === 'wanted' && (
+      {isOnline && sub === 'wanted' && (
         <div className="space-y-3">
           <div className="flex items-center justify-between">
             <span className="font-mono-spec text-[11.5px] uppercase text-[#a8a095]">
@@ -324,7 +383,7 @@ export function MobileShelfTab({
         </div>
       )}
 
-      {sub === 'lab' && (
+      {isOnline && sub === 'lab' && (
         <div className="space-y-2.5">
           <p className="font-mono-spec text-[11.5px] uppercase text-[#a8a095]">
             {filteredMp3.length} upgradeable MP3s · {audit?.verified_hires_count ?? 0} verified masters

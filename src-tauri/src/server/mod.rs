@@ -269,6 +269,11 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/v1/library/tracks", get(routes::library::search_local_tracks))
         .route("/api/v1/artwork/artist/{id}", get(routes::library::artwork_artist))
         .route("/api/v1/artwork/album/{id}", get(routes::library::artwork_album))
+        .route("/api/v1/library/reveal", post(routes::library::reveal_in_explorer))
+        .route(
+            "/api/v1/library/albums/{id}/fix-cover",
+            post(routes::library::fix_album_cover),
+        )
         .route("/api/v1/stream/local/{id}", get(routes::library::stream_local_track))
         // Catalog
         .route("/api/v1/catalog/search", get(routes::catalog::search_catalog))
@@ -284,10 +289,13 @@ pub fn build_router(state: AppState) -> Router {
             "/api/v1/catalog/import-playlist",
             post(routes::catalog::import_playlist),
         )
-        // Missing
+        // Missing & New Releases Radar
         .route("/api/v1/missing/scan", post(routes::missing::scan_missing))
         .route("/api/v1/missing/summary", get(routes::missing::get_missing_summary))
         .route("/api/v1/missing/diagnostics", get(routes::missing::get_missing_diagnostics))
+        .route("/api/v1/radar/new-drops", get(routes::missing::get_radar_new_drops))
+        .route("/api/v1/radar/refresh", post(routes::missing::refresh_radar_new_drops))
+        .route("/api/v1/radar/dismiss", post(routes::missing::dismiss_radar_release))
         // Downloads & slskd
         .route("/api/v1/downloads", get(routes::downloads::list_jobs))
         .route("/api/v1/downloads/enqueue", post(routes::downloads::enqueue_downloads))

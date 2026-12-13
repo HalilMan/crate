@@ -498,3 +498,310 @@ pub async fn scan_library(
 
     Ok(count)
 }
+
+/// Incrementally indexes a single newly imported (or replaced) file into SQLite and FTS5
+/// in milliseconds without walking the entire library folder.
+pub async fn upsert_single_local_file(
+    db: Database,
+    cfg: AppConfig,
+    dest_path: PathBuf,
+    replaced_track_id: Option<i64>,
+    audit_override: Option<(String, Option<String>)>,
+    events: broadcast::Sender<serde_json::Value>,
+) -> Result<Option<i64>> {
+    let root = PathBuf::from(&cfg.library_path);
+    let path_clone = dest_path.clone();
+    let root_clone = root.clone();
+    let extracted = tokio::task::spawn_blocking(move || extract_track_readonly(&root_clone, &path_clone))
+        .await?;
+    let Some(tr) = extracted else {
+        return Ok(None);
+    };
+
+    let local_only_set: HashSet<String> = cfg
+        .local_only_folders
+        .iter()
+        .map(|s| s.to_ascii_lowercase())
+        .collect();
+    let now = Utc::now().timestamp();
+
+    let track_id = db
+        .run(move |conn| {
+            let tx = conn.transaction()?;
+
+            let mut old_album_artist: Option<(i64, i64)> = None;
+            if let Some(old_id) = replaced_track_id {
+                if let Ok((old_path, old_alb, old_art)) = tx.query_row(
+                    "SELECT file_path, album_id, artist_id FROM local_tracks WHERE id = ?1",
+                    params![old_id],
+                    |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?)),
+                ) {
+                    if old_path != tr.file_path {
+                        tx.execute("DELETE FROM tracks_fts WHERE track_id = ?1", params![old_id])?;
+                        tx.execute("DELETE FROM local_tracks WHERE id = ?1", params![old_id])?;
+                        old_album_artist = Some((old_alb, old_art));
+                    }
+                }
+            }
+
+            let banner = find_artist_banner(&root.join(&tr.artist_folder));
+            let default_local_only = local_only_set.contains(&tr.artist_folder.to_ascii_lowercase());
+            tx.execute(
+                "INSERT INTO local_artists (folder_name, display_name, banner_path, track_discography, is_local_only, updated_at)
+                 VALUES (?1, ?2, ?3, 0, ?4, ?5)
+                 ON CONFLICT(folder_name) DO UPDATE SET
+                    banner_path = COALESCE(excluded.banner_path, local_artists.banner_path),
+                    updated_at = excluded.updated_at",
+                params![
+                    tr.artist_folder,
+                    tr.artist_display,
+                    banner,
+                    if default_local_only { 1 } else { 0 },
+                    now
+                ],
+            )?;
+            let artist_id: i64 = tx.query_row(
+                "SELECT id FROM local_artists WHERE folder_name = ?1",
+                params![tr.artist_folder],
+                |r| r.get(0),
+            )?;
+
+            let cover = find_album_cover(Path::new(&tr.album_folder_path));
+            tx.execute(
+                "INSERT INTO local_albums (artist_id, folder_path, title, release_year, cover_path, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                 ON CONFLICT(folder_path) DO UPDATE SET
+                    title = excluded.title,
+                    cover_path = COALESCE(excluded.cover_path, local_albums.cover_path),
+                    release_year = COALESCE(local_albums.release_year, excluded.release_year),
+                    updated_at = excluded.updated_at",
+                params![
+                    artist_id,
+                    tr.album_folder_path,
+                    tr.album_title,
+                    tr.release_year,
+                    cover,
+                    now
+                ],
+            )?;
+            let album_id: i64 = tx.query_row(
+                "SELECT id FROM local_albums WHERE folder_path = ?1",
+                params![tr.album_folder_path],
+                |r| r.get(0),
+            )?;
+
+            let (quality_tier, audit_json) = match audit_override {
+                Some((tier, json)) => (tier, json),
+                None => (tr.quality_tier.clone(), None),
+            };
+
+            tx.execute(
+                "INSERT INTO local_tracks (
+                    album_id, artist_id, file_path, filename, mtime, file_size,
+                    codec, bit_depth, sample_rate, bitrate_kbps, duration_ms,
+                    title, track_number, disc_number, isrc, quality_tier, audit_json, updated_at
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)
+                 ON CONFLICT(file_path) DO UPDATE SET
+                    album_id = excluded.album_id,
+                    artist_id = excluded.artist_id,
+                    filename = excluded.filename,
+                    mtime = excluded.mtime,
+                    file_size = excluded.file_size,
+                    codec = excluded.codec,
+                    bit_depth = excluded.bit_depth,
+                    sample_rate = excluded.sample_rate,
+                    bitrate_kbps = excluded.bitrate_kbps,
+                    duration_ms = excluded.duration_ms,
+                    title = excluded.title,
+                    track_number = excluded.track_number,
+                    disc_number = excluded.disc_number,
+                    isrc = excluded.isrc,
+                    quality_tier = excluded.quality_tier,
+                    audit_json = COALESCE(excluded.audit_json, local_tracks.audit_json),
+                    updated_at = excluded.updated_at",
+                params![
+                    album_id,
+                    artist_id,
+                    tr.file_path,
+                    tr.filename,
+                    tr.mtime,
+                    tr.file_size,
+                    tr.codec,
+                    tr.bit_depth,
+                    tr.sample_rate,
+                    tr.bitrate_kbps,
+                    tr.duration_ms,
+                    tr.title,
+                    tr.track_number,
+                    tr.disc_number,
+                    tr.isrc,
+                    quality_tier,
+                    audit_json,
+                    now
+                ],
+            )?;
+
+            let track_id: i64 = tx.query_row(
+                "SELECT id FROM local_tracks WHERE file_path = ?1",
+                params![tr.file_path],
+                |r| r.get(0),
+            )?;
+
+            let (artist_display, album_title_db): (String, String) = tx.query_row(
+                "SELECT ar.display_name, al.title
+                 FROM local_tracks t
+                 JOIN local_artists ar ON ar.id = t.artist_id
+                 JOIN local_albums al ON al.id = t.album_id
+                 WHERE t.id = ?1",
+                params![track_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )?;
+
+            tx.execute("DELETE FROM tracks_fts WHERE track_id = ?1", params![track_id])?;
+            tx.execute(
+                "INSERT INTO tracks_fts (title, artist, album, track_id) VALUES (?1, ?2, ?3, ?4)",
+                params![tr.title, artist_display, album_title_db, track_id],
+            )?;
+
+            tx.execute(
+                "UPDATE local_albums SET owned_tracks = (
+                    SELECT COUNT(*) FROM local_tracks WHERE album_id = ?1
+                 ), updated_at = ?2 WHERE id = ?1",
+                params![album_id, now],
+            )?;
+
+            if let Some((old_alb, old_art)) = old_album_artist {
+                if old_alb != album_id {
+                    let rem_alb: i64 = tx.query_row(
+                        "SELECT COUNT(*) FROM local_tracks WHERE album_id = ?1",
+                        params![old_alb],
+                        |r| r.get(0),
+                    )?;
+                    if rem_alb == 0 {
+                        tx.execute("DELETE FROM local_albums WHERE id = ?1", params![old_alb])?;
+                    } else {
+                        tx.execute(
+                            "UPDATE local_albums SET owned_tracks = ?2 WHERE id = ?1",
+                            params![old_alb, rem_alb],
+                        )?;
+                    }
+                }
+                if old_art != artist_id {
+                    let rem_art: i64 = tx.query_row(
+                        "SELECT COUNT(*) FROM local_tracks WHERE artist_id = ?1",
+                        params![old_art],
+                        |r| r.get(0),
+                    )?;
+                    if rem_art == 0 {
+                        tx.execute("DELETE FROM local_artists WHERE id = ?1", params![old_art])?;
+                    }
+                }
+            }
+
+            tx.commit()?;
+            Ok(track_id)
+        })
+        .await?;
+
+    let _ = events.send(serde_json::json!({
+        "type": "scan_complete",
+        "data": { "incremental": true, "track_id": track_id }
+    }));
+
+    Ok(Some(track_id))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::upsert_single_local_file;
+    use crate::config::AppConfig;
+    use crate::db::Database;
+    use rusqlite::params;
+    use tokio::sync::broadcast;
+
+    #[tokio::test]
+    async fn upsert_single_local_file_indexes_incrementally_and_cleans_replaced_track() {
+        let root = std::env::temp_dir().join(format!("crate_inc_scan_{}", uuid::Uuid::new_v4()));
+        let alb_dir = root.join("Test Artist").join("Test Album");
+        std::fs::create_dir_all(&alb_dir).unwrap();
+
+        let old_file = alb_dir.join("01 - Song.mp3");
+        let new_file = alb_dir.join("01 - Song.flac");
+        std::fs::write(&new_file, b"not-real-flac-bytes-still-indexes-path").unwrap();
+
+        let db = Database::open_in_memory().unwrap();
+        let old_id: i64 = db
+            .with_conn(|conn| {
+                conn.execute(
+                    "INSERT INTO local_artists (id, folder_name, display_name, updated_at) VALUES (1, 'Test Artist', 'Test Artist', 1)",
+                    [],
+                )?;
+                conn.execute(
+                    "INSERT INTO local_albums (id, artist_id, folder_path, title, owned_tracks, updated_at) VALUES (1, 1, ?1, 'Test Album', 1, 1)",
+                    params![alb_dir.to_string_lossy().to_string()],
+                )?;
+                conn.execute(
+                    "INSERT INTO local_tracks (id, album_id, artist_id, file_path, filename, mtime, file_size, codec, title, quality_tier, updated_at)
+                     VALUES (10, 1, 1, ?1, '01 - Song.mp3', 1, 100, 'mp3', 'Song', 'lossy_upgradeable', 1)",
+                    params![old_file.to_string_lossy().to_string()],
+                )?;
+                conn.execute(
+                    "INSERT INTO tracks_fts (title, artist, album, track_id) VALUES ('Song', 'Test Artist', 'Test Album', 10)",
+                    [],
+                )?;
+                Ok(10)
+            })
+            .unwrap();
+
+        let mut cfg = AppConfig::default();
+        cfg.library_path = root.to_string_lossy().to_string();
+        let (tx, _) = broadcast::channel(8);
+
+        let inserted = upsert_single_local_file(
+            db.clone(),
+            cfg,
+            new_file.clone(),
+            Some(old_id),
+            Some(("cd_verified".to_string(), Some("{\"verdict\":\"Pass\"}".to_string()))),
+            tx,
+        )
+        .await
+        .unwrap()
+        .expect("should return new track id");
+
+        db.with_conn(|conn| {
+            let old_exists: i64 = conn.query_row(
+                "SELECT COUNT(*) FROM local_tracks WHERE id = ?1",
+                params![old_id],
+                |r| r.get(0),
+            )?;
+            assert_eq!(old_exists, 0);
+
+            let (codec, tier): (String, String) = conn.query_row(
+                "SELECT codec, quality_tier FROM local_tracks WHERE id = ?1",
+                params![inserted],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )?;
+            assert_eq!(codec, "flac");
+            assert_eq!(tier, "cd_verified");
+
+            let owned: i64 = conn.query_row(
+                "SELECT owned_tracks FROM local_albums WHERE id = 1",
+                [],
+                |r| r.get(0),
+            )?;
+            assert_eq!(owned, 1);
+
+            let fts_hits: i64 = conn.query_row(
+                "SELECT COUNT(*) FROM tracks_fts WHERE track_id = ?1",
+                params![inserted],
+                |r| r.get(0),
+            )?;
+            assert_eq!(fts_hits, 1);
+            Ok(())
+        })
+        .unwrap();
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}

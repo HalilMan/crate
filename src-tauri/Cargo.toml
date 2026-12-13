@@ -1,6 +1,6 @@
 [package]
 name = "music-manager"
-version = "1.1.0"
+version = "1.2.0"
 description = "Crate — Hi-Fi Music Library & Smart Soulseek Downloader"
 authors = ["roblo"]
 edition = "2021"
@@ -53,6 +53,7 @@ urlencoding = "2"
 rand = "0.8"
 futures-util = "0.3"
 igd-next = "0.16"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   CheckCircle2,
@@ -37,6 +37,121 @@ function isActiveStatus(s: DownloadJob['status']): boolean {
 
 function isActionStatus(s: DownloadJob['status']): boolean {
   return s === 'awaiting_selection' || s === 'failed' || s === 'needs_review';
+}
+
+function SwipeableDeckRow({
+  rightLabel,
+  onSwipeRight,
+  leftLabel,
+  onSwipeLeft,
+  children,
+}: {
+  rightLabel?: string;
+  onSwipeRight?: () => void;
+  leftLabel?: string;
+  onSwipeLeft?: () => void;
+  children: ReactNode;
+}) {
+  const [dx, setDx] = useState(0);
+  const [swiping, setSwiping] = useState(false);
+  const touchRef = useRef<{
+    startX: number;
+    startY: number;
+    axis: 'none' | 'x' | 'y';
+    crossed: boolean;
+  } | null>(null);
+
+  const THRESHOLD = 78;
+
+  return (
+    <div className="relative overflow-hidden rounded-2xl">
+      <div className="pointer-events-none absolute inset-0 flex items-center justify-between px-4 font-mono-spec text-[11px] uppercase">
+        <span
+          className={`rounded-lg px-2 py-1 transition-opacity ${
+            dx > 18 && rightLabel
+              ? dx >= THRESHOLD
+                ? 'bg-[#5ea87a]/25 text-[#5ea87a] opacity-100'
+                : 'text-[#a8a095] opacity-85'
+              : 'opacity-0'
+          }`}
+        >
+          {rightLabel}
+        </span>
+        <span
+          className={`rounded-lg px-2 py-1 transition-opacity ${
+            dx < -18 && leftLabel
+              ? dx <= -THRESHOLD
+                ? 'bg-[#e8482c]/25 text-[#e8482c] opacity-100'
+                : 'text-[#a8a095] opacity-85'
+              : 'opacity-0'
+          }`}
+        >
+          {leftLabel}
+        </span>
+      </div>
+      <div
+        onTouchStart={(e) => {
+          const t = e.touches[0];
+          if (!t) return;
+          touchRef.current = { startX: t.clientX, startY: t.clientY, axis: 'none', crossed: false };
+          setSwiping(true);
+        }}
+        onTouchMove={(e) => {
+          const cur = touchRef.current;
+          const t = e.touches[0];
+          if (!cur || !t) return;
+          const rawDx = t.clientX - cur.startX;
+          const rawDy = t.clientY - cur.startY;
+          if (cur.axis === 'none') {
+            if (Math.abs(rawDx) > 10 && Math.abs(rawDx) > Math.abs(rawDy) * 1.25) {
+              cur.axis = 'x';
+            } else if (Math.abs(rawDy) > 10) {
+              cur.axis = 'y';
+              return;
+            } else {
+              return;
+            }
+          }
+          if (cur.axis !== 'x') return;
+          const clamped = Math.max(leftLabel ? -112 : -18, Math.min(rightLabel ? 112 : 18, rawDx));
+          setDx(clamped);
+          const nowCrossed = Math.abs(clamped) >= THRESHOLD;
+          if (nowCrossed && !cur.crossed) {
+            cur.crossed = true;
+            hapticTap();
+          } else if (!nowCrossed && cur.crossed) {
+            cur.crossed = false;
+          }
+        }}
+        onTouchEnd={() => {
+          const cur = touchRef.current;
+          touchRef.current = null;
+          setSwiping(false);
+          if (cur?.axis === 'x') {
+            if (dx >= THRESHOLD && onSwipeRight) {
+              hapticMedium();
+              onSwipeRight();
+            } else if (dx <= -THRESHOLD && onSwipeLeft) {
+              hapticMedium();
+              onSwipeLeft();
+            }
+          }
+          setDx(0);
+        }}
+        onTouchCancel={() => {
+          touchRef.current = null;
+          setSwiping(false);
+          setDx(0);
+        }}
+        style={{
+          transform: dx !== 0 ? `translateX(${dx.toFixed(1)}px)` : undefined,
+          transition: swiping ? 'none' : 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)',
+        }}
+      >
+        {children}
+      </div>
+    </div>
+  );
 }
 
 export function MobileDeckTab({
@@ -202,51 +317,75 @@ export function MobileDeckTab({
       }
     }
 
+    const isRetryable = j.status === 'failed' || j.status === 'awaiting_selection';
+    const canNext = j.status !== 'completed' && !isRetryable;
+
     if (density === 'micro') {
       return (
-        <div
+        <SwipeableDeckRow
           key={j.id}
-          className="flex h-10 items-center gap-2 rounded-xl border border-[#f3efe6]/[0.08] bg-[#151412] px-3"
+          rightLabel={isRetryable ? 'Retry' : canNext ? 'Next Peer' : undefined}
+          onSwipeRight={
+            isRetryable
+              ? () => retryMut.mutate(j.id)
+              : canNext
+                ? () => nextPeerMut.mutate(j.id)
+                : undefined
+          }
+          leftLabel="Remove"
+          onSwipeLeft={() => cancelMut.mutate(j.id)}
         >
-          <span
-            className={`h-2 w-2 shrink-0 rounded-full ${
-              j.status === 'completed'
-                ? 'bg-[#5ea87a]'
-                : j.status === 'failed' || j.status === 'needs_review'
-                  ? 'bg-[#e8482c]'
-                  : 'bg-[#d4a853]'
-            }`}
-          />
-          <p className="min-w-0 flex-1 truncate text-[13px] text-[#f3efe6]">
-            {j.target_track} <span className="text-[#6e675e]">— {j.target_artist}</span>
-          </p>
-          <span className="shrink-0 font-mono-spec text-[11px] text-[#a8a095]">
-            {j.status === 'downloading'
-              ? `${pct}%`
-              : j.speed_bps > 0
-                ? formatSpeed(j.speed_bps)
-                : j.status.slice(0, 6)}
-          </span>
-          <button
-            type="button"
-            onClick={() => {
-              hapticTap();
-              onOpenPicker(j);
-            }}
-            className="p-1.5 text-[#a8a095]"
-            aria-label="Pick source"
-          >
-            <SlidersHorizontal className="h-3.5 w-3.5" />
-          </button>
-        </div>
+          <div className="flex h-10 items-center gap-2 rounded-xl border border-[#f3efe6]/[0.08] bg-[#151412] px-3">
+            <span
+              className={`h-2 w-2 shrink-0 rounded-full ${
+                j.status === 'completed'
+                  ? 'bg-[#5ea87a]'
+                  : j.status === 'failed' || j.status === 'needs_review'
+                    ? 'bg-[#e8482c]'
+                    : 'bg-[#d4a853]'
+              }`}
+            />
+            <p className="min-w-0 flex-1 truncate text-[13px] text-[#f3efe6]">
+              {j.target_track} <span className="text-[#6e675e]">— {j.target_artist}</span>
+            </p>
+            <span className="shrink-0 font-mono-spec text-[11px] text-[#a8a095]">
+              {j.status === 'downloading'
+                ? `${pct}%`
+                : j.speed_bps > 0
+                  ? formatSpeed(j.speed_bps)
+                  : j.status.slice(0, 6)}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                hapticTap();
+                onOpenPicker(j);
+              }}
+              className="p-1.5 text-[#a8a095]"
+              aria-label="Pick source"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </SwipeableDeckRow>
       );
     }
 
     return (
-      <div
+      <SwipeableDeckRow
         key={j.id}
-        className="rounded-2xl border border-[#f3efe6]/[0.08] bg-[#151412] p-3 space-y-2"
+        rightLabel={isRetryable ? 'Retry' : canNext ? 'Next Peer' : undefined}
+        onSwipeRight={
+          isRetryable
+            ? () => retryMut.mutate(j.id)
+            : canNext
+              ? () => nextPeerMut.mutate(j.id)
+              : undefined
+        }
+        leftLabel="Remove"
+        onSwipeLeft={() => cancelMut.mutate(j.id)}
       >
+        <div className="rounded-2xl border border-[#f3efe6]/[0.08] bg-[#151412] p-3 space-y-2">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <p className="truncate text-[14px] font-medium text-[#f3efe6]">{j.target_track}</p>
@@ -378,6 +517,7 @@ export function MobileDeckTab({
           </div>
         </div>
       </div>
+      </SwipeableDeckRow>
     );
   };
 

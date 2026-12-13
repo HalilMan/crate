@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-quer
 import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import { api } from './api/client';
 import { useBackendWebSocket } from './api/ws';
-import { CandidatePickerModal } from './components/CandidatePickerModal';
+import { CandidatePickerModal, useCandidatePickerStore } from './components/CandidatePickerModal';
 import { CommandPalette } from './components/CommandPalette';
 import {
   CrateMarkIcon,
@@ -15,8 +15,8 @@ import {
   TransferTapeIcon,
 } from './components/icons/CrateIcons';
 import { FirstRunWizardModal } from './components/FirstRunWizardModal';
-import { MasteringCertificateModal } from './components/MasteringCertificateModal';
-import { MiniPlayerBar } from './components/MiniPlayerBar';
+import { MasteringCertificateModal, useCertificateModalStore } from './components/MasteringCertificateModal';
+import { MiniPlayerBar, usePlayerStore } from './components/MiniPlayerBar';
 import { SegmentedControl } from './components/SegmentedControl';
 import { SettingsModal } from './components/SettingsModal';
 import { ToastHost } from './components/ToastHost';
@@ -349,6 +349,69 @@ function Shell() {
         e.preventDefault();
       } else if (e.altKey && e.key === 'ArrowRight' && navRef.current.idx >= navRef.current.maxIdx) {
         e.preventDefault();
+      }
+
+      if (e.key === 'Escape') {
+        const ui = useUiPrefsStore.getState();
+        if (ui.commandPaletteOpen) {
+          e.preventDefault();
+          ui.closeCommandPalette();
+          return;
+        }
+        const picker = useCandidatePickerStore.getState();
+        if (picker.job) {
+          e.preventDefault();
+          picker.closePicker();
+          return;
+        }
+        const cert = useCertificateModalStore.getState();
+        if (cert.target) {
+          e.preventDefault();
+          cert.close();
+          return;
+        }
+        if (ui.settingsOpen) {
+          e.preventDefault();
+          ui.closeSettings();
+          return;
+        }
+        const dl = useDownloadsUiStore.getState();
+        if (dl.drawerOpen) {
+          e.preventDefault();
+          dl.setDrawerOpen(false);
+          return;
+        }
+      }
+
+      const targetEl = e.target as HTMLElement | null;
+      const tag = targetEl?.tagName?.toLowerCase() ?? '';
+      const isTyping =
+        tag === 'input' || tag === 'textarea' || tag === 'select' || !!targetEl?.isContentEditable;
+      if (isTyping || e.ctrlKey || e.metaKey || e.altKey) return;
+
+      if (e.key === '/') {
+        e.preventDefault();
+        const searchEl = document.querySelector<HTMLInputElement>('[data-crate-search="true"]');
+        if (searchEl) {
+          searchEl.focus();
+          searchEl.select?.();
+        } else {
+          openCommandPalette();
+        }
+        return;
+      }
+      if (e.key === ' ') {
+        const player = usePlayerStore.getState();
+        if (player.current) {
+          e.preventDefault();
+          player.togglePlay();
+        }
+        return;
+      }
+      if (e.key.toLowerCase() === 't') {
+        e.preventDefault();
+        const dl = useDownloadsUiStore.getState();
+        dl.setDrawerOpen(!dl.drawerOpen);
       }
     };
 

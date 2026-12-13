@@ -8,7 +8,6 @@ import {
   Download,
   EyeOff,
   Link2,
-  Loader2,
   Play,
   SlidersHorizontal,
 } from 'lucide-react';
@@ -16,6 +15,8 @@ import { api } from '../api/client';
 import type { DownloadJob, ForensicsReport } from '../api/types';
 import { usePlayerStore } from '../components/MiniPlayerBar';
 import { QualityBadge } from '../components/QualityBadge';
+import { SkeletonBox, TrackListSkeleton } from '../components/Skeletons';
+import { useAmbientArtworkColor } from '../lib/artworkColor';
 import { mediaUrl, useConnectionStore } from '../state/connection';
 import {
   findJobForTrack,
@@ -92,6 +93,7 @@ export function MobileAlbumView({
   const coverSrc =
     catAlbum?.cover_url ??
     (effectiveLocalId ? mediaUrl(`/api/v1/artwork/album/${effectiveLocalId}`) : null);
+  const albumAmbientRgb = useAmbientArtworkColor(coverSrc);
 
   const handleGrabMissing = async () => {
     const targets = missingTracks.length ? missingTracks : catTracks;
@@ -127,7 +129,16 @@ export function MobileAlbumView({
 
   return (
     <div className="space-y-4">
-      <div className="flex gap-3.5 rounded-2xl border border-[#f3efe6]/[0.08] bg-[#151412] p-3.5">
+      <div
+        className="flex gap-3.5 rounded-2xl border border-[#f3efe6]/[0.08] bg-[#151412] p-3.5"
+        style={
+          albumAmbientRgb
+            ? {
+                backgroundImage: `radial-gradient(ellipse 85% 95% at 15% 25%, rgba(${albumAmbientRgb}, 0.14), transparent 72%)`,
+              }
+            : undefined
+        }
+      >
         <div className="h-24 w-24 shrink-0 overflow-hidden rounded-xl bg-[#1b1917] ring-1 ring-[#f3efe6]/[0.10]">
           {coverSrc ? (
             <img src={coverSrc} alt={title} className="h-full w-full object-cover" />
@@ -173,11 +184,7 @@ export function MobileAlbumView({
         </div>
       </div>
 
-      {catalogQuery.isLoading && (
-        <div className="flex items-center justify-center gap-2 py-8 font-mono-spec text-[12px] text-[#a8a095]">
-          <Loader2 className="h-4 w-4 animate-spin text-[#e8482c]" /> Loading tracklist…
-        </div>
-      )}
+      {catalogQuery.isLoading && <TrackListSkeleton rows={6} />}
 
       {catTracks.length > 0 ? (
         <div className="space-y-2">
@@ -447,6 +454,7 @@ export function MobileArtistView({
   const headerArt = effectiveLocalId
     ? mediaUrl(`/api/v1/artwork/artist/${effectiveLocalId}`)
     : (catalogQuery.data?.artist.image_url ?? null);
+  const artistAmbientRgb = useAmbientArtworkColor(headerArt);
 
   const releases = catalogQuery.data
     ? [
@@ -458,7 +466,25 @@ export function MobileArtistView({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-3.5 rounded-2xl border border-[#f3efe6]/[0.08] bg-[#151412] p-4">
+      {catalogQuery.isLoading && !localQuery.data && !catalogQuery.data ? (
+        <div className="flex items-center gap-3.5 rounded-2xl border border-[#f3efe6]/[0.08] bg-[#151412] p-4">
+          <SkeletonBox className="h-20 w-20 shrink-0 rounded-2xl" />
+          <div className="flex-1 space-y-2">
+            <SkeletonBox className="h-5 w-40 rounded" />
+            <SkeletonBox className="h-3.5 w-28 rounded" />
+          </div>
+        </div>
+      ) : (
+        <div
+          className="flex items-center gap-3.5 rounded-2xl border border-[#f3efe6]/[0.08] bg-[#151412] p-4"
+          style={
+            artistAmbientRgb
+              ? {
+                  backgroundImage: `radial-gradient(ellipse 85% 95% at 15% 25%, rgba(${artistAmbientRgb}, 0.14), transparent 72%)`,
+                }
+              : undefined
+          }
+        >
         <div className="h-20 w-20 shrink-0 overflow-hidden rounded-2xl bg-[#1b1917] ring-1 ring-[#f3efe6]/[0.10]">
           {headerArt ? (
             <img src={headerArt} alt={artistName} className="h-full w-full object-cover" />
@@ -513,6 +539,7 @@ export function MobileArtistView({
           )}
         </div>
       </div>
+      )}
 
       {localQuery.data && localQuery.data.albums.length > 0 && (
         <section className="space-y-2">

@@ -22,6 +22,7 @@ import type {
   MissingDiagnosticsResponse,
   MissingScanResponse,
   PlaylistImportResponse,
+  RadarResponse,
   RemotePairingInfo,
   SlskdStatus,
   SoulseekSearchResponse,
@@ -165,6 +166,16 @@ export const api = {
     }),
   searchLocalTracks: (q: string) =>
     apiFetch<LocalTrack[]>(`/api/v1/library/tracks?q=${encodeURIComponent(q)}`),
+  revealInExplorer: (body: { album_id?: number; track_id?: number }) =>
+    apiFetch<{ ok: boolean; path?: string }>('/api/v1/library/reveal', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  fixAlbumCover: (albumId: number) =>
+    apiFetch<{ ok: boolean; cover_path: string; cover_url: string }>(
+      `/api/v1/library/albums/${albumId}/fix-cover`,
+      { method: 'POST' },
+    ),
 
   // Catalog ("what he meant to write")
   searchCatalog: (q: string) =>
@@ -183,12 +194,19 @@ export const api = {
       body: JSON.stringify({ url }),
     }),
 
-  // Missing
+  // Missing & New Releases Radar
   scanMissing: (forceRefresh = false) =>
     apiFetch<MissingScanResponse>(`/api/v1/missing/scan?refresh=${forceRefresh}`, { method: 'POST' }),
   getMissingSummary: () => apiFetch<MissingScanResponse>('/api/v1/missing/summary'),
   getMissingDiagnostics: (refresh = false) =>
     apiFetch<MissingDiagnosticsResponse>(`/api/v1/missing/diagnostics?refresh=${refresh}`),
+  getRadarDrops: () => apiFetch<RadarResponse>('/api/v1/radar/new-drops'),
+  refreshRadarDrops: () => apiFetch<RadarResponse>('/api/v1/radar/refresh', { method: 'POST' }),
+  dismissRadarDrop: (releaseId: string) =>
+    apiFetch<{ ok: boolean }>('/api/v1/radar/dismiss', {
+      method: 'POST',
+      body: JSON.stringify({ release_id: releaseId }),
+    }),
 
   // Downloads & Soulseek
   getJobs: () => apiFetch<DownloadJob[]>('/api/v1/downloads'),

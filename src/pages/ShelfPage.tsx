@@ -27,6 +27,7 @@ import { useCertificateModalStore } from '../components/MasteringCertificateModa
 import { usePlayerStore } from '../components/MiniPlayerBar';
 import { QualityBadge } from '../components/QualityBadge';
 import { SegmentedControl } from '../components/SegmentedControl';
+import { AlbumGridSkeleton } from '../components/Skeletons';
 import { useRealtimeStore } from '../api/ws';
 import {
   albumOptimisticKey,
@@ -297,88 +298,73 @@ export function ShelfPage({
       {/* TAB 1: COLLECTION */}
       {subTab === 'collection' && (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-3">
-              <SegmentedControl<ShelfViewMode>
-                size="sm"
-                value={collectionView}
-                onChange={setCollectionView}
-                options={[
-                  { value: 'albums', label: 'Albums', badge: albums.length },
-                  { value: 'artists', label: 'Artists', badge: artists.length },
-                ]}
-              />
-
-              {collectionView === 'albums' && (
-                <select
-                  value={albumSort}
-                  onChange={(e) => setAlbumSort(e.target.value as AlbumSortMode)}
-                  className="rounded-xl border border-[#f3efe6]/[0.08] bg-[#151412] px-3 py-1.5 font-mono-spec text-[12px] text-[#f3efe6] focus:border-[#e8482c]/50 focus:outline-none"
-                  aria-label="Sort albums"
-                >
-                  <option value="recent">Sort: Recently Added</option>
-                  <option value="alpha">Sort: A–Z</option>
-                  <option value="year">Sort: Release Year</option>
-                  <option value="incomplete">Sort: Incomplete First</option>
-                </select>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => scanLibMut.mutate()}
-                disabled={scanning || scanLibMut.isPending}
-                className="crate-press inline-flex items-center gap-2 rounded-xl border border-[#f3efe6]/[0.08] bg-[#151412] px-3.5 py-1.5 font-mono-spec text-[12px] uppercase text-[#f3efe6] hover:bg-[#1b1917] disabled:opacity-50"
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${scanning ? 'animate-spin text-[#e8482c]' : ''}`} />
-                {scanning ? `Scanning (${scanProgress?.scanned ?? 0})` : 'Rescan Disk'}
-              </button>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {(
-              [
-                ['all', 'All'],
-                ['incomplete', 'Incomplete'],
-                ['following', 'Following'],
-                ['upgradeable', 'Upgradeable MP3'],
-                ['ignored', 'Ignored in Missing'],
-              ] as const
-            ).map(([k, lbl]) => (
-              <button
-                key={k}
-                type="button"
-                onClick={() => setCollectionScope(k)}
-                className={`crate-press rounded-lg border px-3 py-1 font-mono-spec text-[12px] uppercase ${
-                  collectionScope === k
-                    ? 'border-[#e8482c]/40 bg-[#e8482c]/12 text-[#f3efe6]'
-                    : 'border-[#f3efe6]/[0.08] bg-[#151412] text-[#a8a095] hover:text-[#f3efe6]'
-                }`}
-              >
-                {lbl}
-              </button>
-            ))}
-          </div>
-
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6e675e]" />
-            <input
-              value={searchText}
-              onChange={(e) => setSearchText(e.target.value)}
-              placeholder={
-                collectionView === 'albums'
-                  ? `Filter ${albums.length} albums or artists in ${stats?.library_path ?? 'C:\\Users\\roblo\\Music'}…`
-                  : `Filter ${artists.length} artists in ${stats?.library_path ?? 'C:\\Users\\roblo\\Music'}…`
-              }
-              className="w-full rounded-xl border border-[#f3efe6]/[0.08] bg-[#151412] py-2.5 pl-10 pr-4 text-[14px] text-[#f3efe6] placeholder:text-[#6e675e] transition-colors duration-150 focus:border-[#e8482c]/50 focus:outline-none"
+          <div className="flex flex-wrap items-center gap-2.5">
+            <SegmentedControl<ShelfViewMode>
+              size="sm"
+              value={collectionView}
+              onChange={setCollectionView}
+              options={[
+                { value: 'albums', label: 'Albums', badge: albums.length },
+                { value: 'artists', label: 'Artists', badge: artists.length },
+              ]}
             />
+
+            <select
+              value={collectionScope}
+              onChange={(e) => setCollectionScope(e.target.value as CollectionFilter)}
+              className="h-9 rounded-xl border border-[#f3efe6]/[0.08] bg-[#151412] px-3 font-mono-spec text-[12px] text-[#f3efe6] focus:border-[#e8482c]/50 focus:outline-none"
+              aria-label="Filter collection scope"
+            >
+              <option value="all">Scope: All</option>
+              <option value="incomplete">Scope: Incomplete</option>
+              <option value="following">Scope: Following</option>
+              <option value="upgradeable">Scope: Upgradeable Lossy</option>
+              <option value="ignored">Scope: Ignored in Missing</option>
+            </select>
+
+            {collectionView === 'albums' && (
+              <select
+                value={albumSort}
+                onChange={(e) => setAlbumSort(e.target.value as AlbumSortMode)}
+                className="h-9 rounded-xl border border-[#f3efe6]/[0.08] bg-[#151412] px-3 font-mono-spec text-[12px] text-[#f3efe6] focus:border-[#e8482c]/50 focus:outline-none"
+                aria-label="Sort albums"
+              >
+                <option value="recent">Sort: Recently Added</option>
+                <option value="alpha">Sort: A–Z</option>
+                <option value="year">Sort: Release Year</option>
+                <option value="incomplete">Sort: Incomplete First</option>
+              </select>
+            )}
+
+            <div className="relative min-w-[200px] flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#6e675e]" />
+              <input
+                data-crate-search="true"
+                value={searchText}
+                onChange={(e) => setSearchText(e.target.value)}
+                placeholder={
+                  collectionView === 'albums'
+                    ? `Filter ${albums.length} albums or artists…`
+                    : `Filter ${artists.length} artists in ${stats?.library_path ?? 'Shelf'}…`
+                }
+                className="h-9 w-full rounded-xl border border-[#f3efe6]/[0.08] bg-[#151412] pl-9 pr-3 text-[13.5px] text-[#f3efe6] placeholder:text-[#6e675e] transition-colors duration-150 focus:border-[#e8482c]/50 focus:outline-none"
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={() => scanLibMut.mutate()}
+              disabled={scanning || scanLibMut.isPending}
+              className="crate-press inline-flex h-9 items-center gap-2 rounded-xl border border-[#f3efe6]/[0.08] bg-[#151412] px-3.5 font-mono-spec text-[12px] uppercase text-[#f3efe6] hover:bg-[#1b1917] disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${scanning ? 'animate-spin text-[#e8482c]' : ''}`} />
+              {scanning ? `Scanning (${scanProgress?.scanned ?? 0})` : 'Rescan Disk'}
+            </button>
           </div>
 
           {collectionView === 'albums' ? (
             albumsLoading ? (
-              <div className="py-12 text-center text-[14px] text-[#6e675e]">Indexing albums…</div>
+              <AlbumGridSkeleton count={12} gridClass={gridClass} />
             ) : filteredAlbums.length === 0 ? (
               <div className="rounded-xl border border-[#f3efe6]/[0.08] bg-[#151412] py-10 text-center text-[13.5px] text-[#a8a095]">
                 No albums match your filter.
@@ -402,8 +388,10 @@ export function ShelfPage({
                     >
                       <div className="relative aspect-square overflow-hidden rounded-lg bg-[#151412] ring-1 ring-[#f3efe6]/[0.08]">
                         <img
-                          src={mediaUrl(`/api/v1/artwork/album/${alb.id}`) ?? ''}
+                          src={mediaUrl(`/api/v1/artwork/album/${alb.id}?size=320`) ?? ''}
                           alt={alb.title}
+                          loading="lazy"
+                          decoding="async"
                           onError={(e) => {
                             e.currentTarget.style.display = 'none';
                           }}
@@ -449,7 +437,7 @@ export function ShelfPage({
               </div>
             )
           ) : artistsLoading ? (
-            <div className="py-12 text-center text-[14px] text-[#6e675e]">Indexing artists…</div>
+            <AlbumGridSkeleton count={12} gridClass={gridClass} />
           ) : (
             <div className={`grid ${gridClass}`}>
               {filteredArtists.map((artist) => {
@@ -466,8 +454,10 @@ export function ShelfPage({
                   >
                     <div className="relative aspect-square overflow-hidden rounded-lg bg-[#151412] ring-1 ring-[#f3efe6]/[0.08]">
                       <img
-                        src={mediaUrl(`/api/v1/artwork/artist/${artist.id}`) ?? ''}
+                        src={mediaUrl(`/api/v1/artwork/artist/${artist.id}?size=320`) ?? ''}
                         alt={artist.display_name}
+                        loading="lazy"
+                        decoding="async"
                         onError={(e) => {
                           e.currentTarget.style.display = 'none';
                         }}

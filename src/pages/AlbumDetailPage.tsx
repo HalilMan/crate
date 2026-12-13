@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link2, Play, Plus, X } from 'lucide-react';
+import { FolderOpen, ImagePlus, Link2, Loader2, Play, Plus, X } from 'lucide-react';
 import { api } from '../api/client';
-import { mediaUrl } from '../state/connection';
+import { isNativeMobile, mediaUrl } from '../state/connection';
 import { InlineAlbumAction, InlineTrackAction } from '../components/InlineDownloadControl';
 import { usePlayerStore } from '../components/MiniPlayerBar';
 import { QualityBadge } from '../components/QualityBadge';
+import { DetailHeaderSkeleton, TrackListSkeleton } from '../components/Skeletons';
+import { useAmbientArtworkColor } from '../lib/artworkColor';
 import {
   albumOptimisticKey,
   findJobForTrack,
@@ -37,6 +39,8 @@ export function AlbumDetailPage({
 }) {
   const qc = useQueryClient();
   const [pairPopoverOpen, setPairPopoverOpen] = useState(false);
+  const [coverBroken, setCoverBroken] = useState(false);
+  const [coverBust, setCoverBust] = useState(0);
   const playTrack = usePlayerStore((s) => s.playTrack);
   const optimisticKeys = useDownloadsUiStore((s) => s.optimisticKeys);
   const pushToast = useDownloadsUiStore((s) => s.pushToast);
@@ -94,15 +98,40 @@ export function AlbumDetailPage({
     },
   });
 
+  const revealMut = useMutation({
+    mutationFn: () => api.revealInExplorer({ album_id: effectiveLocalAlbumId! }),
+    onError: (err) =>
+      pushToast({ title: 'Could not open Explorer', subtitle: (err as Error).message, tone: 'error' }),
+  });
+
+  const fixCoverMut = useMutation({
+    mutationFn: () => api.fixAlbumCover(effectiveLocalAlbumId!),
+    onSuccess: () => {
+      setCoverBroken(false);
+      setCoverBust((v) => v + 1);
+      qc.invalidateQueries({ queryKey: ['library'] });
+      qc.invalidateQueries({ queryKey: ['catalog'] });
+      pushToast({ title: 'Saved cover.jpg', subtitle: 'Updated folder cover without touching audio' });
+    },
+    onError: (err) =>
+      pushToast({ title: 'Cover fetch failed', subtitle: (err as Error).message, tone: 'error' }),
+  });
+
   const catTracks = catalogQuery.data?.tracks ?? [];
   const missingTracks = catTracks.filter((t) => !t.local_track_id);
 
   const title = catAlbum?.title ?? localQuery.data?.album.title ?? 'Album';
   const artistName = catAlbum?.artist_name ?? localQuery.data?.album.artist_name ?? '';
   const localArtistId = localQuery.data?.album.artist_id ?? null;
-  const coverSrc =
-    catAlbum?.cover_url ??
-    (effectiveLocalAlbumId ? mediaUrl(`/api/v1/artwork/album/${effectiveLocalAlbumId}`) : null);
+  const localArtUrl = effectiveLocalAlbumId
+    ? mediaUrl(
+        `/api/v1/artwork/album/${effectiveLocalAlbumId}${coverBust ? `?v=${coverBust}` : ''}`,
+      )
+    : null;
+  const coverSrc = coverBust > 0 ? localArtUrl : (catAlbum?.cover_url ?? localArtUrl);
+  const ambientRgb = useAmbientArtworkColor(coverSrc);
+  const needsCoverFix =
+    !!effectiveLocalAlbumId && (!localQuery.data?.album.cover_path || coverBroken);
 
   const totalCount = catAlbum?.track_count ?? catTracks.length;
   const ownedCount =
@@ -125,18 +154,38 @@ export function AlbumDetailPage({
 
   const pairs = pairsQuery.data?.pairs ?? [];
   const pairCandidates = pairsQuery.data?.candidates ?? [];
+  const isInitialLoading =
+    (localQuery.isLoading || catalogQuery.isLoading) && !localQuery.data && !catalogQuery.data;
+
+  if (isInitialLoading) {
+    return (
+      <div className="space-y-6">
+        <DetailHeaderSkeleton />
+        <TrackListSkeleton rows={8} />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
       {/* Warm sleeve-tinted header */}
-      <div className="relative overflow-visible rounded-2xl border border-[#f3efe6]/[0.08] bg-[#151412] p-6">
+      <div
+        className="relative overflow-visible rounded-2xl border border-[#f3efe6]/[0.08] bg-[#151412] p-6"
+        style={
+          ambientRgb
+            ? {
+                backgroundImage: `radial-gradient(ellipse 80% 90% at 15% 20%, rgba(${ambientRgb}, 0.14), transparent 72%)`,
+              }
+            : undefined
+        }
+      >
         <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl">
-          {coverSrc && (
+          {coverSrc && !coverBroken && (
             <img
               src={coverSrc}
               alt=""
               aria-hidden="true"
-              className="h-full w-full scale-110 object-cover opacity-[0.14] blur-3xl"
+              className="h-full w-full scale-110 object-cover opacity-[0.12] blur-3xl"
             />
           )}
           <div className="absolute inset-0 bg-gradient-to-t from-[#151412] via-[#151412]/70 to-transparent" />
@@ -144,7 +193,14 @@ export function AlbumDetailPage({
 
         <div className="relative flex flex-col gap-5 sm:flex-row sm:items-end">
           <div className="h-32 w-32 shrink-0 overflow-hidden rounded-xl bg-[#1b1917] shadow-xl ring-1 ring-[#f3efe6]/[0.10]">
-            {coverSrc && <img src={coverSrc} alt={title} className="h-full w-full object-cover" />}
+            {coverSrc && !coverBroken && (
+              <img
+                src={coverSrc}
+                alt={title}
+                onError={() => setCoverBroken(true)}
+                className="h-full w-full object-cover"
+              />
+            )}
           </div>
           <div className="min-w-0 flex-1">
             <span className="font-mono-spec text-[12px] uppercase tracking-wider text-[#a8a095]">
@@ -168,6 +224,37 @@ export function AlbumDetailPage({
               {catAlbum?.release_date ? ` · ${catAlbum.release_date.slice(0, 4)}` : ''}
               {totalCount > 0 ? ` · ${totalCount} TRK` : ''}
             </p>
+
+            {effectiveLocalAlbumId && (!isNativeMobile() || needsCoverFix) && (
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                {!isNativeMobile() && (
+                  <button
+                    type="button"
+                    onClick={() => revealMut.mutate()}
+                    disabled={revealMut.isPending}
+                    className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-[#f3efe6]/[0.08] bg-[#1b1917] px-3 py-1.5 font-mono-spec text-[11.5px] uppercase text-[#f3efe6] hover:bg-[#24211e]"
+                  >
+                    <FolderOpen className="h-3.5 w-3.5 text-[#a8a095]" />
+                    Reveal in Explorer
+                  </button>
+                )}
+                {needsCoverFix && (
+                  <button
+                    type="button"
+                    onClick={() => fixCoverMut.mutate()}
+                    disabled={fixCoverMut.isPending}
+                    className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-[#d4a853]/35 bg-[#d4a853]/12 px-3 py-1.5 font-mono-spec text-[11.5px] uppercase text-[#d4a853] hover:bg-[#d4a853]/20 disabled:opacity-50"
+                  >
+                    {fixCoverMut.isPending ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <ImagePlus className="h-3.5 w-3.5" />
+                    )}
+                    Fix Cover Art
+                  </button>
+                )}
+              </div>
+            )}
 
             {/* Noctis Paired Albums */}
             {effectiveLocalAlbumId && (

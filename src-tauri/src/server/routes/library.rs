@@ -1,14 +1,20 @@
+use crate::config::thumb_cache_dir;
 use crate::db::{LibraryStats, LocalAlbum, LocalAlbumSummary, LocalArtist, LocalTrack, PairedAlbumInfo};
 use crate::library::pairs::{delete_manual_pair, load_all_album_pairs, upsert_manual_pair};
 use crate::library::scanner::scan_library;
+use crate::server::is_direct_local_request;
+use crate::server::routes::audit::OptionalPeerAddr;
 use crate::server::state::{ApiError, AppState};
 use axum::body::Body;
 use axum::extract::{Path, Query, State};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
+use image::codecs::jpeg::JpegEncoder;
+use image::ExtendedColorType;
 use lofty::file::TaggedFileExt;
 use lofty::probe::Probe;
+use md5::{Digest, Md5};
 use rusqlite::params;
 use serde::Deserialize;
 use std::io::{Read, Seek, SeekFrom};
@@ -787,7 +793,122 @@ pub async fn search_local_tracks(
     Ok(Json(tracks))
 }
 
-pub async fn artwork_artist(State(st): State<AppState>, Path(id): Path<i64>) -> Response {
+#[derive(Deserialize)]
+pub struct ArtworkQuery {
+    pub size: Option<u32>,
+}
+
+pub fn resize_image_bytes_to_jpeg(raw: &[u8], max_dim: u32, quality: u8) -> anyhow::Result<Vec<u8>> {
+    let img = image::load_from_memory(raw)?;
+    let resized = if img.width() > max_dim || img.height() > max_dim {
+        img.thumbnail(max_dim, max_dim)
+    } else {
+        img
+    };
+    let rgb = resized.to_rgb8();
+    let mut out = Vec::new();
+    let mut enc = JpegEncoder::new_with_quality(&mut out, quality);
+    enc.encode(rgb.as_raw(), rgb.width(), rgb.height(), ExtendedColorType::Rgb8)?;
+    Ok(out)
+}
+
+pub fn invalidate_album_thumb_cache(album_id: i64) {
+    let cache_dir = thumb_cache_dir();
+    let prefix = format!("album_{}_", album_id);
+    if let Ok(rd) = std::fs::read_dir(&cache_dir) {
+        for entry in rd.flatten() {
+            let name = entry.file_name().to_string_lossy().to_string();
+            if name.starts_with(&prefix) {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+    }
+}
+
+async fn serve_artwork_with_thumb_cache(
+    kind: &str,
+    id: i64,
+    source_key: &str,
+    raw_bytes: Vec<u8>,
+    raw_mime: String,
+    size_opt: Option<u32>,
+    req_headers: &HeaderMap,
+) -> Response {
+    let clamped_size = size_opt.map(|s| s.clamp(64, 1024));
+    let mut hasher = Md5::new();
+    hasher.update(kind.as_bytes());
+    hasher.update(id.to_le_bytes());
+    hasher.update(source_key.as_bytes());
+    hasher.update(clamped_size.unwrap_or(0).to_le_bytes());
+    hasher.update((raw_bytes.len() as u64).to_le_bytes());
+    let hash_hex = format!("{:x}", hasher.finalize());
+    let etag = format!("\"{}\"", hash_hex);
+
+    if let Some(inm) = req_headers.get(header::IF_NONE_MATCH).and_then(|v| v.to_str().ok()) {
+        if inm.trim() == etag || inm.contains(&hash_hex) {
+            return Response::builder()
+                .status(StatusCode::NOT_MODIFIED)
+                .header(header::ETAG, etag)
+                .header(
+                    header::CACHE_CONTROL,
+                    if clamped_size.is_some() {
+                        "public, max-age=604800, immutable"
+                    } else {
+                        "public, max-age=3600"
+                    },
+                )
+                .body(Body::empty())
+                .unwrap();
+        }
+    }
+
+    if let Some(max_dim) = clamped_size {
+        let cache_dir = thumb_cache_dir();
+        let cache_path = cache_dir.join(format!("{}_{}_{}_{}.jpg", kind, id, max_dim, &hash_hex[..12]));
+        if let Ok(cached_bytes) = tokio::fs::read(&cache_path).await {
+            return Response::builder()
+                .status(StatusCode::OK)
+                .header(header::CONTENT_TYPE, "image/jpeg")
+                .header(header::ETAG, etag)
+                .header(header::CACHE_CONTROL, "public, max-age=604800, immutable")
+                .body(Body::from(cached_bytes))
+                .unwrap();
+        }
+
+        let raw_clone = raw_bytes.clone();
+        let encoded = tokio::task::spawn_blocking(move || resize_image_bytes_to_jpeg(&raw_clone, max_dim, 84))
+            .await
+            .ok()
+            .and_then(|r| r.ok());
+
+        if let Some(jpeg_bytes) = encoded {
+            let _ = tokio::fs::create_dir_all(&cache_dir).await;
+            let _ = tokio::fs::write(&cache_path, &jpeg_bytes).await;
+            return Response::builder()
+                .status(StatusCode::OK)
+                .header(header::CONTENT_TYPE, "image/jpeg")
+                .header(header::ETAG, etag)
+                .header(header::CACHE_CONTROL, "public, max-age=604800, immutable")
+                .body(Body::from(jpeg_bytes))
+                .unwrap();
+        }
+    }
+
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, raw_mime)
+        .header(header::ETAG, etag)
+        .header(header::CACHE_CONTROL, "public, max-age=3600")
+        .body(Body::from(raw_bytes))
+        .unwrap()
+}
+
+pub async fn artwork_artist(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+    Query(query): Query<ArtworkQuery>,
+    headers: HeaderMap,
+) -> Response {
     let info = st
         .db
         .run(move |conn| {
@@ -819,18 +940,41 @@ pub async fn artwork_artist(State(st): State<AppState>, Path(id): Path<i64>) -> 
     if let Ok((Some(img_path), _)) = &info {
         if let Ok(bytes) = tokio::fs::read(img_path).await {
             let mime = mime_guess::from_path(img_path).first_or_octet_stream();
-            return ([(header::CONTENT_TYPE, mime.as_ref().to_string())], bytes).into_response();
+            return serve_artwork_with_thumb_cache(
+                "artist",
+                id,
+                img_path,
+                bytes,
+                mime.as_ref().to_string(),
+                query.size,
+                &headers,
+            )
+            .await;
         }
     }
     if let Ok((_, Some(track_path))) = info {
         if let Some((bytes, mime)) = extract_embedded_cover(&track_path).await {
-            return ([(header::CONTENT_TYPE, mime)], bytes).into_response();
+            return serve_artwork_with_thumb_cache(
+                "artist",
+                id,
+                &track_path,
+                bytes,
+                mime,
+                query.size,
+                &headers,
+            )
+            .await;
         }
     }
     StatusCode::NOT_FOUND.into_response()
 }
 
-pub async fn artwork_album(State(st): State<AppState>, Path(id): Path<i64>) -> Response {
+pub async fn artwork_album(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+    Query(query): Query<ArtworkQuery>,
+    headers: HeaderMap,
+) -> Response {
     let info = st
         .db
         .run(move |conn| {
@@ -856,15 +1000,213 @@ pub async fn artwork_album(State(st): State<AppState>, Path(id): Path<i64>) -> R
     if let Ok((Some(cp), _)) = &info {
         if let Ok(bytes) = tokio::fs::read(cp).await {
             let mime = mime_guess::from_path(cp).first_or_octet_stream();
-            return ([(header::CONTENT_TYPE, mime.as_ref().to_string())], bytes).into_response();
+            return serve_artwork_with_thumb_cache(
+                "album",
+                id,
+                cp,
+                bytes,
+                mime.as_ref().to_string(),
+                query.size,
+                &headers,
+            )
+            .await;
         }
     }
     if let Ok((_, Some(track_path))) = info {
         if let Some((bytes, mime)) = extract_embedded_cover(&track_path).await {
-            return ([(header::CONTENT_TYPE, mime)], bytes).into_response();
+            return serve_artwork_with_thumb_cache(
+                "album",
+                id,
+                &track_path,
+                bytes,
+                mime,
+                query.size,
+                &headers,
+            )
+            .await;
         }
     }
     StatusCode::NOT_FOUND.into_response()
+}
+
+#[derive(Deserialize)]
+pub struct RevealBody {
+    pub album_id: Option<i64>,
+    pub track_id: Option<i64>,
+}
+
+pub async fn reveal_in_explorer(
+    State(st): State<AppState>,
+    headers: HeaderMap,
+    OptionalPeerAddr(peer): OptionalPeerAddr,
+    Json(body): Json<RevealBody>,
+) -> Result<Response, ApiError> {
+    if !is_direct_local_request(peer, &headers) {
+        return Ok((
+            StatusCode::FORBIDDEN,
+            Json(serde_json::json!({ "error": "Reveal in Explorer is only available on desktop" })),
+        )
+            .into_response());
+    }
+
+    let lib_root = st.cfg.read().unwrap().library_path.clone();
+    let resolved: Option<(String, bool)> = st
+        .db
+        .run(move |conn| {
+            if let Some(tid) = body.track_id {
+                let p: Option<String> = conn
+                    .query_row(
+                        "SELECT file_path FROM local_tracks WHERE id = ?1",
+                        params![tid],
+                        |r| r.get(0),
+                    )
+                    .ok();
+                return Ok(p.map(|s| (s, true)));
+            }
+            if let Some(aid) = body.album_id {
+                let p: Option<String> = conn
+                    .query_row(
+                        "SELECT folder_path FROM local_albums WHERE id = ?1",
+                        params![aid],
+                        |r| r.get(0),
+                    )
+                    .ok();
+                return Ok(p.map(|s| (s, false)));
+            }
+            Ok(None)
+        })
+        .await?;
+
+    let Some((target_raw, is_file)) = resolved else {
+        return Ok((StatusCode::NOT_FOUND, "Target album or track not found").into_response());
+    };
+
+    let root_canon = std::fs::canonicalize(&lib_root).unwrap_or_else(|_| std::path::PathBuf::from(&lib_root));
+    let target_canon = std::fs::canonicalize(&target_raw).map_err(|e| ApiError(e.into()))?;
+    if !target_canon.starts_with(&root_canon) {
+        return Ok((StatusCode::FORBIDDEN, "Path is outside configured library").into_response());
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        let mut cmd = std::process::Command::new("explorer.exe");
+        if is_file {
+            cmd.arg(format!("/select,{}", target_canon.to_string_lossy()));
+        } else {
+            cmd.arg(&target_canon);
+        }
+        let _ = cmd.spawn();
+    }
+
+    Ok(Json(serde_json::json!({ "ok": true, "path": target_canon.to_string_lossy() })).into_response())
+}
+
+pub async fn fix_album_cover(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<Response, ApiError> {
+    let row = st
+        .db
+        .run(move |conn| {
+            conn.query_row(
+                "SELECT al.folder_path, al.title, ar.display_name, al.catalog_provider, al.catalog_id, al.cover_url
+                 FROM local_albums al
+                 JOIN local_artists ar ON ar.id = al.artist_id
+                 WHERE al.id = ?1",
+                params![id],
+                |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, String>(2)?,
+                        r.get::<_, Option<String>>(3)?,
+                        r.get::<_, Option<String>>(4)?,
+                        r.get::<_, Option<String>>(5)?,
+                    ))
+                },
+            )
+            .map_err(anyhow::Error::from)
+        })
+        .await?;
+
+    let (folder_path, title, artist_name, cat_provider, cat_id, existing_url) = row;
+    let mut resolved_url = existing_url.filter(|u| !u.trim().is_empty());
+
+    if resolved_url.is_none() {
+        if let (Some(prov), Some(cid)) = (cat_provider.as_deref(), cat_id.as_deref()) {
+            if let Ok(detail) = st.catalog.album_detail(prov, cid).await {
+                resolved_url = detail.album.cover_url;
+            }
+        }
+    }
+
+    if resolved_url.is_none() {
+        let q = format!("{} {}", artist_name, title);
+        if let Ok(search_res) = st.catalog.search(&q).await {
+            if let Some(best) = search_res.albums.first() {
+                resolved_url = best.cover_url.clone();
+            }
+        }
+    }
+
+    let Some(cover_url) = resolved_url else {
+        return Ok((
+            StatusCode::NOT_FOUND,
+            "No catalog cover artwork found for this release",
+        )
+            .into_response());
+    };
+
+    let bytes = reqwest::Client::new()
+        .get(&cover_url)
+        .timeout(std::time::Duration::from_secs(15))
+        .send()
+        .await
+        .map_err(|e| ApiError(e.into()))?
+        .error_for_status()
+        .map_err(|e| ApiError(e.into()))?
+        .bytes()
+        .await
+        .map_err(|e| ApiError(e.into()))?
+        .to_vec();
+
+    // Validate & normalize to a clean high-quality cover.jpg without touching audio or lyrics
+    let jpeg_bytes = tokio::task::spawn_blocking(move || resize_image_bytes_to_jpeg(&bytes, 1400, 92))
+        .await
+        .map_err(|e| ApiError(e.into()))?
+        .map_err(ApiError)?;
+
+    let cover_dest = std::path::PathBuf::from(&folder_path).join("cover.jpg");
+    let cover_tmp = std::path::PathBuf::from(&folder_path).join(".cover.jpg.tmp");
+    tokio::fs::write(&cover_tmp, &jpeg_bytes)
+        .await
+        .map_err(|e| ApiError(e.into()))?;
+    tokio::fs::rename(&cover_tmp, &cover_dest)
+        .await
+        .map_err(|e| ApiError(e.into()))?;
+
+    let cover_path_str = cover_dest.to_string_lossy().to_string();
+    let cp_db = cover_path_str.clone();
+    let cu_db = cover_url.clone();
+    let now = chrono::Utc::now().timestamp();
+    st.db
+        .run(move |conn| {
+            conn.execute(
+                "UPDATE local_albums SET cover_path = ?2, cover_url = COALESCE(cover_url, ?3), updated_at = ?4 WHERE id = ?1",
+                params![id, cp_db, cu_db, now],
+            )?;
+            Ok(())
+        })
+        .await?;
+
+    invalidate_album_thumb_cache(id);
+
+    Ok(Json(serde_json::json!({
+        "ok": true,
+        "cover_path": cover_path_str,
+        "cover_url": cover_url
+    }))
+    .into_response())
 }
 
 async fn extract_embedded_cover(track_path: &str) -> Option<(Vec<u8>, String)> {
@@ -1036,5 +1378,21 @@ mod tests {
             Ok(())
         })
         .unwrap();
+    }
+
+    #[test]
+    fn resize_image_bytes_to_jpeg_downscales_to_320_max() {
+        use image::{ImageBuffer, ImageFormat, Rgb};
+        use std::io::Cursor;
+
+        let img: ImageBuffer<Rgb<u8>, Vec<u8>> = ImageBuffer::from_pixel(600, 600, Rgb([212, 168, 83]));
+        let mut png_bytes = Vec::new();
+        img.write_to(&mut Cursor::new(&mut png_bytes), ImageFormat::Png).unwrap();
+
+        let jpg = super::resize_image_bytes_to_jpeg(&png_bytes, 320, 84).unwrap();
+        let decoded = image::load_from_memory(&jpg).unwrap();
+        assert!(decoded.width() <= 320 && decoded.height() <= 320);
+        assert_eq!(decoded.width(), 320);
+        assert_eq!(decoded.height(), 320);
     }
 }

@@ -141,6 +141,10 @@ pub fn slskd_staging_incomplete_dir() -> PathBuf {
     app_data_dir().join("staging").join("incomplete")
 }
 
+pub fn thumb_cache_dir() -> PathBuf {
+    app_data_dir().join("thumb_cache")
+}
+
 pub fn load_or_create_config() -> Result<AppConfig> {
     let dir = app_data_dir();
     fs::create_dir_all(&dir).context("create app data dir")?;

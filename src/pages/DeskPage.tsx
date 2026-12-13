@@ -1,12 +1,27 @@
-import { useQuery } from '@tanstack/react-query';
-import { ArrowRight, ArrowUpCircle, Disc3, Play } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  AlertTriangle,
+  ArrowRight,
+  ArrowUpCircle,
+  CheckCircle2,
+  Disc3,
+  Download,
+  Loader2,
+  Play,
+  Radio,
+  RefreshCw,
+  RotateCcw,
+  X,
+} from 'lucide-react';
 import { api } from '../api/client';
 import { mediaUrl } from '../state/connection';
-import type { ForensicsReport, MissingAlbumGroup } from '../api/types';
+import type { ForensicsReport, MissingAlbumGroup, RadarRelease } from '../api/types';
 import { HardwareLed, MasterStampIcon, MasteringOscIcon } from '../components/icons/CrateIcons';
 import { InlineAlbumAction, InlineTrackAction } from '../components/InlineDownloadControl';
 import { useCertificateModalStore } from '../components/MasteringCertificateModal';
 import { QualityBadge } from '../components/QualityBadge';
+import { AlbumGridSkeleton, DeskSkeleton } from '../components/Skeletons';
 import {
   albumOptimisticKey,
   findJobForTrack,
@@ -34,17 +49,19 @@ export function DeskPage({
   onOpenLocalAlbum: (id: number) => void;
   onOpenCatalogAlbum: (provider: string, id: string, localAlbumId?: number | null) => void;
 }) {
+  const qc = useQueryClient();
   const optimisticKeys = useDownloadsUiStore((s) => s.optimisticKeys);
+  const pushToast = useDownloadsUiStore((s) => s.pushToast);
   const setDrawerOpen = useDownloadsUiStore((s) => s.setDrawerOpen);
   const openFromReport = useCertificateModalStore((s) => s.openFromReport);
   const { data: jobs = [] } = useLiveDownloadJobs();
   const enqueueMut = useEnqueueDownloads();
 
-  const { data: stats } = useQuery({
+  const { data: stats, isLoading: statsLoading } = useQuery({
     queryKey: ['library', 'stats'],
     queryFn: api.getLibraryStats,
   });
-  const { data: recentAlbums = [] } = useQuery({
+  const { data: recentAlbums = [], isLoading: albumsLoading } = useQuery({
     queryKey: ['library', 'albums', 'recent', 8],
     queryFn: () => api.getAlbums({ sort: 'recent', limit: 8 }),
   });
@@ -60,6 +77,43 @@ export function DeskPage({
     queryKey: ['settings'],
     queryFn: api.getSettings,
   });
+  const { data: radar, isLoading: radarLoading } = useQuery({
+    queryKey: ['radar', 'new-drops'],
+    queryFn: api.getRadarDrops,
+  });
+
+  const approveAllSuspectMut = useMutation({
+    mutationFn: api.approveAllSuspectJobs,
+    onSuccess: (res) => {
+      qc.invalidateQueries({ queryKey: ['downloads'] });
+      qc.invalidateQueries({ queryKey: ['library'] });
+      qc.invalidateQueries({ queryKey: ['missing'] });
+      qc.invalidateQueries({ queryKey: ['audit'] });
+      pushToast({ title: `Approved ${res.approved} suspect file${res.approved === 1 ? '' : 's'}` });
+    },
+  });
+
+  const retryFailedMut = useMutation({
+    mutationFn: api.retryFailedJobs,
+    onSuccess: (res) => {
+      qc.invalidateQueries({ queryKey: ['downloads'] });
+      pushToast({ title: `Retrying ${res.retried} failed job${res.retried === 1 ? '' : 's'}` });
+    },
+  });
+
+  const refreshRadarMut = useMutation({
+    mutationFn: api.refreshRadarDrops,
+    onSuccess: (res) => {
+      qc.setQueryData(['radar', 'new-drops'], res);
+    },
+  });
+
+  const dismissRadarMut = useMutation({
+    mutationFn: api.dismissRadarDrop,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['radar', 'new-drops'] });
+    },
+  });
 
   const losslessPct =
     stats && stats.total_tracks > 0
@@ -67,7 +121,7 @@ export function DeskPage({
       : 0;
   const verifiedMasters = (audit?.verified_hires_count ?? 0) + (audit?.verified_cd_count ?? 0);
   const incompleteGroups = (missing?.groups ?? []).slice(0, 6);
-  const upgradePreview = (audit?.mp3_tracks ?? []).slice(0, 5);
+  const upgradePreview = (audit?.lossy_tracks ?? audit?.mp3_tracks ?? []).slice(0, 5);
 
   const activeJobs = jobs.filter(
     (j) =>
@@ -78,7 +132,54 @@ export function DeskPage({
       j.status === 'importing' ||
       j.status === 'awaiting_selection',
   );
+  const suspectCount = jobs.filter((j) => j.status === 'needs_review').length;
+  const failedCount = jobs.filter((j) => j.status === 'failed').length;
+  const awaitingCount = jobs.filter((j) => j.status === 'awaiting_selection').length;
+  const totalLiveSpeed = jobs.reduce(
+    (acc, j) => (j.status === 'downloading' ? acc + (j.speed_bps || 0) : acc),
+    0,
+  );
+
+  const [speedHistory, setSpeedHistory] = useState<number[]>(() => new Array(24).fill(0));
+  useEffect(() => {
+    if (activeJobs.length === 0) return;
+    setSpeedHistory((prev) => [...prev.slice(1), totalLiveSpeed]);
+    const id = window.setInterval(() => {
+      setSpeedHistory((prev) => [...prev.slice(1), totalLiveSpeed]);
+    }, 1200);
+    return () => window.clearInterval(id);
+  }, [activeJobs.length, totalLiveSpeed]);
+
   const recentImports = jobs.filter((j) => j.status === 'completed').slice(0, 6);
+
+  const grabRadarRelease = async (rel: RadarRelease) => {
+    const albKey = albumOptimisticKey({
+      catalogAlbumId: rel.id,
+      artist: rel.artist_name,
+      album: rel.title,
+    });
+    const detail = await api.getCatalogAlbum(rel.provider, rel.id);
+    const missingTracks = detail.tracks.filter((t) => !t.local_track_id);
+    const targets = missingTracks.length > 0 ? missingTracks : detail.tracks;
+    if (!targets.length) return;
+    enqueueMut.mutate({
+      items: targets.map((t) => ({
+        target_artist: t.artist_name || rel.artist_name,
+        target_album: detail.album.title,
+        target_track: t.title,
+        target_track_number: t.track_number,
+        target_disc_number: t.disc_number,
+        target_duration_ms: t.duration_ms,
+        target_isrc: t.isrc,
+        catalog_album_id: detail.album.id,
+        catalog_track_id: t.id,
+        cover_url: detail.album.cover_url ?? rel.cover_url,
+      })),
+      albumKey: albKey,
+      toastTitle: `Grabbing ${targets.length} tracks`,
+      toastSubtitle: `${rel.artist_name} · ${rel.title}`,
+    });
+  };
 
   const grabPack = (group: MissingAlbumGroup) => {
     const albKey = albumOptimisticKey({
@@ -106,8 +207,74 @@ export function DeskPage({
     });
   };
 
+  if (statsLoading && albumsLoading) {
+    return <DeskSkeleton />;
+  }
+
+  const maxSpeed = Math.max(1024, ...speedHistory);
+  const sparkPoints = speedHistory
+    .map((v, i) => {
+      const x = (i / Math.max(1, speedHistory.length - 1)) * 120;
+      const y = 26 - (v / maxSpeed) * 22;
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(' ');
+  const radarReleases = radar?.releases ?? [];
+
   return (
     <div className="space-y-8">
+      {/* Quick Attention Strip */}
+      {(suspectCount > 0 || failedCount > 0 || awaitingCount > 0) && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#d98a36]/35 bg-[#d98a36]/10 px-5 py-3">
+          <div className="flex items-center gap-2.5 text-[13px] text-[#f3efe6]">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-[#d98a36]" />
+            <span>
+              <span className="font-mono-spec text-[12px] uppercase text-[#d98a36]">
+                Attention ·{' '}
+              </span>
+              {[
+                suspectCount > 0 ? `${suspectCount} suspect review` : null,
+                failedCount > 0 ? `${failedCount} failed` : null,
+                awaitingCount > 0 ? `${awaitingCount} awaiting source` : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {suspectCount > 0 && (
+              <button
+                type="button"
+                onClick={() => approveAllSuspectMut.mutate()}
+                disabled={approveAllSuspectMut.isPending}
+                className="crate-press inline-flex items-center gap-1.5 rounded-xl bg-[#5ea87a] px-3 py-1.5 font-mono-spec text-[11.5px] font-medium uppercase text-[#0e0d0c] hover:bg-[#6ebb8b] disabled:opacity-50"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                Approve All Suspect ({suspectCount})
+              </button>
+            )}
+            {failedCount > 0 && (
+              <button
+                type="button"
+                onClick={() => retryFailedMut.mutate()}
+                disabled={retryFailedMut.isPending}
+                className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-[#f3efe6]/[0.12] bg-[#151412] px-3 py-1.5 font-mono-spec text-[11.5px] uppercase text-[#f3efe6] hover:bg-[#1b1917] disabled:opacity-50"
+              >
+                <RotateCcw className="h-3.5 w-3.5 text-[#e8482c]" />
+                Retry Failed ({failedCount})
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(true)}
+              className="crate-press rounded-xl border border-[#f3efe6]/[0.12] bg-[#151412] px-3 py-1.5 font-mono-spec text-[11.5px] uppercase text-[#a8a095] hover:text-[#f3efe6]"
+            >
+              Open Deck
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Compact Single-Row Hardware Telemetry Strip */}
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#f3efe6]/[0.08] bg-[#151412] px-5 py-3.5">
         <div className="flex flex-wrap items-center gap-x-7 gap-y-2">
@@ -187,6 +354,105 @@ export function DeskPage({
         </button>
       </div>
 
+      {/* New Releases Radar */}
+      {(radarReleases.length > 0 || (radar?.followed_artists ?? 0) > 0) && (
+        <section className="space-y-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <Radio className="h-4.5 w-4.5 text-[#e8482c]" />
+              <div>
+                <h2 className="text-[17px] font-semibold tracking-tight text-[#f3efe6]">
+                  New Drops
+                </h2>
+                <p className="text-[13px] text-[#a8a095]">
+                  Official releases from followed artists in the past 60 days ({radar?.followed_artists ?? 0} followed).
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => refreshRadarMut.mutate()}
+              disabled={refreshRadarMut.isPending}
+              className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-[#f3efe6]/[0.08] bg-[#151412] px-3 py-1.5 font-mono-spec text-[11.5px] uppercase text-[#a8a095] hover:text-[#f3efe6] disabled:opacity-50"
+            >
+              {refreshRadarMut.isPending ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#e8482c]" />
+              ) : (
+                <RefreshCw className="h-3.5 w-3.5" />
+              )}
+              Refresh Radar
+            </button>
+          </div>
+
+          {radarLoading ? (
+            <AlbumGridSkeleton
+              count={4}
+              gridClass="grid-cols-2 gap-3.5 sm:grid-cols-4 lg:grid-cols-6"
+            />
+          ) : radarReleases.length === 0 ? (
+            <div className="rounded-xl border border-[#f3efe6]/[0.08] bg-[#151412] px-5 py-5 text-[13px] text-[#a8a095]">
+              All releases from your followed artists in the last 60 days are already on your Shelf or dismissed.
+            </div>
+          ) : (
+            <div className="flex gap-3.5 overflow-x-auto pb-2">
+              {radarReleases.map((rel) => (
+                <div
+                  key={`${rel.provider}-${rel.id}`}
+                  className="crate-card group relative flex w-44 shrink-0 flex-col rounded-xl border border-[#f3efe6]/[0.08] bg-[#151412] p-2.5 hover:border-[#f3efe6]/[0.16] hover:bg-[#1b1917]"
+                >
+                  <button
+                    type="button"
+                    onClick={() => dismissRadarMut.mutate(rel.id)}
+                    title="Dismiss from New Drops"
+                    className="crate-press absolute right-3.5 top-3.5 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-[#0e0d0c]/85 text-[#a8a095] opacity-0 transition-opacity group-hover:opacity-100 hover:text-[#f3efe6]"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onOpenCatalogAlbum(rel.provider, rel.id)}
+                    className="crate-press text-left"
+                  >
+                    <div className="relative aspect-square overflow-hidden rounded-lg bg-[#1b1917] ring-1 ring-[#f3efe6]/[0.08]">
+                      {rel.cover_url ? (
+                        <img
+                          src={rel.cover_url}
+                          alt={rel.title}
+                          loading="lazy"
+                          decoding="async"
+                          className="h-full w-full object-cover transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03]"
+                        />
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center text-[#6e675e]">
+                          <Disc3 className="h-7 w-7" />
+                        </div>
+                      )}
+                      <span className="absolute left-1.5 bottom-1.5 rounded bg-[#0e0d0c]/85 px-1.5 py-0.5 font-mono-spec text-[10.5px] uppercase text-[#e8482c] backdrop-blur-md">
+                        {rel.days_ago === 0 ? 'TODAY' : `${rel.days_ago}D AGO`}
+                      </span>
+                      <span className="absolute right-1.5 bottom-1.5 rounded bg-[#0e0d0c]/85 px-1.5 py-0.5 font-mono-spec text-[10.5px] uppercase text-[#a8a095] backdrop-blur-md">
+                        {rel.release_type}
+                      </span>
+                    </div>
+                    <p className="mt-2 truncate text-[13.5px] font-medium text-[#f3efe6]">
+                      {rel.title}
+                    </p>
+                    <p className="truncate text-[12px] text-[#a8a095]">{rel.artist_name}</p>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void grabRadarRelease(rel)}
+                    className="crate-press mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#e8482c] py-1.5 font-mono-spec text-[11px] font-medium uppercase text-[#f3efe6] hover:bg-[#d63b20]"
+                  >
+                    <Download className="h-3 w-3" /> Grab
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
       {/* Recently Added to Shelf */}
       <section className="space-y-3.5">
         <div className="flex items-center justify-between gap-3">
@@ -207,9 +473,14 @@ export function DeskPage({
           </button>
         </div>
 
-        {recentAlbums.length === 0 ? (
+        {albumsLoading ? (
+          <AlbumGridSkeleton
+            count={8}
+            gridClass="grid-cols-2 gap-3.5 sm:grid-cols-4 lg:grid-cols-8"
+          />
+        ) : recentAlbums.length === 0 ? (
           <div className="rounded-xl border border-[#f3efe6]/[0.08] bg-[#151412] px-5 py-8 text-center text-[13.5px] text-[#a8a095]">
-            Indexing your local music library…
+            No indexed albums found yet. Open Shelf to rescan your music folder.
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-4 lg:grid-cols-8">
@@ -222,8 +493,10 @@ export function DeskPage({
               >
                 <div className="relative aspect-square overflow-hidden rounded-lg bg-[#151412] ring-1 ring-[#f3efe6]/[0.08]">
                   <img
-                    src={mediaUrl(`/api/v1/artwork/album/${alb.id}`) ?? ''}
+                    src={mediaUrl(`/api/v1/artwork/album/${alb.id}?size=320`) ?? ''}
                     alt={alb.title}
+                    loading="lazy"
+                    decoding="async"
                     onError={(e) => {
                       e.currentTarget.style.display = 'none';
                     }}
@@ -471,13 +744,32 @@ export function DeskPage({
               <HardwareLed tone={activeJobs.length > 0 ? 'active' : 'offline'} />
               <h2 className="text-[15.5px] font-semibold text-[#f3efe6]">Active Hunts</h2>
             </div>
-            <button
-              type="button"
-              onClick={() => setDrawerOpen(true)}
-              className="crate-press font-mono-spec text-[12px] uppercase text-[#a8a095] hover:text-[#f3efe6]"
-            >
-              Tape Deck ({activeJobs.length})
-            </button>
+            <div className="flex items-center gap-3">
+              {activeJobs.length > 0 && (
+                <div className="flex items-center gap-2">
+                  <svg viewBox="0 0 120 28" className="h-5 w-20 overflow-visible" aria-hidden="true">
+                    <polyline
+                      fill="none"
+                      stroke="#5ea87a"
+                      strokeWidth="1.75"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      points={sparkPoints}
+                    />
+                  </svg>
+                  <span className="font-mono-spec text-[11.5px] text-[#5ea87a]">
+                    {formatSpeed(totalLiveSpeed)}
+                  </span>
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={() => setDrawerOpen(true)}
+                className="crate-press font-mono-spec text-[12px] uppercase text-[#a8a095] hover:text-[#f3efe6]"
+              >
+                Tape Deck ({activeJobs.length})
+              </button>
+            </div>
           </div>
           {activeJobs.length === 0 ? (
             <div className="flex items-center justify-between py-6 text-[13px] text-[#6e675e]">

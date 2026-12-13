@@ -23,12 +23,15 @@ Download the latest installers from **[GitHub Releases](https://github.com/Halil
   - Indexes your collection in SQLite (WAL + FTS5) without touching or moving existing folders.
   - Cross-references missing tracks across **Noctis Paired Albums** (deluxe / bonus tracks / continuation / EP-to-album links), edition overlap scoring, and 1-click **Missing Diagnostics** export.
   - **Lossy Upgrade Hunt** in Mastering Lab upgrades legacy lossy files (`MP3`, `AAC`, lossy `M4A`, `OGG`, `OPUS`, `WMA`) to DSP-verified lossless while moving the old copy to `.trash/` and preserving `.lrc`/`.elrc`.
-- **Playlist Importer & Auto-Lyrics**
+  - **1-Click Explorer & Cover Fix:** Jump straight to any album folder on desktop (`Reveal in Explorer`) or fetch/save missing `cover.jpg` artwork cleanly without altering audio or lyrics.
+- **Playlist Importer, New Drops Radar & Auto-Lyrics**
+  - **Parallel Engine & Instant Single-File Indexing:** Hunts up to 3 concurrent tracks across distinct peers and indexes imports incrementally in milliseconds, paired with cached 320px artwork thumbnails.
+  - **New Drops Radar:** Tracks official Albums/EPs/Singles released in the last 60 days by followed artists, surfacing them on Desktop & Android Desk with native new-drop alerts.
   - Paste a public **Spotify**, **Apple Music**, or **Deezer** playlist URL in **Dig** to diff against your shelf and queue missing tracks in one click.
   - Automatically fetches synced `.lrc` lyrics from **LRCLIB** after import (never overwriting existing `.lrc`/`.elrc` files).
 - **Windows 11 Desktop + Android Companion**
-  - Native Windows NSIS installer with System Tray mode, single-instance wake-up, optional silent startup (`--minimized`), and signed in-app auto-updates (`latest.json`).
-  - Signed Android companion APK (`com.roblo.crate`) featuring QR pairing over Caddy, offline catalog queue when your PC is asleep, live Tape Deck controls, haptics, and update notifications.
+  - Native Windows NSIS installer with System Tray mode, single-instance wake-up, optional silent startup (`--minimized`), global keyboard shortcuts (`/`, `Space`, `T`, `Esc`), and signed in-app auto-updates (`latest.json`).
+  - Signed Android companion APK (`com.roblo.crate`) featuring QR pairing over Caddy, drag-to-dismiss bottom sheets, horizontal Deck swipe actions, offline Shelf browsing cache, offline catalog queue when your PC is asleep, live Tape Deck controls, haptics, and update notifications.
 
 ---
 

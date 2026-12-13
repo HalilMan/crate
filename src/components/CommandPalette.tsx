@@ -160,7 +160,7 @@ export function CommandPalette({
         title: a.title,
         subtitle: `${a.artist_name}${a.release_year ? ` · ${a.release_year}` : ''} · ${a.effective_owned_tracks}${a.expected_tracks ? `/${a.expected_tracks}` : ''} TRK`,
         rightBadge: a.quality_summary,
-        thumb: mediaUrl(`/api/v1/artwork/album/${a.id}`),
+        thumb: mediaUrl(`/api/v1/artwork/album/${a.id}?size=320`),
         icon: <Disc3 className="h-4 w-4 text-[#a8a095]" />,
         run: () => {
           closeCommandPalette();
@@ -180,7 +180,7 @@ export function CommandPalette({
         title: ar.display_name,
         subtitle: `${ar.album_count} releases · ${ar.track_count} tracks`,
         rightBadge: ar.track_discography ? 'FOLLOWING' : ar.is_local_only ? 'IGNORED' : undefined,
-        thumb: mediaUrl(`/api/v1/artwork/artist/${ar.id}`),
+        thumb: mediaUrl(`/api/v1/artwork/artist/${ar.id}?size=320`),
         icon: <User className="h-4 w-4 text-[#a8a095]" />,
         run: () => {
           closeCommandPalette();

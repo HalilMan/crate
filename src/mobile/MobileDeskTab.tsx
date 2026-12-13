@@ -1,8 +1,17 @@
 import { useEffect } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { ArrowDownToLine, ArrowRight, CloudOff, Disc3, Download, RefreshCw } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  ArrowDownToLine,
+  ArrowRight,
+  CloudOff,
+  Disc3,
+  Download,
+  Radio,
+  RefreshCw,
+  X,
+} from 'lucide-react';
 import { api } from '../api/client';
-import type { ForensicsReport, MissingAlbumGroup } from '../api/types';
+import type { ForensicsReport, MissingAlbumGroup, RadarRelease } from '../api/types';
 import { HardwareLed, MasterStampIcon } from '../components/icons/CrateIcons';
 import { QualityBadge } from '../components/QualityBadge';
 import { mediaUrl, useConnectionStore } from '../state/connection';
@@ -13,8 +22,10 @@ import {
 } from '../state/downloadsUi';
 import { useOfflineQueueStore } from '../state/offlineQueue';
 import { useUpdaterStore } from '../state/updater';
-import { hapticMedium, hapticTap } from './mobileNative';
+import { hapticMedium, hapticTap, notifyMobile } from './mobileNative';
 import type { MobileCertPayload } from './MobileSheets';
+
+const RADAR_NOTIFIED_KEY = 'crate.radar.notified.v1';
 
 export function MobileDeskTab({
   onSwitchTab,
@@ -43,6 +54,7 @@ export function MobileDeskTab({
     void checkAndroidUpdate(false);
   }, [checkAndroidUpdate]);
 
+  const qc = useQueryClient();
   const enqueueMut = useEnqueueDownloads();
 
   const { data: stats } = useQuery({
@@ -69,6 +81,45 @@ export function MobileDeskTab({
     queryFn: api.getMissingSummary,
     enabled: isOnline,
   });
+
+  const { data: radar } = useQuery({
+    queryKey: ['radar', 'new-drops'],
+    queryFn: api.getRadarDrops,
+    enabled: isOnline,
+  });
+
+  const refreshRadarMut = useMutation({
+    mutationFn: api.refreshRadarDrops,
+    onSuccess: (res) => qc.setQueryData(['radar', 'new-drops'], res),
+  });
+  const dismissRadarMut = useMutation({
+    mutationFn: api.dismissRadarDrop,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['radar', 'new-drops'] }),
+  });
+
+  useEffect(() => {
+    const releases = radar?.releases ?? [];
+    if (!isOnline || releases.length === 0) return;
+    try {
+      const seen = new Set<string>(
+        JSON.parse(localStorage.getItem(RADAR_NOTIFIED_KEY) ?? '[]') as string[],
+      );
+      const fresh = releases.filter((r) => r.days_ago <= 14 && !seen.has(r.id));
+      if (fresh.length > 0) {
+        const lead = fresh[0];
+        void notifyMobile(
+          fresh.length === 1 ? `New Drop: ${lead.artist_name}` : `${fresh.length} New Followed Drops`,
+          fresh.length === 1
+            ? `${lead.title} (${lead.release_type.toUpperCase()})`
+            : `${lead.artist_name} — ${lead.title} & more`,
+        );
+        for (const r of fresh) seen.add(r.id);
+        localStorage.setItem(RADAR_NOTIFIED_KEY, JSON.stringify([...seen].slice(-200)));
+      }
+    } catch {
+      // ignore localStorage errors
+    }
+  }, [isOnline, radar]);
 
   const { data: jobs = [] } = useLiveDownloadJobs();
   const activeJobs = isOnline
@@ -123,6 +174,30 @@ export function MobileDeskTab({
       })),
       toastTitle: `Grabbing ${g.tracks.length} tracks`,
       toastSubtitle: g.album_title,
+    });
+  };
+
+  const grabRadarDrop = async (rel: RadarRelease) => {
+    hapticMedium();
+    const detail = await api.getCatalogAlbum(rel.provider, rel.id);
+    const missingTracks = detail.tracks.filter((t) => !t.local_track_id);
+    const targets = missingTracks.length > 0 ? missingTracks : detail.tracks;
+    if (!targets.length) return;
+    enqueueMut.mutate({
+      items: targets.map((t) => ({
+        target_artist: t.artist_name || rel.artist_name,
+        target_album: detail.album.title,
+        target_track: t.title,
+        target_track_number: t.track_number,
+        target_disc_number: t.disc_number,
+        target_duration_ms: t.duration_ms,
+        target_isrc: t.isrc,
+        catalog_album_id: detail.album.id,
+        catalog_track_id: t.id,
+        cover_url: detail.album.cover_url ?? rel.cover_url,
+      })),
+      toastTitle: `Grabbing ${targets.length} tracks`,
+      toastSubtitle: `${rel.artist_name} · ${rel.title}`,
     });
   };
 
@@ -318,6 +393,89 @@ export function MobileDeskTab({
             </button>
           </div>
 
+          {/* New Releases Radar Horizontal Rail */}
+          {radar && radar.releases.length > 0 && (
+            <section className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5">
+                  <Radio className="h-3.5 w-3.5 text-[#e8482c]" />
+                  <h2 className="font-mono-spec text-[12px] uppercase tracking-wider text-[#a8a095]">
+                    New Drops ({radar.releases.length})
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    hapticTap();
+                    refreshRadarMut.mutate();
+                  }}
+                  className="inline-flex items-center gap-1 font-mono-spec text-[11px] uppercase text-[#a8a095]"
+                >
+                  <RefreshCw className={`h-3 w-3 ${refreshRadarMut.isPending ? 'animate-spin' : ''}`} />
+                  Refresh
+                </button>
+              </div>
+              <div className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1">
+                {radar.releases.map((rel) => (
+                  <div
+                    key={`${rel.provider}-${rel.id}`}
+                    className="relative w-36 shrink-0 rounded-2xl border border-[#f3efe6]/[0.08] bg-[#151412] p-2"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        hapticTap();
+                        dismissRadarMut.mutate(rel.id);
+                      }}
+                      aria-label="Dismiss drop"
+                      className="absolute right-3 top-3 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-[#0e0d0c]/85 text-[#a8a095]"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        hapticTap();
+                        onOpenCatalogAlbum(rel.provider, rel.id);
+                      }}
+                      className="w-full text-left"
+                    >
+                      <div className="relative aspect-square overflow-hidden rounded-xl bg-[#1b1917]">
+                        {rel.cover_url ? (
+                          <img
+                            src={rel.cover_url}
+                            alt={rel.title}
+                            loading="lazy"
+                            decoding="async"
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-full w-full items-center justify-center text-[#6e675e]">
+                            <Disc3 className="h-6 w-6" />
+                          </div>
+                        )}
+                        <span className="absolute left-1.5 bottom-1.5 rounded bg-[#0e0d0c]/85 px-1.5 py-0.5 font-mono-spec text-[10px] uppercase text-[#e8482c]">
+                          {rel.days_ago === 0 ? 'TODAY' : `${rel.days_ago}D`}
+                        </span>
+                      </div>
+                      <p className="mt-1.5 truncate text-[13px] font-medium text-[#f3efe6]">
+                        {rel.title}
+                      </p>
+                      <p className="truncate text-[11.5px] text-[#a8a095]">{rel.artist_name}</p>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void grabRadarDrop(rel)}
+                      className="crate-press mt-2 inline-flex w-full items-center justify-center gap-1 rounded-xl bg-[#e8482c] py-1.5 font-mono-spec text-[11px] font-medium uppercase text-[#f3efe6]"
+                    >
+                      <Download className="h-3 w-3" /> Grab
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
           {/* Finish These Records */}
           {missing && missing.groups.length > 0 && (
             <section className="space-y-2.5">
@@ -413,8 +571,10 @@ export function MobileDeskTab({
                   >
                     <div className="aspect-square overflow-hidden rounded-xl border border-[#f3efe6]/[0.08] bg-[#151412]">
                       <img
-                        src={mediaUrl(`/api/v1/artwork/album/${alb.id}`) ?? ''}
+                        src={mediaUrl(`/api/v1/artwork/album/${alb.id}?size=320`) ?? ''}
                         alt={alb.title}
+                        loading="lazy"
+                        decoding="async"
                         className="h-full w-full object-cover"
                         onError={(e) => {
                           e.currentTarget.style.display = 'none';
