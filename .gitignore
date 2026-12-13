@@ -1,7 +1,7 @@
 node_modules/
-dist/
-release/
-app/
+/dist/
+/release/
+/app/
 *.keystore
 *.jks
 *.key
