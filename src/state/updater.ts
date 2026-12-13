@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { api } from '../api/client';
 import type { UpdaterCheckResponse } from '../api/types';
 
-export const APP_VERSION = '1.2.0';
+export const APP_VERSION = '1.3.0';
 export const GITHUB_REPO = 'HalilMan/crate';
 
 export function isNewerVersion(remoteRaw: string, currentRaw: string): boolean {

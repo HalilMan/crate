@@ -8,6 +8,7 @@ import { usePlayerStore } from '../components/MiniPlayerBar';
 import { QualityBadge } from '../components/QualityBadge';
 import { DetailHeaderSkeleton, TrackListSkeleton } from '../components/Skeletons';
 import { useAmbientArtworkColor } from '../lib/artworkColor';
+import { useUiPrefsStore } from '../state/uiPrefs';
 import {
   albumOptimisticKey,
   findJobForTrack,
@@ -129,6 +130,7 @@ export function AlbumDetailPage({
       )
     : null;
   const coverSrc = coverBust > 0 ? localArtUrl : (catAlbum?.cover_url ?? localArtUrl);
+  const ambientGlow = useUiPrefsStore((s) => s.ambientGlow);
   const ambientRgb = useAmbientArtworkColor(coverSrc);
   const needsCoverFix =
     !!effectiveLocalAlbumId && (!localQuery.data?.album.cover_path || coverBroken);
@@ -170,9 +172,9 @@ export function AlbumDetailPage({
     <div className="space-y-6">
       {/* Warm sleeve-tinted header */}
       <div
-        className="relative overflow-visible rounded-2xl border border-[#f3efe6]/[0.08] bg-[#151412] p-6"
+        className="relative overflow-visible rounded-2xl border border-hairline bg-rail p-6"
         style={
-          ambientRgb
+          ambientGlow && ambientRgb
             ? {
                 backgroundImage: `radial-gradient(ellipse 80% 90% at 15% 20%, rgba(${ambientRgb}, 0.14), transparent 72%)`,
               }
@@ -180,7 +182,7 @@ export function AlbumDetailPage({
         }
       >
         <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl">
-          {coverSrc && !coverBroken && (
+          {ambientGlow && coverSrc && !coverBroken && (
             <img
               src={coverSrc}
               alt=""
@@ -188,11 +190,11 @@ export function AlbumDetailPage({
               className="h-full w-full scale-110 object-cover opacity-[0.12] blur-3xl"
             />
           )}
-          <div className="absolute inset-0 bg-gradient-to-t from-[#151412] via-[#151412]/70 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-rail via-rail/70 to-transparent" />
         </div>
 
         <div className="relative flex flex-col gap-5 sm:flex-row sm:items-end">
-          <div className="h-32 w-32 shrink-0 overflow-hidden rounded-xl bg-[#1b1917] shadow-xl ring-1 ring-[#f3efe6]/[0.10]">
+          <div className="h-32 w-32 shrink-0 overflow-hidden rounded-xl bg-desk shadow-xl ring-1 ring-hairline-strong">
             {coverSrc && !coverBroken && (
               <img
                 src={coverSrc}
@@ -203,18 +205,18 @@ export function AlbumDetailPage({
             )}
           </div>
           <div className="min-w-0 flex-1">
-            <span className="font-mono-spec text-[12px] uppercase tracking-wider text-[#a8a095]">
+            <span className="text-[12px] uppercase tracking-wider text-ink-2 font-medium">
               {catAlbum?.release_type ?? localQuery.data?.album.release_type ?? 'Release'}
             </span>
-            <h1 className="mt-1 truncate text-[24px] font-semibold tracking-[-0.025em] text-[#f3efe6]">
+            <h1 className="mt-1 truncate text-[24px] font-semibold tracking-[-0.025em] text-ink">
               {title}
             </h1>
-            <p className="mt-1 font-mono-spec text-[12.5px] text-[#a8a095]">
+            <p className="mt-1 font-mono-spec text-[12.5px] text-ink-2">
               {localArtistId && onOpenLocalArtist ? (
                 <button
                   type="button"
                   onClick={() => onOpenLocalArtist(localArtistId)}
-                  className="crate-press text-[#f3efe6] hover:text-[#e8482c] hover:underline"
+                  className="crate-press text-ink hover:text-accent hover:underline"
                 >
                   {artistName}
                 </button>
@@ -232,9 +234,9 @@ export function AlbumDetailPage({
                     type="button"
                     onClick={() => revealMut.mutate()}
                     disabled={revealMut.isPending}
-                    className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-[#f3efe6]/[0.08] bg-[#1b1917] px-3 py-1.5 font-mono-spec text-[11.5px] uppercase text-[#f3efe6] hover:bg-[#24211e]"
+                    className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-hairline bg-desk px-3 py-1.5 text-[11.5px] text-ink hover:bg-hover"
                   >
-                    <FolderOpen className="h-3.5 w-3.5 text-[#a8a095]" />
+                    <FolderOpen className="h-3.5 w-3.5 text-ink-2" />
                     Reveal in Explorer
                   </button>
                 )}
@@ -243,7 +245,7 @@ export function AlbumDetailPage({
                     type="button"
                     onClick={() => fixCoverMut.mutate()}
                     disabled={fixCoverMut.isPending}
-                    className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-[#d4a853]/35 bg-[#d4a853]/12 px-3 py-1.5 font-mono-spec text-[11.5px] uppercase text-[#d4a853] hover:bg-[#d4a853]/20 disabled:opacity-50"
+                    className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-brass/35 bg-brass/12 px-3 py-1.5 text-[11.5px] text-brass hover:bg-brass/20 disabled:opacity-50"
                   >
                     {fixCoverMut.isPending ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -262,18 +264,18 @@ export function AlbumDetailPage({
                 {pairs.map((p) => (
                   <span
                     key={p.album_id}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#f3efe6]/[0.08] bg-[#1b1917] px-2.5 py-0.5 text-[12px] text-[#f3efe6]"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-desk px-2.5 py-0.5 text-[12px] text-ink"
                   >
-                    <Link2 className="h-3.5 w-3.5 text-[#e8482c]" />
+                    <Link2 className="h-3.5 w-3.5 text-accent" />
                     <span>{p.title}</span>
-                    <span className="font-mono-spec text-[11.5px] uppercase text-[#6e675e]">
+                    <span className="text-[11.5px] uppercase text-muted font-medium">
                       {p.is_auto ? 'AUTO' : 'MANUAL'}
                     </span>
                     {!p.is_auto && (
                       <button
                         type="button"
                         onClick={() => removePairMut.mutate(p.album_id)}
-                        className="crate-press rounded p-0.5 text-[#6e675e] hover:text-[#e8482c]"
+                        className="crate-press rounded p-0.5 text-muted hover:text-accent"
                         title="Unpair album"
                       >
                         <X className="h-3.5 w-3.5" />
@@ -288,27 +290,27 @@ export function AlbumDetailPage({
                       type="button"
                       onClick={() => setPairPopoverOpen((v) => !v)}
                       title="Share tracks with a deluxe, bonus, or sister release so neither flags false missing tracks"
-                      className="crate-press inline-flex items-center gap-1.5 rounded-lg border border-[#f3efe6]/[0.08] bg-[#1b1917] px-2.5 py-1 font-mono-spec text-[12px] uppercase text-[#a8a095] hover:border-[#f3efe6]/[0.18] hover:text-[#f3efe6]"
+                      className="crate-press inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-desk px-2.5 py-1 text-[12px] text-ink-2 hover:border-hairline-strong hover:text-ink"
                     >
-                      <Plus className="h-3.5 w-3.5 text-[#e8482c]" />
+                      <Plus className="h-3.5 w-3.5 text-accent" />
                       Pair with Album…
                     </button>
                     {pairPopoverOpen && (
-                      <div className="crate-modal-in absolute left-0 top-8 z-30 w-76 rounded-xl border border-[#f3efe6]/[0.10] bg-[#151412] p-2 shadow-2xl">
-                        <p className="px-2 py-1 font-mono-spec text-[12px] uppercase text-[#a8a095]">
+                      <div className="crate-modal-in absolute left-0 top-8 z-30 w-76 rounded-xl border border-hairline bg-rail p-2 shadow-2xl">
+                        <p className="px-2 py-1 text-[12px] uppercase text-ink-2 font-medium">
                           Share tracks with {artistName || 'artist'} album
                         </p>
-                        <div className="max-h-56 divide-y divide-[#f3efe6]/[0.06] overflow-y-auto">
+                        <div className="max-h-56 divide-y divide-hairline overflow-y-auto">
                           {pairCandidates.map((cand) => (
                             <button
                               key={cand.id}
                               type="button"
                               onClick={() => addPairMut.mutate(cand.id)}
                               disabled={addPairMut.isPending}
-                              className="crate-press flex w-full items-center justify-between gap-2 rounded-lg px-2 py-2 text-left text-[13px] text-[#f3efe6] hover:bg-[#24211e]"
+                              className="crate-press flex w-full items-center justify-between gap-2 rounded-lg px-2 py-2 text-left text-[13px] text-ink hover:bg-hover"
                             >
                               <span className="truncate">{cand.title}</span>
-                              <span className="shrink-0 font-mono-spec text-[12px] text-[#6e675e]">
+                              <span className="shrink-0 text-[12px] text-muted">
                                 {cand.owned_tracks} TRK
                               </span>
                             </button>
@@ -356,7 +358,7 @@ export function AlbumDetailPage({
       </div>
 
       {catTracks.length > 0 ? (
-        <div className="divide-y divide-[#f3efe6]/[0.08] border-t border-b border-[#f3efe6]/[0.08]">
+        <div className="divide-y divide-hairline border-t border-b border-hairline">
           {catTracks.map((t) => {
             const job = findJobForTrack(jobs, {
               catalogTrackId: t.id,
@@ -372,10 +374,10 @@ export function AlbumDetailPage({
             return (
               <div
                 key={t.id}
-                className="group flex h-12 items-center gap-3 px-2 transition-colors duration-150 hover:bg-[#1b1917]"
+                className="group flex crate-track-row items-center py-1 gap-3 px-2 transition-colors duration-150 hover:bg-desk"
               >
                 <div className="relative flex w-8 shrink-0 items-center justify-center">
-                  <span className="font-mono-spec text-[12px] text-[#6e675e] group-hover:opacity-0">
+                  <span className="font-mono-spec text-[12px] text-muted group-hover:opacity-0">
                     {t.track_number}
                   </span>
                   <button
@@ -404,15 +406,15 @@ export function AlbumDetailPage({
                     className="crate-press absolute inset-0 flex items-center justify-center opacity-0 transition-opacity duration-150 group-hover:opacity-100 disabled:hidden"
                     title={t.local_track_id ? 'Play local file' : 'Play 30s preview'}
                   >
-                    <Play className="h-4 w-4 translate-x-0.5 text-[#e8482c]" />
+                    <Play className="h-4 w-4 translate-x-0.5 text-accent" />
                   </button>
                 </div>
 
-                <p className="min-w-0 flex-1 truncate text-[14px] font-medium text-[#f3efe6]">
+                <p className="min-w-0 flex-1 truncate text-[14px] font-medium text-ink">
                   {t.title}
                 </p>
 
-                <span className="w-14 text-right font-mono-spec text-[12px] text-[#6e675e]">
+                <span className="w-14 text-right font-mono-spec text-[12px] text-muted">
                   {fmtMs(t.duration_ms)}
                 </span>
 
@@ -423,10 +425,10 @@ export function AlbumDetailPage({
                       <div className="flex items-center gap-1.5">
                         {t.shared_from_album_title && (
                           <span
-                            className="inline-flex items-center gap-1 rounded-md border border-[#f3efe6]/[0.08] bg-[#1b1917] px-2 py-0.5 font-mono-spec text-[12px] text-[#a8a095]"
+                            className="inline-flex items-center gap-1 rounded-md border border-hairline bg-desk px-2 py-0.5 text-[12px] text-ink-2"
                             title={`Owned via paired release "${t.shared_from_album_title}"`}
                           >
-                            <Link2 className="h-3 w-3 text-[#e8482c]" />
+                            <Link2 className="h-3 w-3 text-accent" />
                             Shared · {t.shared_from_album_title}
                           </span>
                         )}
@@ -492,14 +494,14 @@ export function AlbumDetailPage({
           })}
         </div>
       ) : (
-        <div className="divide-y divide-[#f3efe6]/[0.08] border-t border-b border-[#f3efe6]/[0.08]">
+        <div className="divide-y divide-hairline border-t border-b border-hairline">
           {(localQuery.data?.tracks ?? []).map((t) => (
             <div
               key={t.id}
-              className="group flex h-12 items-center gap-3 px-2 transition-colors duration-150 hover:bg-[#1b1917]"
+              className="group flex crate-track-row items-center py-1 gap-3 px-2 transition-colors duration-150 hover:bg-desk"
             >
               <div className="relative flex w-8 shrink-0 items-center justify-center">
-                <span className="font-mono-spec text-[12px] text-[#6e675e] group-hover:opacity-0">
+                <span className="font-mono-spec text-[12px] text-muted group-hover:opacity-0">
                   {t.track_number ?? '—'}
                 </span>
                 <button
@@ -513,15 +515,15 @@ export function AlbumDetailPage({
                       srcUrl: mediaUrl(`/api/v1/stream/local/${t.id}`) ?? '',
                     })
                   }
-                  className="crate-press absolute inset-0 flex items-center justify-center text-[#e8482c] opacity-0 transition-opacity duration-150 group-hover:opacity-100"
+                  className="crate-press absolute inset-0 flex items-center justify-center text-accent opacity-0 transition-opacity duration-150 group-hover:opacity-100"
                 >
                   <Play className="h-4 w-4 translate-x-0.5" />
                 </button>
               </div>
-              <p className="min-w-0 flex-1 truncate text-[14px] font-medium text-[#f3efe6]">
+              <p className="min-w-0 flex-1 truncate text-[14px] font-medium text-ink">
                 {t.title}
               </p>
-              <span className="w-14 text-right font-mono-spec text-[12px] text-[#6e675e]">
+              <span className="w-14 text-right font-mono-spec text-[12px] text-muted">
                 {fmtMs(t.duration_ms)}
               </span>
               <QualityBadge

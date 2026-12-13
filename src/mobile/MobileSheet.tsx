@@ -79,7 +79,7 @@ export function MobileSheet({
           transform: dragY !== 0 ? `translateY(${dragY.toFixed(1)}px)` : undefined,
           transition: dragging ? 'none' : 'transform 200ms cubic-bezier(0.22, 1, 0.36, 1)',
         }}
-        className="crate-sheet-in flex max-h-[88dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border-t border-x border-[#f3efe6]/[0.12] bg-[#151412] shadow-2xl safe-bottom"
+        className="crate-sheet-in flex max-h-[88dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border-t border-x border-hairline-strong bg-rail shadow-2xl safe-bottom"
       >
         <div
           onTouchStart={handleTouchStart}
@@ -89,21 +89,21 @@ export function MobileSheet({
           className="touch-none select-none"
         >
           <div className="flex justify-center pt-2.5 pb-1">
-            <span className="h-1 w-10 rounded-full bg-[#f3efe6]/20" />
+            <span className="h-1 w-10 rounded-full bg-ink/20" />
           </div>
-          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[#f3efe6]/[0.08] px-5 py-3">
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-hairline px-5 py-3">
             <div className="min-w-0">
-              <h3 className="truncate text-[16px] font-semibold tracking-[-0.02em] text-[#f3efe6]">
+              <h3 className="truncate text-[16px] font-semibold tracking-[-0.02em] text-ink">
                 {title}
               </h3>
               {subtitle && (
-                <p className="truncate font-mono-spec text-[11.5px] text-[#6e675e]">{subtitle}</p>
+                <p className="truncate font-mono-spec text-[11.5px] text-muted">{subtitle}</p>
               )}
             </div>
             <button
               type="button"
               onClick={onClose}
-              className="crate-press flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#1b1917] text-[#a8a095]"
+              className="crate-press flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-desk text-ink-2"
               aria-label="Close"
             >
               <X className="h-4.5 w-4.5" />

@@ -190,8 +190,8 @@ export function DigPage({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-[24px] font-semibold tracking-[-0.025em] text-[#f3efe6]">Dig</h1>
-          <p className="text-[13px] text-[#a8a095]">
+          <h1 className="text-[24px] font-semibold tracking-[-0.025em] text-ink">Dig</h1>
+          <p className="text-[13px] text-ink-2">
             Typo-tolerant catalog search and unfiltered Soulseek peer discovery.
           </p>
         </div>
@@ -200,9 +200,9 @@ export function DigPage({
           <button
             type="button"
             onClick={() => setPlaylistOpen(true)}
-            className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-[#f3efe6]/[0.08] bg-[#151412] px-3 py-1.5 font-mono-spec text-[11.5px] uppercase text-[#f3efe6] hover:bg-[#1b1917]"
+            className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-hairline bg-rail px-3 py-1.5 text-[11.5px] text-ink hover:bg-desk"
           >
-            <ListMusic className="h-3.5 w-3.5 text-[#5ea87a]" />
+            <ListMusic className="h-3.5 w-3.5 text-sage" />
             Import Playlist
           </button>
           <SegmentedControl<'catalog' | 'peers'>
@@ -218,7 +218,7 @@ export function DigPage({
 
       <form onSubmit={submit} className="flex gap-2">
         <div className="relative flex-1">
-          <DigIcon className="pointer-events-none absolute left-3.5 top-1/2 h-4.5 w-4.5 -translate-y-1/2 text-[#6e675e]" />
+          <DigIcon className="pointer-events-none absolute left-3.5 top-1/2 h-4.5 w-4.5 -translate-y-1/2 text-muted" />
           <input
             ref={inputRef}
             data-crate-search="true"
@@ -229,13 +229,13 @@ export function DigPage({
                 ? 'Search artists, releases, or tracks (typo-tolerant)…'
                 : 'Search raw Soulseek network peers (e.g. childish gambino have some love)…'
             }
-            className="w-full rounded-xl border border-[#f3efe6]/[0.10] bg-[#151412] py-3 pl-10 pr-4 text-[14.5px] text-[#f3efe6] placeholder:text-[#6e675e] transition-colors duration-150 focus:border-[#e8482c]/60 focus:outline-none"
+            className="w-full rounded-xl border border-hairline bg-rail py-3 pl-10 pr-4 text-[14.5px] text-ink placeholder:text-muted transition-colors duration-150 focus:border-accent/60 focus:outline-none"
           />
         </div>
         <button
           type="submit"
           disabled={isBusy || input.trim().length < 2}
-          className="crate-press inline-flex items-center gap-2 rounded-xl bg-[#e8482c] px-5 py-3 font-mono-spec text-[12px] font-medium uppercase text-[#f3efe6] hover:bg-[#d63b20] disabled:opacity-50"
+          className="crate-press inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-3 text-[12px] font-medium text-accent-ink hover:bg-accent/90 disabled:opacity-50"
         >
           {isBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
           <span className="hidden sm:inline">{sourceMode === 'catalog' ? 'Dig' : 'Hunt Peers'}</span>
@@ -245,7 +245,7 @@ export function DigPage({
       {sourceMode === 'catalog' && (
         <>
           {catalogError && (
-            <div className="rounded-xl border border-[#e8482c]/30 bg-[#e8482c]/10 p-3.5 text-[13.5px] text-[#e8482c]">
+            <div className="rounded-xl border border-accent/30 bg-accent/10 p-3.5 text-[13.5px] text-accent">
               Catalog error: {(catalogError as Error).message}
             </div>
           )}
@@ -258,7 +258,7 @@ export function DigPage({
           )}
 
           {!catalogData && !catalogFetching && (
-            <div className="rounded-xl border border-[#f3efe6]/[0.08] bg-[#151412] px-6 py-10 text-center text-[13.5px] text-[#a8a095]">
+            <div className="rounded-xl border border-hairline bg-rail px-6 py-10 text-center text-[13.5px] text-ink-2">
               Cross-references Deezer &amp; MusicBrainz against your local library in real time.
             </div>
           )}
@@ -267,7 +267,7 @@ export function DigPage({
             <div className="space-y-8">
               {catalogData.artists.length > 0 && (
                 <section>
-                  <h2 className="mb-3 font-mono-spec text-[12px] uppercase tracking-wider text-[#a8a095]">
+                  <h2 className="mb-3 text-[12px] uppercase tracking-wider text-ink-2">
                     Artists
                   </h2>
                   <div className={`grid ${gridClass}`}>
@@ -276,9 +276,9 @@ export function DigPage({
                         key={`${art.provider}-${art.id}`}
                         type="button"
                         onClick={() => onOpenCatalogArtist(art.provider, art.id)}
-                        className="crate-card crate-press group rounded-xl p-2 text-left hover:bg-[#1b1917]"
+                        className="crate-card crate-press group rounded-xl p-2 text-left hover:bg-desk"
                       >
-                        <div className="aspect-square overflow-hidden rounded-full bg-[#151412] ring-1 ring-[#f3efe6]/[0.08]">
+                        <div className="aspect-square overflow-hidden rounded-full bg-rail ring-1 ring-hairline-strong">
                           {art.image_url ? (
                             <img
                               src={art.image_url}
@@ -288,17 +288,17 @@ export function DigPage({
                               className="h-full w-full object-cover transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03]"
                             />
                           ) : (
-                            <div className="flex h-full w-full items-center justify-center text-[#6e675e]">
+                            <div className="flex h-full w-full items-center justify-center text-muted">
                               <Disc3 className="h-9 w-9" />
                             </div>
                           )}
                         </div>
-                        <p className="mt-2.5 truncate text-[14px] font-medium text-[#f3efe6]">
+                        <p className="mt-2.5 truncate text-[14px] font-medium text-ink">
                           {art.name}
                         </p>
                         <p
                           className={`font-mono-spec text-[12px] uppercase ${
-                            art.in_library ? 'text-[#5ea87a]' : 'text-[#6e675e]'
+                            art.in_library ? 'text-sage' : 'text-muted'
                           }`}
                         >
                           {art.in_library ? 'In Archive' : 'Catalog'}
@@ -311,7 +311,7 @@ export function DigPage({
 
               {catalogData.albums.length > 0 && (
                 <section>
-                  <h2 className="mb-3 font-mono-spec text-[12px] uppercase tracking-wider text-[#a8a095]">
+                  <h2 className="mb-3 text-[12px] uppercase tracking-wider text-ink-2">
                     Releases
                   </h2>
                   <div className={`grid ${gridClass}`}>
@@ -332,7 +332,7 @@ export function DigPage({
                       return (
                         <div
                           key={`${alb.provider}-${alb.id}`}
-                          className="crate-card group flex flex-col rounded-xl p-2 hover:bg-[#1b1917]"
+                          className="crate-card group flex flex-col rounded-xl p-2 hover:bg-desk"
                         >
                           <button
                             type="button"
@@ -341,7 +341,7 @@ export function DigPage({
                             }
                             className="crate-press text-left"
                           >
-                            <div className="relative aspect-square overflow-hidden rounded-lg bg-[#151412] ring-1 ring-[#f3efe6]/[0.08]">
+                            <div className="relative aspect-square overflow-hidden rounded-lg bg-rail ring-1 ring-hairline-strong">
                               {alb.cover_url ? (
                                 <img
                                   src={alb.cover_url}
@@ -349,18 +349,18 @@ export function DigPage({
                                   className="h-full w-full object-cover transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03]"
                                 />
                               ) : (
-                                <div className="flex h-full w-full items-center justify-center text-[#6e675e]">
+                                <div className="flex h-full w-full items-center justify-center text-muted">
                                   <Disc3 className="h-9 w-9" />
                                 </div>
                               )}
-                              <span className="absolute left-2 top-2 rounded bg-[#0e0d0c]/85 px-1.5 py-0.5 font-mono-spec text-[11.5px] uppercase text-[#f3efe6]">
+                              <span className="absolute left-2 top-2 rounded bg-black/80 px-1.5 py-0.5 font-mono-spec text-[11.5px] uppercase text-white">
                                 {alb.release_type}
                               </span>
                             </div>
-                            <p className="mt-2 truncate text-[14px] font-medium text-[#f3efe6]">
+                            <p className="mt-2 truncate text-[14px] font-medium text-ink">
                               {alb.title}
                             </p>
-                            <p className="truncate text-[12.5px] text-[#a8a095]">
+                            <p className="truncate text-[12.5px] text-ink-2">
                               {alb.artist_name}
                               {alb.release_date ? ` · ${alb.release_date.slice(0, 4)}` : ''}
                             </p>
@@ -386,10 +386,10 @@ export function DigPage({
 
               {catalogData.tracks.length > 0 && (
                 <section>
-                  <h2 className="mb-2 font-mono-spec text-[12px] uppercase tracking-wider text-[#a8a095]">
+                  <h2 className="mb-2 text-[12px] uppercase tracking-wider text-ink-2">
                     Tracks
                   </h2>
-                  <div className="divide-y divide-[#f3efe6]/[0.08] border-t border-b border-[#f3efe6]/[0.08]">
+                  <div className="divide-y divide-hairline border-t border-b border-hairline">
                     {catalogData.tracks.map((tr: CatalogTrackResult) => {
                       const job = findJobForTrack(jobs, {
                         catalogTrackId: tr.id,
@@ -405,7 +405,7 @@ export function DigPage({
                       return (
                         <div
                           key={`${tr.provider}-${tr.id}`}
-                          className="flex h-12 items-center gap-3 px-2 transition-colors duration-150 hover:bg-[#1b1917]"
+                          className="flex crate-track-row items-center py-1 gap-3 px-2 transition-colors duration-150 hover:bg-desk"
                         >
                           <button
                             type="button"
@@ -430,27 +430,27 @@ export function DigPage({
                               }
                             }}
                             disabled={!tr.local_track_id && !tr.preview_url}
-                            className="crate-press group relative h-9 w-9 shrink-0 overflow-hidden rounded bg-[#151412] ring-1 ring-[#f3efe6]/[0.08] disabled:opacity-40"
+                            className="crate-press group relative h-9 w-9 shrink-0 overflow-hidden rounded bg-rail ring-1 ring-hairline-strong disabled:opacity-40"
                             title={tr.local_track_id ? 'Play local file' : 'Play 30s preview'}
                           >
                             {tr.cover_url && (
                               <img src={tr.cover_url} alt={tr.title} className="h-full w-full object-cover" />
                             )}
                             <div className="absolute inset-0 flex items-center justify-center bg-black/55 opacity-0 transition-opacity duration-150 group-hover:opacity-100">
-                              <Play className="h-3.5 w-3.5 text-[#f3efe6]" />
+                              <Play className="h-3.5 w-3.5 text-ink" />
                             </div>
                           </button>
 
                           <div className="min-w-0 flex-1">
-                            <p className="truncate text-[14px] font-medium text-[#f3efe6]">
+                            <p className="truncate text-[14px] font-medium text-ink">
                               {tr.title}
                             </p>
-                            <p className="truncate text-[12.5px] text-[#a8a095]">
+                            <p className="truncate text-[12.5px] text-ink-2">
                               {tr.artist_name} · {tr.album_title}
                             </p>
                           </div>
 
-                          <span className="hidden w-14 text-right font-mono-spec text-[12px] text-[#6e675e] sm:inline">
+                          <span className="hidden w-14 text-right font-mono-spec text-[12px] text-muted sm:inline">
                             {fmtMs(tr.duration_ms)}
                           </span>
 
@@ -489,28 +489,28 @@ export function DigPage({
       {sourceMode === 'peers' && (
         <>
           {peerSearchMut.error && (
-            <div className="rounded-xl border border-[#e8482c]/30 bg-[#e8482c]/10 p-3.5 text-[13.5px] text-[#e8482c]">
+            <div className="rounded-xl border border-accent/30 bg-accent/10 p-3.5 text-[13.5px] text-accent">
               {(peerSearchMut.error as Error).message}
             </div>
           )}
 
           {!peerResult && !peerSearchMut.isPending && (
-            <div className="rounded-xl border border-[#f3efe6]/[0.08] bg-[#151412] px-6 py-10 text-center text-[13.5px] text-[#a8a095]">
+            <div className="rounded-xl border border-hairline bg-rail px-6 py-10 text-center text-[13.5px] text-ink-2">
               Direct Soulseek search queries peers unfiltered when strict filtering returns zero — ranked strictly by verified quality tier, free slots, and upload speed.
             </div>
           )}
 
           {peerResult && (
             <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#f3efe6]/[0.08] bg-[#151412] px-4 py-2.5 font-mono-spec text-[12px]">
-                <span className="text-[#a8a095]">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-hairline bg-rail px-4 py-2.5 font-mono-spec text-[12px]">
+                <span className="text-ink-2">
                   SWARM CEILING:{' '}
-                  <strong className="text-[#d4a853]">{peerResult.swarm_ceiling_label}</strong>
+                  <strong className="text-brass">{peerResult.swarm_ceiling_label}</strong>
                 </span>
-                <span className="text-[#6e675e]">{peerResult.total_results} RANKED RESULTS</span>
+                <span className="text-muted">{peerResult.total_results} RANKED RESULTS</span>
               </div>
 
-              <div className="divide-y divide-[#f3efe6]/[0.08] border-t border-b border-[#f3efe6]/[0.08]">
+              <div className="divide-y divide-hairline border-t border-b border-hairline">
                 {peerResult.candidates.slice(0, 80).map((c, idx) => {
                   const base = c.filename.split(/[\\/]/).pop() ?? c.filename;
                   const cleanName = base.replace(/\.[^.]+$/, '');
@@ -526,26 +526,26 @@ export function DigPage({
                   return (
                     <div
                       key={`${c.username}-${c.filename}-${idx}`}
-                      className="flex min-h-[48px] items-center gap-3 px-2 py-2 transition-colors duration-150 hover:bg-[#1b1917]"
+                      className="flex min-h-[48px] items-center gap-3 px-2 py-2 transition-colors duration-150 hover:bg-desk"
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
-                          <p className="truncate text-[14px] font-medium text-[#f3efe6]">{base}</p>
+                          <p className="truncate text-[14px] font-medium text-ink">{base}</p>
                           {c.is_outlier_suspect && (
-                            <span className="inline-flex items-center gap-1 rounded border border-[#d98a36]/35 bg-[#d98a36]/12 px-1.5 py-0.5 font-mono-spec text-[11.5px] uppercase text-[#d98a36]">
+                            <span className="inline-flex items-center gap-1 rounded border border-amber/35 bg-amber/12 px-1.5 py-0.5 text-[11.5px] uppercase text-amber font-medium">
                               <AlertTriangle className="h-3 w-3" /> Outlier
                             </span>
                           )}
                         </div>
-                        <p className="truncate font-mono-spec text-[12px] text-[#a8a095]">
+                        <p className="truncate text-[12px] text-ink-2">
                           {c.username} · {c.codec.toUpperCase()}
                           {c.bit_depth ? ` ${c.bit_depth}B` : ''}
                           {c.sample_rate ? `/${(c.sample_rate / 1000).toFixed(1)}K` : ''}
                           {c.bitrate_kbps ? ` ${c.bitrate_kbps}K` : ''} · {fmtBytes(c.size)} ·{' '}
                           {c.has_free_slot ? (
-                            <span className="text-[#5ea87a]">FREE SLOT</span>
+                            <span className="text-sage">FREE SLOT</span>
                           ) : (
-                            <span className="text-[#d98a36]">QUEUE {c.queue_length}</span>
+                            <span className="text-amber">QUEUE {c.queue_length}</span>
                           )}{' '}
                           · {(c.upload_speed_bps / 1024).toFixed(0)} KB/S
                         </p>

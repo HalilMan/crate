@@ -1,4 +1,7 @@
-use crate::config::{generate_hex_key, save_config, PublicSettings};
+use crate::config::{
+    generate_hex_key, incoming_dir, save_config, slskd_staging_complete_dir,
+    slskd_staging_incomplete_dir, PublicSettings,
+};
 use crate::db::LocalTrack;
 use crate::forensics::audit_audio_file;
 use crate::library::scanner::scan_library;
@@ -209,6 +212,14 @@ pub struct UpdateSettingsBody {
     pub manual_source_selection: Option<bool>,
     pub forensics_mode: Option<String>,
     pub fetch_lyrics_on_import: Option<bool>,
+    pub max_concurrent_downloads: Option<usize>,
+    pub min_peer_speed_kbps: Option<u64>,
+    pub auto_clear_completed_mins: Option<u64>,
+    pub filename_template: Option<String>,
+    pub minimize_to_tray_on_close: Option<bool>,
+    pub desktop_notifications_on_import: Option<bool>,
+    pub excluded_share_dirs: Option<Vec<String>>,
+    pub local_only_folders: Option<Vec<String>>,
     pub launch_at_startup: Option<bool>,
     pub remote_public_url: Option<String>,
     pub remote_access_enabled: Option<bool>,
@@ -274,6 +285,45 @@ pub async fn update_settings(
         }
         if let Some(fl) = body.fetch_lyrics_on_import {
             cfg.fetch_lyrics_on_import = fl;
+        }
+        if let Some(mc) = body.max_concurrent_downloads {
+            cfg.max_concurrent_downloads = mc.clamp(1, 4);
+        }
+        if let Some(mps) = body.min_peer_speed_kbps {
+            cfg.min_peer_speed_kbps = mps;
+        }
+        if let Some(acm) = body.auto_clear_completed_mins {
+            cfg.auto_clear_completed_mins = acm;
+        }
+        if let Some(ft) = body.filename_template {
+            let trimmed = ft.trim().to_string();
+            if !trimmed.is_empty() {
+                cfg.filename_template = trimmed;
+            }
+        }
+        if let Some(mtt) = body.minimize_to_tray_on_close {
+            cfg.minimize_to_tray_on_close = mtt;
+        }
+        if let Some(dni) = body.desktop_notifications_on_import {
+            cfg.desktop_notifications_on_import = dni;
+        }
+        if let Some(esd) = body.excluded_share_dirs {
+            let cleaned: Vec<String> = esd
+                .into_iter()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect();
+            if cfg.excluded_share_dirs != cleaned {
+                cfg.excluded_share_dirs = cleaned;
+                needs_slskd_restart = true;
+            }
+        }
+        if let Some(lof) = body.local_only_folders {
+            cfg.local_only_folders = lof
+                .into_iter()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect();
         }
         if let Some(la) = body.launch_at_startup {
             if cfg.launch_at_startup != la {
@@ -596,4 +646,104 @@ pub async fn install_desktop_update(
     });
 
     Json(serde_json::json!({ "started": true })).into_response()
+}
+
+pub async fn pick_library_folder(
+    State(st): State<AppState>,
+    headers: HeaderMap,
+    OptionalPeerAddr(peer): OptionalPeerAddr,
+) -> axum::response::Response {
+    if !is_direct_local_request(peer, &headers) {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(serde_json::json!({ "error": "Folder picker is only available on local desktop" })),
+        )
+            .into_response();
+    }
+    let current = st.cfg.read().unwrap().library_path.clone();
+    let chosen = tokio::task::spawn_blocking(move || {
+        let mut dlg = rfd::FileDialog::new().set_title("Select Music Library Folder");
+        let cur_path = PathBuf::from(&current);
+        if cur_path.exists() {
+            dlg = dlg.set_directory(&cur_path);
+        }
+        dlg.pick_folder()
+    })
+    .await
+    .ok()
+    .flatten();
+
+    Json(serde_json::json!({
+        "path": chosen.map(|p| p.to_string_lossy().to_string())
+    }))
+    .into_response()
+}
+
+pub async fn cleanup_staging(
+    State(st): State<AppState>,
+    headers: HeaderMap,
+    OptionalPeerAddr(peer): OptionalPeerAddr,
+) -> Result<axum::response::Response, ApiError> {
+    if !is_direct_local_request(peer, &headers) {
+        return Ok((
+            StatusCode::FORBIDDEN,
+            Json(serde_json::json!({ "error": "Staging cleanup is only available on local desktop" })),
+        )
+            .into_response());
+    }
+
+    let active_paths: std::collections::HashSet<String> = st
+        .db
+        .run(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT staging_path FROM download_jobs
+                 WHERE status IN ('downloading', 'verifying', 'importing', 'needs_review')
+                   AND staging_path IS NOT NULL",
+            )?;
+            let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+            Ok(rows
+                .flatten()
+                .map(|p| p.to_ascii_lowercase())
+                .collect())
+        })
+        .await?;
+
+    let lib_path = st.cfg.read().unwrap().library_path.clone();
+    let dirs_to_clean = vec![
+        incoming_dir(&PathBuf::from(&lib_path)),
+        slskd_staging_incomplete_dir(),
+        slskd_staging_complete_dir(),
+    ];
+
+    let (removed_files, freed_bytes) = tokio::task::spawn_blocking(move || {
+        let mut removed = 0usize;
+        let mut freed = 0u64;
+        for dir in dirs_to_clean {
+            if !dir.exists() {
+                continue;
+            }
+            for entry in walkdir::WalkDir::new(&dir).into_iter().flatten() {
+                if entry.file_type().is_file() {
+                    let p_str = entry.path().to_string_lossy().to_ascii_lowercase();
+                    if active_paths.contains(&p_str) {
+                        continue;
+                    }
+                    let sz = entry.metadata().map(|m| m.len()).unwrap_or(0);
+                    if std::fs::remove_file(entry.path()).is_ok() {
+                        removed += 1;
+                        freed += sz;
+                    }
+                }
+            }
+        }
+        (removed, freed)
+    })
+    .await
+    .map_err(|e| ApiError(e.into()))?;
+
+    Ok(Json(serde_json::json!({
+        "removed_files": removed_files,
+        "freed_bytes": freed_bytes
+    }))
+    .into_response())
 }

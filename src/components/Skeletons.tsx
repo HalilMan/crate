@@ -2,7 +2,7 @@ export function SkeletonBox({ className = '' }: { className?: string }) {
   return (
     <div
       aria-hidden="true"
-      className={`crate-skeleton rounded-lg bg-[#1b1917] ${className}`}
+      className={`crate-skeleton rounded-lg bg-desk ${className}`}
     />
   );
 }
@@ -29,9 +29,9 @@ export function AlbumGridSkeleton({
 
 export function TrackListSkeleton({ rows = 8 }: { rows?: number }) {
   return (
-    <div className="divide-y divide-[#f3efe6]/[0.06] border-t border-b border-[#f3efe6]/[0.08]">
+    <div className="divide-y divide-hairline border-t border-b border-hairline">
       {Array.from({ length: rows }).map((_, i) => (
-        <div key={i} className="flex h-12 items-center gap-3 px-2">
+        <div key={i} className="flex crate-track-row items-center py-1 gap-3 px-2">
           <SkeletonBox className="h-3.5 w-6 rounded" />
           <div className="min-w-0 flex-1 space-y-1.5">
             <SkeletonBox className="h-3.5 w-2/5 rounded" />
@@ -46,7 +46,7 @@ export function TrackListSkeleton({ rows = 8 }: { rows?: number }) {
 
 export function DetailHeaderSkeleton() {
   return (
-    <div className="rounded-2xl border border-[#f3efe6]/[0.08] bg-[#151412] p-6">
+    <div className="rounded-2xl border border-hairline bg-rail p-6">
       <div className="flex flex-col gap-5 sm:flex-row sm:items-end">
         <SkeletonBox className="h-32 w-32 shrink-0 rounded-xl" />
         <div className="min-w-0 flex-1 space-y-3">
@@ -62,7 +62,7 @@ export function DetailHeaderSkeleton() {
 export function DeskSkeleton() {
   return (
     <div className="space-y-8">
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#f3efe6]/[0.08] bg-[#151412] px-5 py-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-hairline bg-rail px-5 py-4">
         <div className="flex flex-wrap gap-6">
           {Array.from({ length: 4 }).map((_, i) => (
             <div key={i} className="space-y-1.5">

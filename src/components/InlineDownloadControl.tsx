@@ -85,7 +85,7 @@ export function InlineTrackAction({
     return (
       <>
         {ownedSlot ?? (
-          <span className="inline-flex items-center gap-1 font-mono-spec text-[11px] font-medium uppercase text-[#5ea87a]">
+          <span className="inline-flex items-center gap-1 font-mono-spec text-[11px] font-medium uppercase text-sage">
             <Check className="h-3.5 w-3.5" /> Owned
           </span>
         )}
@@ -118,7 +118,7 @@ export function InlineTrackAction({
       );
     }
     return (
-      <span className="inline-flex items-center gap-1 font-mono-spec text-[11px] font-medium uppercase text-[#5ea87a]">
+      <span className="inline-flex items-center gap-1 font-mono-spec text-[11px] font-medium uppercase text-sage">
         <Check className="h-3.5 w-3.5" /> Owned
       </span>
     );
@@ -126,8 +126,8 @@ export function InlineTrackAction({
 
   if (!job && optimisticQueued) {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#f3efe6]/[0.08] bg-[#1b1917] px-2.5 py-1 font-mono-spec text-[11px] uppercase text-[#a8a095]">
-        <Loader2 className="h-3 w-3 animate-spin text-[#e8482c]" />
+      <span className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-desk px-2.5 py-1 text-[11px] uppercase text-ink-2 font-medium">
+        <Loader2 className="h-3 w-3 animate-spin text-accent" />
         Queued
       </span>
     );
@@ -137,10 +137,10 @@ export function InlineTrackAction({
     return (
       <button
         onClick={() => openPicker(job)}
-        className="inline-flex items-center gap-1.5 rounded-lg border border-[#f3efe6]/[0.08] bg-[#1b1917] px-2.5 py-1 font-mono-spec text-[11px] uppercase text-[#a8a095] transition-colors duration-150 hover:border-[#f3efe6]/[0.18] hover:text-[#f3efe6]"
+        className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-desk px-2.5 py-1 text-[11px] text-ink-2 transition-colors duration-150 hover:border-hairline-strong hover:text-ink"
         title="Queued — click to pick Soulseek source manually"
       >
-        <Loader2 className="h-3 w-3 animate-spin text-[#e8482c]" />
+        <Loader2 className="h-3 w-3 animate-spin text-accent" />
         Queued
       </button>
     );
@@ -149,13 +149,13 @@ export function InlineTrackAction({
   if (job?.status === 'searching') {
     return (
       <div className="flex items-center gap-1">
-        <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#f3efe6]/[0.08] bg-[#1b1917] px-2.5 py-1 font-mono-spec text-[11px] uppercase text-[#f3efe6]">
-          <Loader2 className="h-3 w-3 animate-spin text-[#e8482c]" />
+        <span className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-desk px-2.5 py-1 text-[11px] uppercase text-ink font-medium">
+          <Loader2 className="h-3 w-3 animate-spin text-accent" />
           Searching
         </span>
         <button
           onClick={() => openPicker(job)}
-          className="rounded-lg border border-[#f3efe6]/[0.08] bg-[#1b1917] p-1.5 text-[#a8a095] transition-colors duration-150 hover:border-[#f3efe6]/[0.18] hover:text-[#f3efe6]"
+          className="rounded-lg border border-hairline bg-desk p-1.5 text-ink-2 transition-colors duration-150 hover:border-hairline-strong hover:text-ink"
           title="Pick Source"
         >
           <SlidersHorizontal className="h-3 w-3" />
@@ -171,16 +171,16 @@ export function InlineTrackAction({
       <div className="flex items-center gap-1.5">
         <div
           onClick={() => openPicker(job)}
-          className="min-w-[144px] cursor-pointer rounded-lg border border-[#f3efe6]/[0.10] bg-[#1b1917] px-2.5 py-1 transition-colors duration-150 hover:border-[#f3efe6]/[0.20] sm:min-w-[172px]"
+          className="min-w-[144px] cursor-pointer rounded-lg border border-hairline bg-desk px-2.5 py-1 transition-colors duration-150 hover:border-hairline-strong sm:min-w-[172px]"
           title={`Downloading from ${job.chosen_peer ?? 'peer'} — click to change source`}
         >
           <div className="flex items-center justify-between gap-2 font-mono-spec text-[10.5px]">
-            <span className="font-medium text-[#f3efe6]">{pct}%</span>
-            <span className="truncate text-[#a8a095]">{speedLabel}</span>
+            <span className="font-medium text-ink">{pct}%</span>
+            <span className="truncate text-ink-2">{speedLabel}</span>
           </div>
-          <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-[#f3efe6]/[0.08]">
+          <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-ink/[0.08]">
             <div
-              className="h-full rounded-full bg-[#e8482c] transition-all duration-150"
+              className="h-full rounded-full bg-accent transition-all duration-150"
               style={{ width: `${Math.max(4, pct)}%` }}
             />
           </div>
@@ -189,7 +189,7 @@ export function InlineTrackAction({
           <button
             onClick={() => nextPeerMut.mutate(job.id)}
             disabled={nextPeerMut.isPending}
-            className="rounded-lg border border-[#f3efe6]/[0.08] bg-[#1b1917] p-1.5 text-[#a8a095] transition-colors duration-150 hover:border-[#f3efe6]/[0.18] hover:text-[#f3efe6] disabled:opacity-40"
+            className="rounded-lg border border-hairline bg-desk p-1.5 text-ink-2 transition-colors duration-150 hover:border-hairline-strong hover:text-ink disabled:opacity-40"
             title="Skip current peer and try next fastest source"
           >
             <SkipForward className="h-3 w-3" />
@@ -197,7 +197,7 @@ export function InlineTrackAction({
         )}
         <button
           onClick={() => openPicker(job)}
-          className="rounded-lg border border-[#f3efe6]/[0.08] bg-[#1b1917] p-1.5 text-[#a8a095] transition-colors duration-150 hover:border-[#f3efe6]/[0.18] hover:text-[#f3efe6]"
+          className="rounded-lg border border-hairline bg-desk p-1.5 text-ink-2 transition-colors duration-150 hover:border-hairline-strong hover:text-ink"
           title="Pick Source"
         >
           <SlidersHorizontal className="h-3 w-3" />
@@ -208,7 +208,7 @@ export function InlineTrackAction({
 
   if (job?.status === 'verifying') {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#d4a853]/30 bg-[#d4a853]/10 px-2.5 py-1 font-mono-spec text-[11px] uppercase text-[#d4a853]">
+      <span className="inline-flex items-center gap-1.5 rounded-lg border border-brass/30 bg-brass/10 px-2.5 py-1 text-[11px] uppercase text-brass font-medium">
         <Loader2 className="h-3 w-3 animate-spin" />
         FFT Check
       </span>
@@ -217,7 +217,7 @@ export function InlineTrackAction({
 
   if (job?.status === 'importing') {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#5ea87a]/30 bg-[#5ea87a]/10 px-2.5 py-1 font-mono-spec text-[11px] uppercase text-[#5ea87a]">
+      <span className="inline-flex items-center gap-1.5 rounded-lg border border-sage/30 bg-sage/10 px-2.5 py-1 text-[11px] uppercase text-sage font-medium">
         <Loader2 className="h-3 w-3 animate-spin" />
         Filing
       </span>
@@ -250,8 +250,8 @@ export function InlineTrackAction({
           }}
           className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-mono-spec text-[11px] font-medium uppercase transition-colors duration-150 ${
             isWarn
-              ? 'border-[#d98a36]/35 bg-[#d98a36]/12 text-[#d98a36] hover:bg-[#d98a36]/20'
-              : 'border-[#e8482c]/35 bg-[#e8482c]/12 text-[#e8482c] hover:bg-[#e8482c]/20'
+              ? 'border-amber/35 bg-amber/12 text-amber hover:bg-amber/20'
+              : 'border-accent/35 bg-accent/12 text-accent hover:bg-accent/20'
           }`}
           title={job.error_msg ?? 'Click to inspect certificate or pick source'}
         >
@@ -262,7 +262,7 @@ export function InlineTrackAction({
           <button
             onClick={() => approveMut.mutate(job.id)}
             disabled={approveMut.isPending}
-            className="crate-press inline-flex items-center gap-1 rounded-lg border border-[#5ea87a]/35 bg-[#5ea87a]/15 px-2.5 py-1 font-mono-spec text-[11px] font-medium uppercase text-[#5ea87a] hover:bg-[#5ea87a] hover:text-[#0e0d0c] disabled:opacity-40"
+            className="crate-press inline-flex items-center gap-1 rounded-lg border border-sage/35 bg-sage/15 px-2.5 py-1 text-[11px] font-medium text-sage hover:bg-sage hover:text-canvas disabled:opacity-40"
             title="Approve & import verified audio into your library"
           >
             <Check className="h-3 w-3" />
@@ -273,7 +273,7 @@ export function InlineTrackAction({
           <button
             onClick={() => retryMut.mutate(job.id)}
             disabled={retryMut.isPending}
-            className="rounded-lg border border-[#f3efe6]/[0.08] bg-[#1b1917] p-1.5 text-[#a8a095] transition-colors duration-150 hover:border-[#f3efe6]/[0.18] hover:text-[#f3efe6] disabled:opacity-40"
+            className="rounded-lg border border-hairline bg-desk p-1.5 text-ink-2 transition-colors duration-150 hover:border-hairline-strong hover:text-ink disabled:opacity-40"
             title="Retry automatic search"
           >
             <RotateCcw className="h-3 w-3" />
@@ -288,7 +288,7 @@ export function InlineTrackAction({
       {onChooseSource && (
         <button
           onClick={onChooseSource}
-          className="inline-flex items-center gap-1 rounded-lg border border-[#f3efe6]/[0.08] bg-[#1b1917] px-2 py-1 font-mono-spec text-[11px] uppercase text-[#a8a095] transition-colors duration-150 hover:border-[#f3efe6]/[0.18] hover:text-[#f3efe6]"
+          className="inline-flex items-center gap-1 rounded-lg border border-hairline bg-desk px-2 py-1 text-[11px] text-ink-2 transition-colors duration-150 hover:border-hairline-strong hover:text-ink"
           title="Choose Soulseek source"
         >
           <SlidersHorizontal className="h-3 w-3" />
@@ -297,7 +297,7 @@ export function InlineTrackAction({
       )}
       <button
         onClick={onDownload}
-        className="crate-press inline-flex items-center gap-1.5 rounded-lg border border-[#e8482c]/35 bg-[#e8482c]/12 px-3 py-1 font-mono-spec text-[12px] font-medium uppercase text-[#e8482c] hover:bg-[#e8482c] hover:text-[#f3efe6]"
+        className="crate-press inline-flex items-center gap-1.5 rounded-lg border border-accent/35 bg-accent/12 px-3 py-1 text-[12px] font-medium text-accent hover:bg-accent hover:text-accent-ink"
       >
         <Download className="h-3.5 w-3.5" />
         {idleLabel}
@@ -347,8 +347,8 @@ export function InlineAlbumAction({
 
   if (optimisticQueued && activeJobs.length === 0) {
     return (
-      <span className="inline-flex items-center gap-1.5 font-mono-spec text-[11px] uppercase text-[#a8a095]">
-        <Loader2 className="h-3.5 w-3.5 animate-spin text-[#e8482c]" />
+      <span className="inline-flex items-center gap-1.5 text-[11px] uppercase text-ink-2 font-medium">
+        <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" />
         Queuing…
       </span>
     );
@@ -364,22 +364,22 @@ export function InlineAlbumAction({
         onClick={() => setDrawerOpen(true)}
         className={`group flex flex-col gap-1 text-left ${
           variant === 'header'
-            ? 'mt-4 w-56 rounded-xl border border-[#f3efe6]/[0.08] bg-[#1b1917] px-3 py-2'
+            ? 'mt-4 w-56 rounded-xl border border-hairline bg-desk px-3 py-2'
             : 'w-full'
         }`}
         title="View active transfers"
       >
         <div className="flex items-center justify-between gap-2 font-mono-spec text-[11px]">
-          <span className="font-medium text-[#f3efe6]">
+          <span className="font-medium text-ink">
             {avgPct}% · {activeJobs.length} ACTIVE
           </span>
-          <span className="text-[#a8a095]">
+          <span className="text-ink-2">
             {totalSpeed > 0 ? formatSpeed(totalSpeed) : 'HUNTING'}
           </span>
         </div>
-        <div className="h-1 w-full overflow-hidden rounded-full bg-[#f3efe6]/[0.08]">
+        <div className="h-1 w-full overflow-hidden rounded-full bg-ink/[0.08]">
           <div
-            className="h-full rounded-full bg-[#e8482c] transition-all duration-150"
+            className="h-full rounded-full bg-accent transition-all duration-150"
             style={{ width: `${Math.max(5, avgPct)}%` }}
           />
         </div>
@@ -391,9 +391,9 @@ export function InlineAlbumAction({
     return (
       <button
         onClick={() => setDrawerOpen(true)}
-        className={`inline-flex items-center gap-1.5 font-mono-spec text-[11px] uppercase text-[#d4a853] ${
+        className={`inline-flex items-center gap-1.5 text-[11px] text-brass ${
           variant === 'header'
-            ? 'mt-4 rounded-xl border border-[#d4a853]/30 bg-[#1b1917] px-3.5 py-2'
+            ? 'mt-4 rounded-xl border border-brass/30 bg-desk px-3.5 py-2'
             : ''
         }`}
       >
@@ -411,13 +411,13 @@ export function InlineAlbumAction({
     return (
       <button
         onClick={() => setDrawerOpen(true)}
-        className={`inline-flex items-center gap-1.5 font-mono-spec text-[11px] uppercase text-[#a8a095] hover:text-[#f3efe6] ${
+        className={`inline-flex items-center gap-1.5 text-[11px] text-ink-2 hover:text-ink ${
           variant === 'header'
-            ? 'mt-4 rounded-xl border border-[#f3efe6]/[0.08] bg-[#1b1917] px-3.5 py-2'
+            ? 'mt-4 rounded-xl border border-hairline bg-desk px-3.5 py-2'
             : ''
         }`}
       >
-        <Loader2 className="h-3.5 w-3.5 animate-spin text-[#e8482c]" />
+        <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" />
         {label}
       </button>
     );
@@ -425,7 +425,7 @@ export function InlineAlbumAction({
 
   if (complete) {
     return (
-      <span className="inline-flex items-center gap-1 font-mono-spec text-[11px] font-medium uppercase text-[#5ea87a]">
+      <span className="inline-flex items-center gap-1 font-mono-spec text-[11px] font-medium uppercase text-sage">
         <Check className="h-3.5 w-3.5" />
         {variant === 'header' ? 'Complete in Archive' : 'Complete'}
       </span>
@@ -437,14 +437,14 @@ export function InlineAlbumAction({
       <div className="flex w-full items-center justify-between gap-2">
         <button
           onClick={() => openPicker(failedOrAwait[0]!)}
-          className="inline-flex items-center gap-1 rounded-lg border border-[#e8482c]/35 bg-[#e8482c]/12 px-2 py-1 font-mono-spec text-[10.5px] uppercase text-[#e8482c] transition-colors duration-150 hover:bg-[#e8482c]/20"
+          className="inline-flex items-center gap-1 rounded-lg border border-accent/35 bg-accent/12 px-2 py-1 text-[10.5px] text-accent transition-colors duration-150 hover:bg-accent/20"
         >
           <SlidersHorizontal className="h-3 w-3" />
           Source ({failedOrAwait.length})
         </button>
         <button
           onClick={onGrabMissing}
-          className="inline-flex items-center gap-1 rounded-lg border border-[#f3efe6]/[0.08] bg-[#1b1917] px-2 py-1 font-mono-spec text-[10.5px] uppercase text-[#f3efe6] transition-colors duration-150 hover:bg-[#24211e]"
+          className="inline-flex items-center gap-1 rounded-lg border border-hairline bg-desk px-2 py-1 text-[10.5px] text-ink transition-colors duration-150 hover:bg-hover"
         >
           <Download className="h-3 w-3" /> Retry
         </button>
@@ -459,7 +459,7 @@ export function InlineAlbumAction({
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <button
           onClick={onGrabMissing}
-          className="crate-press inline-flex items-center gap-2 rounded-xl bg-[#e8482c] px-4 py-2 font-mono-spec text-[12px] font-medium uppercase tracking-tight text-[#f3efe6] hover:bg-[#d63b20]"
+          className="crate-press inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-[12px] font-medium tracking-tight text-accent-ink hover:bg-accent/90"
         >
           <Download className="h-3.5 w-3.5" />
           Grab Pack ({count})
@@ -467,7 +467,7 @@ export function InlineAlbumAction({
         {failedOrAwait.length > 0 && (
           <button
             onClick={() => openPicker(failedOrAwait[0]!)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#e8482c]/35 bg-[#1b1917] px-3 py-2 font-mono-spec text-[11px] uppercase text-[#e8482c] transition-colors duration-150 hover:border-[#e8482c]/60"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-accent/35 bg-desk px-3 py-2 text-[11px] text-accent transition-colors duration-150 hover:border-accent/60"
           >
             <SlidersHorizontal className="h-3.5 w-3.5" />
             Pick Source ({failedOrAwait.length})
@@ -479,7 +479,7 @@ export function InlineAlbumAction({
 
   return (
     <div className="flex w-full items-center justify-between gap-2">
-      <span className="font-mono-spec text-[12px] text-[#a8a095]">
+      <span className="text-[12px] text-ink-2">
         {ownedTracks > 0
           ? totalTracks > 0
             ? `${ownedTracks}/${totalTracks}`
@@ -490,7 +490,7 @@ export function InlineAlbumAction({
       </span>
       <button
         onClick={onGrabMissing}
-        className="crate-press inline-flex items-center gap-1.5 rounded-lg border border-[#e8482c]/35 bg-[#e8482c]/12 px-3 py-1 font-mono-spec text-[12px] font-medium uppercase text-[#e8482c] hover:bg-[#e8482c] hover:text-[#f3efe6]"
+        className="crate-press inline-flex items-center gap-1.5 rounded-lg border border-accent/35 bg-accent/12 px-3 py-1 text-[12px] font-medium text-accent hover:bg-accent hover:text-accent-ink"
         title="Hunt missing tracks from single fastest peer"
       >
         <Download className="h-3.5 w-3.5" /> Grab

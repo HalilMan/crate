@@ -270,8 +270,8 @@ export function ShelfPage({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-[24px] font-semibold tracking-[-0.025em] text-[#f3efe6]">Shelf</h1>
-          <p className="text-[13px] text-[#a8a095]">
+          <h1 className="text-[24px] font-semibold tracking-[-0.025em] text-ink">Shelf</h1>
+          <p className="text-[13px] text-ink-2">
             Your local archive, wanted releases, and FFT mastering lab.
           </p>
         </div>
@@ -312,7 +312,7 @@ export function ShelfPage({
             <select
               value={collectionScope}
               onChange={(e) => setCollectionScope(e.target.value as CollectionFilter)}
-              className="h-9 rounded-xl border border-[#f3efe6]/[0.08] bg-[#151412] px-3 font-mono-spec text-[12px] text-[#f3efe6] focus:border-[#e8482c]/50 focus:outline-none"
+              className="h-9 rounded-xl border border-hairline bg-rail px-3 font-mono-spec text-[12px] text-ink focus:border-accent/50 focus:outline-none"
               aria-label="Filter collection scope"
             >
               <option value="all">Scope: All</option>
@@ -326,7 +326,7 @@ export function ShelfPage({
               <select
                 value={albumSort}
                 onChange={(e) => setAlbumSort(e.target.value as AlbumSortMode)}
-                className="h-9 rounded-xl border border-[#f3efe6]/[0.08] bg-[#151412] px-3 font-mono-spec text-[12px] text-[#f3efe6] focus:border-[#e8482c]/50 focus:outline-none"
+                className="h-9 rounded-xl border border-hairline bg-rail px-3 font-mono-spec text-[12px] text-ink focus:border-accent/50 focus:outline-none"
                 aria-label="Sort albums"
               >
                 <option value="recent">Sort: Recently Added</option>
@@ -337,7 +337,7 @@ export function ShelfPage({
             )}
 
             <div className="relative min-w-[200px] flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#6e675e]" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
               <input
                 data-crate-search="true"
                 value={searchText}
@@ -347,7 +347,7 @@ export function ShelfPage({
                     ? `Filter ${albums.length} albums or artists…`
                     : `Filter ${artists.length} artists in ${stats?.library_path ?? 'Shelf'}…`
                 }
-                className="h-9 w-full rounded-xl border border-[#f3efe6]/[0.08] bg-[#151412] pl-9 pr-3 text-[13.5px] text-[#f3efe6] placeholder:text-[#6e675e] transition-colors duration-150 focus:border-[#e8482c]/50 focus:outline-none"
+                className="h-9 w-full rounded-xl border border-hairline bg-rail pl-9 pr-3 text-[13.5px] text-ink placeholder:text-muted transition-colors duration-150 focus:border-accent/50 focus:outline-none"
               />
             </div>
 
@@ -355,9 +355,9 @@ export function ShelfPage({
               type="button"
               onClick={() => scanLibMut.mutate()}
               disabled={scanning || scanLibMut.isPending}
-              className="crate-press inline-flex h-9 items-center gap-2 rounded-xl border border-[#f3efe6]/[0.08] bg-[#151412] px-3.5 font-mono-spec text-[12px] uppercase text-[#f3efe6] hover:bg-[#1b1917] disabled:opacity-50"
+              className="crate-press inline-flex h-9 items-center gap-2 rounded-xl border border-hairline bg-rail px-3.5 text-[12px] text-ink hover:bg-desk disabled:opacity-50"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${scanning ? 'animate-spin text-[#e8482c]' : ''}`} />
+              <RefreshCw className={`h-3.5 w-3.5 ${scanning ? 'animate-spin text-accent' : ''}`} />
               {scanning ? `Scanning (${scanProgress?.scanned ?? 0})` : 'Rescan Disk'}
             </button>
           </div>
@@ -366,7 +366,7 @@ export function ShelfPage({
             albumsLoading ? (
               <AlbumGridSkeleton count={12} gridClass={gridClass} />
             ) : filteredAlbums.length === 0 ? (
-              <div className="rounded-xl border border-[#f3efe6]/[0.08] bg-[#151412] py-10 text-center text-[13.5px] text-[#a8a095]">
+              <div className="rounded-xl border border-hairline bg-rail py-10 text-center text-[13.5px] text-ink-2">
                 No albums match your filter.
               </div>
             ) : (
@@ -384,9 +384,9 @@ export function ShelfPage({
                       key={alb.id}
                       type="button"
                       onClick={() => onOpenLocalAlbum(alb.id)}
-                      className="crate-card crate-press group rounded-xl p-2 text-left hover:bg-[#1b1917]"
+                      className="crate-card crate-press group rounded-xl p-2 text-left hover:bg-desk"
                     >
-                      <div className="relative aspect-square overflow-hidden rounded-lg bg-[#151412] ring-1 ring-[#f3efe6]/[0.08]">
+                      <div className="relative aspect-square overflow-hidden rounded-lg bg-rail ring-1 ring-hairline-strong">
                         <img
                           src={mediaUrl(`/api/v1/artwork/album/${alb.id}?size=320`) ?? ''}
                           alt={alb.title}
@@ -397,36 +397,36 @@ export function ShelfPage({
                           }}
                           className="h-full w-full object-cover transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03]"
                         />
-                        <div className="flex h-full w-full items-center justify-center text-[#6e675e]">
+                        <div className="flex h-full w-full items-center justify-center text-muted">
                           <Disc3 className="h-9 w-9" />
                         </div>
                         <span
                           className={`absolute right-2 bottom-2 rounded px-1.5 py-0.5 font-mono-spec text-[11.5px] font-medium leading-none backdrop-blur-md ${
                             alb.hires_count > 0 && alb.mp3_count === 0
-                              ? 'bg-[#0e0d0c]/85 text-[#d4a853]'
+                              ? 'bg-black/80 text-[#e5bc69]'
                               : alb.mp3_count > 0 && alb.flac_count === 0
-                                ? 'bg-[#0e0d0c]/85 text-[#d98a36]'
-                                : 'bg-[#0e0d0c]/85 text-[#5ea87a]'
+                                ? 'bg-black/80 text-[#eba04d]'
+                                : 'bg-black/80 text-[#74c390]'
                           }`}
                         >
                           {alb.quality_summary}
                         </span>
                       </div>
-                      <p className="mt-2 truncate text-[14px] font-medium text-[#f3efe6]">
+                      <p className="mt-2 truncate text-[14px] font-medium text-ink">
                         {alb.title}
                       </p>
-                      <p className="truncate text-[12.5px] text-[#a8a095]">
+                      <p className="truncate text-[12.5px] text-ink-2">
                         {alb.artist_name}
                         {alb.release_year ? ` · ${alb.release_year}` : ''}
                       </p>
                       <div className="mt-1.5 flex items-center gap-2">
-                        <div className="h-1 flex-1 overflow-hidden rounded-full bg-[#f3efe6]/[0.06]">
+                        <div className="h-1 flex-1 overflow-hidden rounded-full bg-ink/[0.06]">
                           <div
-                            className={`h-full rounded-full ${hasMissing ? 'bg-[#e8482c]' : 'bg-[#5ea87a]'}`}
+                            className={`h-full rounded-full ${hasMissing ? 'bg-accent' : 'bg-sage'}`}
                             style={{ width: `${pct}%` }}
                           />
                         </div>
-                        <span className="font-mono-spec text-[12px] text-[#a8a095]">
+                        <span className="font-mono-spec text-[12px] text-ink-2">
                           {alb.effective_owned_tracks}
                           {total > 0 ? `/${total}` : ' TRK'}
                         </span>
@@ -450,9 +450,9 @@ export function ShelfPage({
                     key={artist.id}
                     type="button"
                     onClick={() => onOpenLocalArtist(artist.id)}
-                    className="crate-card crate-press group rounded-xl p-2 text-left hover:bg-[#1b1917]"
+                    className="crate-card crate-press group rounded-xl p-2 text-left hover:bg-desk"
                   >
-                    <div className="relative aspect-square overflow-hidden rounded-lg bg-[#151412] ring-1 ring-[#f3efe6]/[0.08]">
+                    <div className="relative aspect-square overflow-hidden rounded-lg bg-rail ring-1 ring-hairline-strong">
                       <img
                         src={mediaUrl(`/api/v1/artwork/artist/${artist.id}?size=320`) ?? ''}
                         alt={artist.display_name}
@@ -463,31 +463,31 @@ export function ShelfPage({
                         }}
                         className="h-full w-full object-cover transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03]"
                       />
-                      <div className="flex h-full w-full items-center justify-center text-[#6e675e]">
+                      <div className="flex h-full w-full items-center justify-center text-muted">
                         <Disc3 className="h-9 w-9" />
                       </div>
                       {artist.is_local_only && (
-                        <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded bg-[#0e0d0c]/85 px-2 py-0.5 font-mono-spec text-[11.5px] uppercase text-[#a8a095]">
+                        <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded bg-black/80 px-2 py-0.5 font-mono-spec text-[11.5px] uppercase text-zinc-300">
                           <EyeOff className="h-3 w-3" /> Ignored
                         </span>
                       )}
                       {artist.track_discography && (
-                        <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded bg-[#0e0d0c]/85 px-2 py-0.5 font-mono-spec text-[11.5px] uppercase text-[#e8482c]">
+                        <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded bg-black/80 px-2 py-0.5 font-mono-spec text-[11.5px] uppercase text-[#ff6448]">
                           <Bell className="h-3 w-3" />
                           Following
                         </span>
                       )}
                     </div>
-                    <p className="mt-2 truncate text-[14px] font-medium text-[#f3efe6]">
+                    <p className="mt-2 truncate text-[14px] font-medium text-ink">
                       {artist.display_name}
                     </p>
-                    <p className="truncate font-mono-spec text-[12px] text-[#a8a095]">
+                    <p className="truncate text-[12px] text-ink-2">
                       {artist.album_count} REL · {artist.track_count} TRK
                       {artist.mp3_count > 0 ? ` · ${artist.mp3_count} MP3` : ''}
                     </p>
-                    <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-[#f3efe6]/[0.06]">
+                    <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-ink/[0.06]">
                       <div
-                        className="h-full rounded-full bg-[#5ea87a]"
+                        className="h-full rounded-full bg-sage"
                         style={{ width: `${losslessArtistPct}%` }}
                       />
                     </div>
@@ -503,7 +503,7 @@ export function ShelfPage({
       {subTab === 'wanted' && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[13px] text-[#a8a095]">
+            <p className="text-[13px] text-ink-2">
               Incomplete albums &amp; followed-artist releases cross-referenced with Noctis album pairing.
             </p>
             <div className="flex flex-wrap items-center gap-2">
@@ -512,7 +512,7 @@ export function ShelfPage({
                   type="button"
                   onClick={() => approveAllSuspectMut.mutate()}
                   disabled={approveAllSuspectMut.isPending}
-                  className="crate-press inline-flex items-center gap-2 rounded-xl border border-[#5ea87a]/35 bg-[#5ea87a]/15 px-3.5 py-2 font-mono-spec text-[12px] uppercase text-[#5ea87a] hover:bg-[#5ea87a]/25 disabled:opacity-50"
+                  className="crate-press inline-flex items-center gap-2 rounded-xl border border-sage/35 bg-sage/15 px-3.5 py-2 text-[12px] text-sage hover:bg-sage/25 disabled:opacity-50"
                 >
                   {approveAllSuspectMut.isPending ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -526,10 +526,10 @@ export function ShelfPage({
                 type="button"
                 onClick={() => scanMissingMut.mutate()}
                 disabled={scanMissingMut.isPending}
-                className="crate-press inline-flex items-center gap-2 rounded-xl border border-[#f3efe6]/[0.08] bg-[#151412] px-3.5 py-2 font-mono-spec text-[12px] uppercase text-[#f3efe6] hover:bg-[#1b1917] disabled:opacity-50"
+                className="crate-press inline-flex items-center gap-2 rounded-xl border border-hairline bg-rail px-3.5 py-2 text-[12px] text-ink hover:bg-desk disabled:opacity-50"
               >
                 {scanMissingMut.isPending ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-[#e8482c]" />
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" />
                 ) : (
                   <Radar className="h-3.5 w-3.5" />
                 )}
@@ -539,15 +539,15 @@ export function ShelfPage({
                 type="button"
                 onClick={() => diagMut.mutate()}
                 disabled={diagMut.isPending}
-                className="crate-press inline-flex items-center gap-2 rounded-xl border border-[#f3efe6]/[0.08] bg-[#151412] px-3.5 py-2 font-mono-spec text-[12px] uppercase text-[#f3efe6] hover:bg-[#1b1917] disabled:opacity-50"
+                className="crate-press inline-flex items-center gap-2 rounded-xl border border-hairline bg-rail px-3.5 py-2 text-[12px] text-ink hover:bg-desk disabled:opacity-50"
                 title="Export missing-match breakdown as Markdown"
               >
                 {diagMut.isPending ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-[#e8482c]" />
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" />
                 ) : diagCopied ? (
-                  <Check className="h-3.5 w-3.5 text-[#5ea87a]" />
+                  <Check className="h-3.5 w-3.5 text-sage" />
                 ) : (
-                  <ClipboardCopy className="h-3.5 w-3.5 text-[#a8a095]" />
+                  <ClipboardCopy className="h-3.5 w-3.5 text-ink-2" />
                 )}
                 {diagCopied ? 'Copied Diagnostics' : 'Copy Diagnostics'}
               </button>
@@ -562,7 +562,7 @@ export function ShelfPage({
                     })
                   }
                   disabled={enqueueMut.isPending}
-                  className="crate-press inline-flex items-center gap-2 rounded-xl bg-[#e8482c] px-4 py-2 font-mono-spec text-[12px] font-medium uppercase text-[#f3efe6] hover:bg-[#d63b20] disabled:opacity-50"
+                  className="crate-press inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 font-mono-spec text-[12px] font-medium uppercase text-accent-ink hover:bg-accent/90 disabled:opacity-50"
                 >
                   <Download className="h-3.5 w-3.5" />
                   Grab Selected ({checkedMissingTracks.length})
@@ -572,11 +572,11 @@ export function ShelfPage({
           </div>
 
           {missingLoading ? (
-            <div className="py-12 text-center text-[14px] text-[#6e675e]">Loading wanted queue…</div>
+            <div className="py-12 text-center text-[14px] text-muted">Loading wanted queue…</div>
           ) : missingGroups.length === 0 ? (
-            <div className="rounded-xl border border-[#f3efe6]/[0.08] bg-[#151412] p-10 text-center text-[14px] text-[#a8a095]">
+            <div className="rounded-xl border border-hairline bg-rail p-10 text-center text-[14px] text-ink-2">
               Zero missing tracks detected. Click{' '}
-              <span className="font-medium text-[#f3efe6]">Scan Missing Now</span> to force a fresh Deezer check.
+              <span className="font-medium text-ink">Scan Missing Now</span> to force a fresh Deezer check.
             </div>
           ) : (
             <div className="space-y-4">
@@ -601,33 +601,33 @@ export function ShelfPage({
                 return (
                   <div
                     key={group.catalog_album_id}
-                    className="overflow-hidden rounded-2xl border border-[#f3efe6]/[0.08] bg-[#151412]"
+                    className="overflow-hidden rounded-2xl border border-hairline bg-rail"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#f3efe6]/[0.08] px-4 py-3">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline px-4 py-3">
                       <div className="flex items-center gap-3">
                         <button
                           type="button"
                           onClick={() => toggleGroup(group.tracks, !allChecked)}
-                          className="crate-press text-[#e8482c]"
+                          className="crate-press text-accent"
                         >
                           {allChecked ? (
                             <CheckSquare className="h-4.5 w-4.5" />
                           ) : (
-                            <Square className="h-4.5 w-4.5 text-[#6e675e]" />
+                            <Square className="h-4.5 w-4.5 text-muted" />
                           )}
                         </button>
                         {group.cover_url && (
                           <img
                             src={group.cover_url}
                             alt={group.album_title}
-                            className="h-11 w-11 rounded-lg object-cover ring-1 ring-[#f3efe6]/[0.08]"
+                            className="h-11 w-11 rounded-lg object-cover ring-1 ring-hairline-strong"
                           />
                         )}
                         <div>
-                          <p className="text-[14.5px] font-medium text-[#f3efe6]">
+                          <p className="text-[14.5px] font-medium text-ink">
                             {group.album_title}
                           </p>
-                          <p className="font-mono-spec text-[12px] text-[#a8a095]">
+                          <p className="text-[12px] text-ink-2">
                             {group.artist_name} · {group.release_type.toUpperCase()} ·{' '}
                             {group.owned_count}/{group.total_count} OWNED
                           </p>
@@ -655,7 +655,7 @@ export function ShelfPage({
                       </div>
                     </div>
 
-                    <div className="divide-y divide-[#f3efe6]/[0.06]">
+                    <div className="divide-y divide-hairline">
                       {group.tracks.map((tr) => {
                         const checked = selectedMissing[tr.catalog_track_id] ?? true;
                         const job = findJobForTrack(jobs, {
@@ -672,7 +672,7 @@ export function ShelfPage({
                         return (
                           <div
                             key={tr.catalog_track_id}
-                            className="flex h-12 items-center gap-3 px-4 transition-colors duration-150 hover:bg-[#1b1917]"
+                            className="flex crate-track-row items-center py-1 gap-3 px-4 transition-colors duration-150 hover:bg-desk"
                           >
                             <input
                               type="checkbox"
@@ -683,9 +683,9 @@ export function ShelfPage({
                                   [tr.catalog_track_id]: e.target.checked,
                                 }))
                               }
-                              className="h-4 w-4 accent-[#e8482c]"
+                              className="h-4 w-4 accent-accent"
                             />
-                            <span className="w-7 text-right font-mono-spec text-[12px] text-[#6e675e]">
+                            <span className="w-7 text-right font-mono-spec text-[12px] text-muted">
                               {tr.track_number}
                             </span>
                             {tr.preview_url && (
@@ -701,16 +701,16 @@ export function ShelfPage({
                                     isPreview: true,
                                   })
                                 }
-                                className="crate-press flex h-7 w-7 items-center justify-center rounded-full bg-[#1b1917] text-[#a8a095] hover:bg-[#e8482c] hover:text-[#f3efe6]"
+                                className="crate-press flex h-7 w-7 items-center justify-center rounded-full bg-desk text-ink-2 hover:bg-accent hover:text-accent-ink"
                                 title="Play 30s preview"
                               >
                                 <Play className="h-3.5 w-3.5 translate-x-0.5" />
                               </button>
                             )}
-                            <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-[#f3efe6]">
+                            <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-ink">
                               {tr.title}
                             </span>
-                            <span className="w-14 text-right font-mono-spec text-[12px] text-[#6e675e]">
+                            <span className="w-14 text-right font-mono-spec text-[12px] text-muted">
                               {Math.floor(tr.duration_ms / 60000)}:
                               {Math.floor((tr.duration_ms % 60000) / 1000)
                                 .toString()
@@ -754,14 +754,14 @@ export function ShelfPage({
       {subTab === 'lab' && (
         <div className="space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-[13px] text-[#a8a095]">
-              Read-only FFT spectral &amp; 24-bit LSB integrity inspection. Replaced MP3/fake files move safely to <code className="text-[#f3efe6]">.trash</code>.
+            <p className="text-[13px] text-ink-2">
+              Read-only FFT spectral &amp; 24-bit LSB integrity inspection. Replaced MP3/fake files move safely to <code className="text-ink">.trash</code>.
             </p>
             <button
               type="button"
               onClick={() => batchAuditMut.mutate()}
               disabled={batchAuditMut.isPending}
-              className="crate-press inline-flex items-center gap-2 rounded-xl bg-[#e8482c] px-4 py-2 font-mono-spec text-[12px] font-medium uppercase text-[#f3efe6] hover:bg-[#d63b20] disabled:opacity-50"
+              className="crate-press inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-[12px] font-medium text-accent-ink hover:bg-accent/90 disabled:opacity-50"
             >
               {batchAuditMut.isPending ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -773,41 +773,41 @@ export function ShelfPage({
           </div>
 
           {auditLoading || !auditData ? (
-            <div className="py-12 text-center text-[14px] text-[#6e675e]">
+            <div className="py-12 text-center text-[14px] text-muted">
               Loading Mastering Lab telemetry…
             </div>
           ) : (
             <>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <div className="rounded-xl border border-[#f3efe6]/[0.08] bg-[#151412] p-4">
-                  <p className="font-mono-spec text-[12px] uppercase text-[#6e675e]">
+                <div className="rounded-xl border border-hairline bg-rail p-4">
+                  <p className="text-[12px] uppercase text-muted font-medium">
                     24-Bit Hi-Res Masters
                   </p>
-                  <p className="mt-1 font-mono-spec text-[20px] font-medium text-[#d4a853]">
+                  <p className="mt-1 font-mono-spec text-[20px] font-medium text-brass">
                     {auditData.verified_hires_count}
                   </p>
                 </div>
-                <div className="rounded-xl border border-[#f3efe6]/[0.08] bg-[#151412] p-4">
-                  <p className="font-mono-spec text-[12px] uppercase text-[#6e675e]">
+                <div className="rounded-xl border border-hairline bg-rail p-4">
+                  <p className="text-[12px] uppercase text-muted font-medium">
                     Verified 16-Bit CD
                   </p>
-                  <p className="mt-1 font-mono-spec text-[20px] font-medium text-[#5ea87a]">
+                  <p className="mt-1 font-mono-spec text-[20px] font-medium text-sage">
                     {auditData.verified_cd_count}
                   </p>
                 </div>
-                <div className="rounded-xl border border-[#f3efe6]/[0.08] bg-[#151412] p-4">
-                  <p className="font-mono-spec text-[12px] uppercase text-[#6e675e]">
+                <div className="rounded-xl border border-hairline bg-rail p-4">
+                  <p className="text-[12px] uppercase text-muted font-medium">
                     Upgradeable Lossy
                   </p>
-                  <p className="mt-1 font-mono-spec text-[20px] font-medium text-[#d98a36]">
+                  <p className="mt-1 font-mono-spec text-[20px] font-medium text-amber">
                     {lossyTracks.length}
                   </p>
                 </div>
-                <div className="rounded-xl border border-[#f3efe6]/[0.08] bg-[#151412] p-4">
-                  <p className="font-mono-spec text-[12px] uppercase text-[#6e675e]">
+                <div className="rounded-xl border border-hairline bg-rail p-4">
+                  <p className="text-[12px] uppercase text-muted font-medium">
                     Suspect / Upsampled
                   </p>
-                  <p className="mt-1 font-mono-spec text-[20px] font-medium text-[#e8482c]">
+                  <p className="mt-1 font-mono-spec text-[20px] font-medium text-accent">
                     {auditData.suspect_tracks.length}
                   </p>
                 </div>
@@ -815,10 +815,10 @@ export function ShelfPage({
 
               {auditData.suspect_tracks.length > 0 && (
                 <section className="space-y-2.5">
-                  <h2 className="font-mono-spec text-[12px] uppercase tracking-wider text-[#e8482c]">
+                  <h2 className=" text-[12px] uppercase tracking-wider text-accent">
                     Suspect / Transcoded Files ({auditData.suspect_tracks.length})
                   </h2>
-                  <div className="divide-y divide-[#f3efe6]/[0.08] rounded-2xl border border-[#e8482c]/25 bg-[#151412]">
+                  <div className="divide-y divide-hairline rounded-2xl border border-accent/25 bg-rail">
                     {auditData.suspect_tracks.map((tr) => {
                       const job = findJobForTrack(jobs, {
                         replaceLocalTrackId: tr.id,
@@ -834,13 +834,13 @@ export function ShelfPage({
                       return (
                         <div
                           key={tr.id}
-                          className="flex min-h-[48px] flex-wrap items-center gap-3 px-4 py-2 transition-colors duration-150 hover:bg-[#1b1917]"
+                          className="flex min-h-[48px] flex-wrap items-center gap-3 px-4 py-2 transition-colors duration-150 hover:bg-desk"
                         >
                           <div className="min-w-0 flex-1">
-                            <p className="truncate text-[14px] font-medium text-[#f3efe6]">
+                            <p className="truncate text-[14px] font-medium text-ink">
                               {tr.title}
                             </p>
-                            <p className="truncate text-[12.5px] text-[#a8a095]">
+                            <p className="truncate text-[12.5px] text-ink-2">
                               {tr.artist_name} · {tr.album_title}
                             </p>
                           </div>
@@ -868,9 +868,9 @@ export function ShelfPage({
                                 existingAuditJson: tr.audit_json,
                               })
                             }
-                            className="crate-press inline-flex items-center gap-1.5 rounded-lg border border-[#f3efe6]/[0.08] bg-[#1b1917] px-2.5 py-1 font-mono-spec text-[12px] uppercase text-[#f3efe6] hover:bg-[#24211e]"
+                            className="crate-press inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-desk px-2.5 py-1 text-[12px] uppercase text-ink font-medium hover:bg-hover"
                           >
-                            <MasteringOscIcon className="h-3.5 w-3.5 text-[#d4a853]" />
+                            <MasteringOscIcon className="h-3.5 w-3.5 text-brass" />
                             Certificate
                           </button>
                           <InlineTrackAction
@@ -901,7 +901,7 @@ export function ShelfPage({
 
               <section className="space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="font-mono-spec text-[12px] uppercase tracking-wider text-[#a8a095]">
+                  <h2 className=" text-[12px] uppercase tracking-wider text-ink-2">
                     Lossy Upgrade Hunt ({lossyTracks.length})
                   </h2>
                   {lossyTracks.length > 0 && (
@@ -915,14 +915,14 @@ export function ShelfPage({
                         })
                       }
                       disabled={enqueueMut.isPending}
-                      className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-[#f3efe6]/[0.08] bg-[#151412] px-3 py-1.5 font-mono-spec text-[12px] uppercase text-[#f3efe6] hover:bg-[#1b1917] disabled:opacity-50"
+                      className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-hairline bg-rail px-3 py-1.5 text-[12px] uppercase text-ink font-medium hover:bg-desk disabled:opacity-50"
                     >
-                      <ArrowUpCircle className="h-3.5 w-3.5 text-[#e8482c]" />
+                      <ArrowUpCircle className="h-3.5 w-3.5 text-accent" />
                       Hunt Lossless Upgrades ({lossyTracks.length})
                     </button>
                   )}
                 </div>
-                <div className="max-h-96 divide-y divide-[#f3efe6]/[0.06] overflow-y-auto rounded-2xl border border-[#f3efe6]/[0.08] bg-[#151412]">
+                <div className="max-h-96 divide-y divide-hairline overflow-y-auto rounded-2xl border border-hairline bg-rail">
                   {lossyTracks.map((tr) => {
                     const job = findJobForTrack(jobs, {
                       replaceLocalTrackId: tr.id,
@@ -938,13 +938,13 @@ export function ShelfPage({
                     return (
                       <div
                         key={tr.id}
-                        className="flex min-h-[48px] items-center gap-3 px-4 py-2 transition-colors duration-150 hover:bg-[#1b1917]"
+                        className="flex min-h-[48px] items-center gap-3 px-4 py-2 transition-colors duration-150 hover:bg-desk"
                       >
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-[14px] font-medium text-[#f3efe6]">
+                          <p className="truncate text-[14px] font-medium text-ink">
                             {tr.title}
                           </p>
-                          <p className="truncate text-[12.5px] text-[#a8a095]">
+                          <p className="truncate text-[12.5px] text-ink-2">
                             {tr.artist_name} · {tr.album_title}
                           </p>
                         </div>

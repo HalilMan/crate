@@ -17,6 +17,7 @@ import { usePlayerStore } from '../components/MiniPlayerBar';
 import { QualityBadge } from '../components/QualityBadge';
 import { SkeletonBox, TrackListSkeleton } from '../components/Skeletons';
 import { useAmbientArtworkColor } from '../lib/artworkColor';
+import { useUiPrefsStore } from '../state/uiPrefs';
 import { mediaUrl, useConnectionStore } from '../state/connection';
 import {
   findJobForTrack,
@@ -93,6 +94,7 @@ export function MobileAlbumView({
   const coverSrc =
     catAlbum?.cover_url ??
     (effectiveLocalId ? mediaUrl(`/api/v1/artwork/album/${effectiveLocalId}`) : null);
+  const ambientGlow = useUiPrefsStore((s) => s.ambientGlow);
   const albumAmbientRgb = useAmbientArtworkColor(coverSrc);
 
   const handleGrabMissing = async () => {
@@ -130,37 +132,37 @@ export function MobileAlbumView({
   return (
     <div className="space-y-4">
       <div
-        className="flex gap-3.5 rounded-2xl border border-[#f3efe6]/[0.08] bg-[#151412] p-3.5"
+        className="flex gap-3.5 rounded-2xl border border-hairline bg-rail p-3.5"
         style={
-          albumAmbientRgb
+          ambientGlow && albumAmbientRgb
             ? {
                 backgroundImage: `radial-gradient(ellipse 85% 95% at 15% 25%, rgba(${albumAmbientRgb}, 0.14), transparent 72%)`,
               }
             : undefined
         }
       >
-        <div className="h-24 w-24 shrink-0 overflow-hidden rounded-xl bg-[#1b1917] ring-1 ring-[#f3efe6]/[0.10]">
+        <div className="h-24 w-24 shrink-0 overflow-hidden rounded-xl bg-desk ring-1 ring-hairline-strong">
           {coverSrc ? (
             <img src={coverSrc} alt={title} className="h-full w-full object-cover" />
           ) : (
-            <div className="flex h-full w-full items-center justify-center text-[#6e675e]">
+            <div className="flex h-full w-full items-center justify-center text-muted">
               <Disc3 className="h-8 w-8" />
             </div>
           )}
         </div>
         <div className="min-w-0 flex-1">
-          <h1 className="line-clamp-2 text-[18px] font-semibold leading-tight tracking-[-0.02em] text-[#f3efe6]">
+          <h1 className="line-clamp-2 text-[18px] font-semibold leading-tight tracking-[-0.02em] text-ink">
             {title}
           </h1>
           <button
             type="button"
             disabled={!localArtistId || !onOpenLocalArtist}
             onClick={() => localArtistId && onOpenLocalArtist?.(localArtistId)}
-            className="mt-0.5 truncate text-[13.5px] text-[#a8a095] disabled:opacity-100"
+            className="mt-0.5 truncate text-[13.5px] text-ink-2 disabled:opacity-100"
           >
             {artistName}
           </button>
-          <p className="mt-1 font-mono-spec text-[11.5px] text-[#6e675e]">
+          <p className="mt-1 font-mono-spec text-[11.5px] text-muted">
             {catTracks.length > 0
               ? `${catTracks.length - missingTracks.length}/${catTracks.length} OWNED`
               : `${localQuery.data?.tracks.length ?? 0} LOCAL TRACKS`}
@@ -170,14 +172,14 @@ export function MobileAlbumView({
             <button
               type="button"
               onClick={() => void handleGrabMissing()}
-              className="crate-press mt-2.5 inline-flex items-center gap-1.5 rounded-xl bg-[#e8482c] px-3.5 py-2 font-mono-spec text-[11.5px] font-medium uppercase text-[#f3efe6]"
+              className="crate-press mt-2.5 inline-flex items-center gap-1.5 rounded-xl bg-accent px-3.5 py-2 text-[11.5px] font-medium text-accent-ink"
             >
               {isOnline ? <Download className="h-3.5 w-3.5" /> : <CloudOff className="h-3.5 w-3.5" />}
               {isOnline ? `Grab Missing (${missingTracks.length})` : `Queue Album Offline (${catTracks.length})`}
             </button>
           )}
           {isOnline && catTracks.length > 0 && missingTracks.length === 0 && (
-            <span className="mt-2.5 inline-flex items-center gap-1 font-mono-spec text-[11.5px] text-[#5ea87a]">
+            <span className="mt-2.5 inline-flex items-center gap-1 font-mono-spec text-[11.5px] text-sage">
               <CheckCircle2 className="h-3.5 w-3.5" /> Complete
             </span>
           )}
@@ -205,7 +207,7 @@ export function MobileAlbumView({
             return (
               <div
                 key={t.id}
-                className="flex items-center gap-2.5 rounded-2xl border border-[#f3efe6]/[0.08] bg-[#151412] px-3 py-2.5"
+                className="flex items-center gap-2.5 rounded-2xl border border-hairline bg-rail px-3 py-2.5"
               >
                 <button
                   type="button"
@@ -230,22 +232,22 @@ export function MobileAlbumView({
                       });
                     }
                   }}
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#1b1917] font-mono-spec text-[12px] text-[#a8a095]"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-desk text-[12px] text-ink-2"
                 >
                   {t.local_track_id || t.preview_url ? (
-                    <Play className="h-3.5 w-3.5 translate-x-0.5 text-[#e8482c]" />
+                    <Play className="h-3.5 w-3.5 translate-x-0.5 text-accent" />
                   ) : (
                     t.track_number
                   )}
                 </button>
 
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[14px] font-medium text-[#f3efe6]">{t.title}</p>
-                  <div className="flex items-center gap-2 font-mono-spec text-[11px] text-[#6e675e]">
+                  <p className="truncate text-[14px] font-medium text-ink">{t.title}</p>
+                  <div className="flex items-center gap-2 font-mono-spec text-[11px] text-muted">
                     <span>{fmtMs(t.duration_ms)}</span>
                     {t.shared_from_album_title && (
-                      <span className="inline-flex items-center gap-1 truncate text-[#a8a095]">
-                        <Link2 className="h-3 w-3 text-[#e8482c]" />
+                      <span className="inline-flex items-center gap-1 truncate text-ink-2">
+                        <Link2 className="h-3 w-3 text-accent" />
                         {t.shared_from_album_title}
                       </span>
                     )}
@@ -276,7 +278,7 @@ export function MobileAlbumView({
                   <button
                     type="button"
                     onClick={() => onOpenPicker(job)}
-                    className="crate-press shrink-0 rounded-xl border border-[#e8482c]/40 bg-[#e8482c]/15 px-3 py-2 font-mono-spec text-[11px] uppercase text-[#e8482c]"
+                    className="crate-press shrink-0 rounded-xl border border-accent/40 bg-accent/15 px-3 py-2 text-[11px] text-accent"
                   >
                     {job.status === 'downloading'
                       ? `${Math.round(job.progress * 100)}%`
@@ -310,7 +312,7 @@ export function MobileAlbumView({
                           enqueueMut.mutate({ items: [item] });
                         }
                       }}
-                      className="crate-press flex h-9 items-center gap-1 rounded-xl bg-[#e8482c] px-3 font-mono-spec text-[11px] font-medium uppercase text-[#f3efe6]"
+                      className="crate-press flex h-9 items-center gap-1 rounded-xl bg-accent px-3 font-mono-spec text-[11px] font-medium uppercase text-accent-ink"
                     >
                       <Download className="h-3.5 w-3.5" />
                       {isOnline ? 'Grab' : 'Queue'}
@@ -339,7 +341,7 @@ export function MobileAlbumView({
                             openPickerIfManual: true,
                           });
                         }}
-                        className="crate-press flex h-9 w-9 items-center justify-center rounded-xl border border-[#f3efe6]/[0.08] bg-[#1b1917] text-[#a8a095]"
+                        className="crate-press flex h-9 w-9 items-center justify-center rounded-xl border border-hairline bg-desk text-ink-2"
                         aria-label="Pick source"
                       >
                         <SlidersHorizontal className="h-3.5 w-3.5" />
@@ -356,7 +358,7 @@ export function MobileAlbumView({
           {(localQuery.data?.tracks ?? []).map((t) => (
             <div
               key={t.id}
-              className="flex items-center gap-2.5 rounded-2xl border border-[#f3efe6]/[0.08] bg-[#151412] px-3 py-2.5"
+              className="flex items-center gap-2.5 rounded-2xl border border-hairline bg-rail px-3 py-2.5"
             >
               <button
                 type="button"
@@ -369,13 +371,13 @@ export function MobileAlbumView({
                     srcUrl: mediaUrl(`/api/v1/stream/local/${t.id}`) ?? '',
                   })
                 }
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#1b1917]"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-desk"
               >
-                <Play className="h-3.5 w-3.5 translate-x-0.5 text-[#e8482c]" />
+                <Play className="h-3.5 w-3.5 translate-x-0.5 text-accent" />
               </button>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[14px] font-medium text-[#f3efe6]">{t.title}</p>
-                <p className="font-mono-spec text-[11px] text-[#6e675e]">
+                <p className="truncate text-[14px] font-medium text-ink">{t.title}</p>
+                <p className="font-mono-spec text-[11px] text-muted">
                   #{t.track_number ?? '—'} · {fmtMs(t.duration_ms)}
                 </p>
               </div>
@@ -454,6 +456,7 @@ export function MobileArtistView({
   const headerArt = effectiveLocalId
     ? mediaUrl(`/api/v1/artwork/artist/${effectiveLocalId}`)
     : (catalogQuery.data?.artist.image_url ?? null);
+  const ambientGlow = useUiPrefsStore((s) => s.ambientGlow);
   const artistAmbientRgb = useAmbientArtworkColor(headerArt);
 
   const releases = catalogQuery.data
@@ -467,7 +470,7 @@ export function MobileArtistView({
   return (
     <div className="space-y-4">
       {catalogQuery.isLoading && !localQuery.data && !catalogQuery.data ? (
-        <div className="flex items-center gap-3.5 rounded-2xl border border-[#f3efe6]/[0.08] bg-[#151412] p-4">
+        <div className="flex items-center gap-3.5 rounded-2xl border border-hairline bg-rail p-4">
           <SkeletonBox className="h-20 w-20 shrink-0 rounded-2xl" />
           <div className="flex-1 space-y-2">
             <SkeletonBox className="h-5 w-40 rounded" />
@@ -476,30 +479,30 @@ export function MobileArtistView({
         </div>
       ) : (
         <div
-          className="flex items-center gap-3.5 rounded-2xl border border-[#f3efe6]/[0.08] bg-[#151412] p-4"
+          className="flex items-center gap-3.5 rounded-2xl border border-hairline bg-rail p-4"
           style={
-            artistAmbientRgb
+            ambientGlow && artistAmbientRgb
               ? {
                   backgroundImage: `radial-gradient(ellipse 85% 95% at 15% 25%, rgba(${artistAmbientRgb}, 0.14), transparent 72%)`,
                 }
               : undefined
           }
         >
-        <div className="h-20 w-20 shrink-0 overflow-hidden rounded-2xl bg-[#1b1917] ring-1 ring-[#f3efe6]/[0.10]">
+        <div className="h-20 w-20 shrink-0 overflow-hidden rounded-2xl bg-desk ring-1 ring-hairline-strong">
           {headerArt ? (
             <img src={headerArt} alt={artistName} className="h-full w-full object-cover" />
           ) : (
-            <div className="flex h-full w-full items-center justify-center text-[#6e675e]">
+            <div className="flex h-full w-full items-center justify-center text-muted">
               <Disc3 className="h-7 w-7" />
             </div>
           )}
         </div>
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-[20px] font-semibold tracking-[-0.02em] text-[#f3efe6]">
+          <h1 className="truncate text-[20px] font-semibold tracking-[-0.02em] text-ink">
             {artistName}
           </h1>
           {localQuery.data && (
-            <p className="mt-0.5 font-mono-spec text-[11.5px] text-[#a8a095]">
+            <p className="mt-0.5 font-mono-spec text-[11.5px] text-ink-2">
               {localQuery.data.artist.album_count} RELEASES · {localQuery.data.artist.track_count} TRACKS
             </p>
           )}
@@ -511,10 +514,10 @@ export function MobileArtistView({
                   hapticTap();
                   patchMut.mutate({ track_discography: !isTracked });
                 }}
-                className={`crate-press inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 font-mono-spec text-[11px] uppercase ${
+                className={`crate-press inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] ${
                   isTracked
-                    ? 'bg-[#e8482c] text-[#f3efe6]'
-                    : 'border border-[#f3efe6]/[0.08] bg-[#1b1917] text-[#f3efe6]'
+                    ? 'bg-accent text-accent-ink'
+                    : 'border border-hairline bg-desk text-ink'
                 }`}
               >
                 {isTracked ? <BellRing className="h-3.5 w-3.5" /> : <Bell className="h-3.5 w-3.5" />}
@@ -526,10 +529,10 @@ export function MobileArtistView({
                   hapticTap();
                   patchMut.mutate({ is_local_only: !isLocalOnly });
                 }}
-                className={`crate-press inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 font-mono-spec text-[11px] uppercase ${
+                className={`crate-press inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] ${
                   isLocalOnly
-                    ? 'border border-[#d98a36]/40 bg-[#d98a36]/15 text-[#d98a36]'
-                    : 'border border-[#f3efe6]/[0.08] bg-[#1b1917] text-[#a8a095]'
+                    ? 'border border-amber/40 bg-amber/15 text-amber'
+                    : 'border border-hairline bg-desk text-ink-2'
                 }`}
               >
                 <EyeOff className="h-3.5 w-3.5" />
@@ -543,7 +546,7 @@ export function MobileArtistView({
 
       {localQuery.data && localQuery.data.albums.length > 0 && (
         <section className="space-y-2">
-          <h2 className="font-mono-spec text-[11.5px] uppercase tracking-wider text-[#a8a095]">
+          <h2 className=" text-[11.5px] uppercase tracking-wider text-ink-2">
             In Your Shelf
           </h2>
           <div className="grid grid-cols-2 gap-3">
@@ -555,9 +558,9 @@ export function MobileArtistView({
                   hapticTap();
                   onOpenLocalAlbum(alb.id);
                 }}
-                className="crate-press rounded-2xl border border-[#f3efe6]/[0.08] bg-[#151412] p-2 text-left"
+                className="crate-press rounded-2xl border border-hairline bg-rail p-2 text-left"
               >
-                <div className="aspect-square overflow-hidden rounded-xl bg-[#1b1917]">
+                <div className="aspect-square overflow-hidden rounded-xl bg-desk">
                   <img
                     src={mediaUrl(`/api/v1/artwork/album/${alb.id}`) ?? ''}
                     alt={alb.title}
@@ -567,8 +570,8 @@ export function MobileArtistView({
                     }}
                   />
                 </div>
-                <p className="mt-2 truncate text-[13.5px] font-medium text-[#f3efe6]">{alb.title}</p>
-                <p className="font-mono-spec text-[11px] text-[#a8a095]">
+                <p className="mt-2 truncate text-[13.5px] font-medium text-ink">{alb.title}</p>
+                <p className="font-mono-spec text-[11px] text-ink-2">
                   {alb.effective_owned_tracks ?? alb.owned_tracks}
                   {alb.expected_tracks ? `/${alb.expected_tracks}` : ''} TRK
                 </p>
@@ -580,7 +583,7 @@ export function MobileArtistView({
 
       {releases.length > 0 && (
         <section className="space-y-2">
-          <h2 className="font-mono-spec text-[11.5px] uppercase tracking-wider text-[#a8a095]">
+          <h2 className=" text-[11.5px] uppercase tracking-wider text-ink-2">
             Discography
           </h2>
           <div className="grid grid-cols-2 gap-3">
@@ -592,19 +595,19 @@ export function MobileArtistView({
                   hapticTap();
                   onOpenCatalogAlbum(rel.provider, rel.id, rel.local_album_id);
                 }}
-                className="crate-press rounded-2xl border border-[#f3efe6]/[0.08] bg-[#151412] p-2 text-left"
+                className="crate-press rounded-2xl border border-hairline bg-rail p-2 text-left"
               >
-                <div className="aspect-square overflow-hidden rounded-xl bg-[#1b1917]">
+                <div className="aspect-square overflow-hidden rounded-xl bg-desk">
                   {rel.cover_url ? (
                     <img src={rel.cover_url} alt={rel.title} className="h-full w-full object-cover" />
                   ) : (
-                    <div className="flex h-full w-full items-center justify-center text-[#6e675e]">
+                    <div className="flex h-full w-full items-center justify-center text-muted">
                       <Disc3 className="h-7 w-7" />
                     </div>
                   )}
                 </div>
-                <p className="mt-2 truncate text-[13.5px] font-medium text-[#f3efe6]">{rel.title}</p>
-                <p className="font-mono-spec text-[11px] uppercase text-[#a8a095]">
+                <p className="mt-2 truncate text-[13.5px] font-medium text-ink">{rel.title}</p>
+                <p className="text-[11px] uppercase text-ink-2 font-medium">
                   {rel.release_type}
                   {rel.track_count ? ` · ${rel.owned_tracks}/${rel.track_count}` : ''}
                 </p>

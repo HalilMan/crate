@@ -133,8 +133,8 @@ export function MobileDigTab({
   return (
     <div className="space-y-4">
       <form onSubmit={handleSearch} className="space-y-2.5">
-        <div className="flex items-center gap-2 rounded-2xl border border-[#f3efe6]/[0.10] bg-[#151412] px-3.5 py-2.5 focus-within:border-[#e8482c]/60">
-          <Search className="h-4.5 w-4.5 shrink-0 text-[#a8a095]" />
+        <div className="flex items-center gap-2 rounded-2xl border border-hairline bg-rail px-3.5 py-2.5 focus-within:border-accent/60">
+          <Search className="h-4.5 w-4.5 shrink-0 text-ink-2" />
           <input
             ref={inputRef}
             value={input}
@@ -144,7 +144,7 @@ export function MobileDigTab({
                 ? 'Direct Soulseek file query…'
                 : 'Artist, album, or track (typo-tolerant)…'
             }
-            className="min-w-0 flex-1 bg-transparent text-[15px] text-[#f3efe6] placeholder:text-[#6e675e] focus:outline-none"
+            className="min-w-0 flex-1 bg-transparent text-[15px] text-ink placeholder:text-muted focus:outline-none"
           />
           {input && (
             <button
@@ -153,14 +153,14 @@ export function MobileDigTab({
                 setInput('');
                 setSubmitted('');
               }}
-              className="rounded-lg p-1 text-[#6e675e]"
+              className="rounded-lg p-1 text-muted"
             >
               <X className="h-4 w-4" />
             </button>
           )}
           <button
             type="submit"
-            className="crate-press shrink-0 rounded-xl bg-[#e8482c] px-3 py-1.5 font-mono-spec text-[11.5px] font-medium uppercase text-[#f3efe6]"
+            className="crate-press shrink-0 rounded-xl bg-accent px-3 py-1.5 text-[11.5px] font-medium text-accent-ink"
           >
             Go
           </button>
@@ -187,14 +187,14 @@ export function MobileDigTab({
                   hapticTap();
                   setPlaylistOpen(true);
                 }}
-                className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-[#f3efe6]/[0.08] bg-[#151412] px-2.5 py-1.5 font-mono-spec text-[11px] uppercase text-[#f3efe6]"
+                className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-hairline bg-rail px-2.5 py-1.5 text-[11px] text-ink"
               >
-                <ListMusic className="h-3.5 w-3.5 text-[#5ea87a]" />
+                <ListMusic className="h-3.5 w-3.5 text-sage" />
                 Playlist
               </button>
             </>
           ) : (
-            <div className="inline-flex items-center gap-1.5 rounded-xl border border-[#d4a853]/30 bg-[#d4a853]/10 px-3 py-1.5 font-mono-spec text-[11px] uppercase text-[#d4a853]">
+            <div className="inline-flex items-center gap-1.5 rounded-xl border border-brass/30 bg-brass/10 px-3 py-1.5 text-[11px] uppercase text-brass font-medium">
               <CloudOff className="h-3.5 w-3.5" /> Offline Catalog Mode
             </div>
           )}
@@ -202,8 +202,8 @@ export function MobileDigTab({
       </form>
 
       {effectiveMode === 'catalog' && catalogQuery.isFetching && (
-        <div className="flex items-center justify-center gap-2 py-10 font-mono-spec text-[12px] text-[#a8a095]">
-          <Loader2 className="h-4 w-4 animate-spin text-[#e8482c]" />
+        <div className="flex items-center justify-center gap-2 py-10 text-[12px] text-ink-2">
+          <Loader2 className="h-4 w-4 animate-spin text-accent" />
           Searching {isOnline ? 'Crate Catalog' : 'Deezer / iTunes'}…
         </div>
       )}
@@ -211,14 +211,14 @@ export function MobileDigTab({
       {effectiveMode === 'catalog' && data && !catalogQuery.isFetching && (
         <div className="space-y-5">
           {data.corrected_query && (
-            <div className="rounded-xl border border-[#d4a853]/30 bg-[#d4a853]/10 px-3.5 py-2 text-[12.5px] text-[#f3efe6]">
-              Showing results for <span className="font-semibold text-[#d4a853]">{data.corrected_query}</span>
+            <div className="rounded-xl border border-brass/30 bg-brass/10 px-3.5 py-2 text-[12.5px] text-ink">
+              Showing results for <span className="font-semibold text-brass">{data.corrected_query}</span>
             </div>
           )}
 
           {data.artists.length > 0 && isOnline && (
             <section className="space-y-2">
-              <h3 className="font-mono-spec text-[11.5px] uppercase tracking-wider text-[#a8a095]">
+              <h3 className=" text-[11.5px] uppercase tracking-wider text-ink-2">
                 Artists
               </h3>
               <div className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1">
@@ -232,16 +232,16 @@ export function MobileDigTab({
                     }}
                     className="crate-press flex w-24 shrink-0 flex-col items-center text-center"
                   >
-                    <div className="h-20 w-20 overflow-hidden rounded-full border border-[#f3efe6]/[0.10] bg-[#151412]">
+                    <div className="h-20 w-20 overflow-hidden rounded-full border border-hairline bg-rail">
                       {ar.image_url ? (
                         <img src={ar.image_url} alt={ar.name} className="h-full w-full object-cover" />
                       ) : (
-                        <div className="flex h-full w-full items-center justify-center text-[#6e675e]">
+                        <div className="flex h-full w-full items-center justify-center text-muted">
                           <Disc3 className="h-6 w-6" />
                         </div>
                       )}
                     </div>
-                    <p className="mt-1.5 w-full truncate text-[12.5px] font-medium text-[#f3efe6]">
+                    <p className="mt-1.5 w-full truncate text-[12.5px] font-medium text-ink">
                       {ar.name}
                     </p>
                   </button>
@@ -252,7 +252,7 @@ export function MobileDigTab({
 
           {data.albums.length > 0 && (
             <section className="space-y-2">
-              <h3 className="font-mono-spec text-[11.5px] uppercase tracking-wider text-[#a8a095]">
+              <h3 className=" text-[11.5px] uppercase tracking-wider text-ink-2">
                 Releases
               </h3>
               <div className="grid grid-cols-2 gap-3">
@@ -261,21 +261,21 @@ export function MobileDigTab({
                     key={`${al.provider}-${al.id}`}
                     type="button"
                     onClick={() => openAlbum(al)}
-                    className="crate-press rounded-2xl border border-[#f3efe6]/[0.08] bg-[#151412] p-2 text-left"
+                    className="crate-press rounded-2xl border border-hairline bg-rail p-2 text-left"
                   >
-                    <div className="aspect-square overflow-hidden rounded-xl bg-[#1b1917]">
+                    <div className="aspect-square overflow-hidden rounded-xl bg-desk">
                       {al.cover_url ? (
                         <img src={al.cover_url} alt={al.title} className="h-full w-full object-cover" />
                       ) : (
-                        <div className="flex h-full w-full items-center justify-center text-[#6e675e]">
+                        <div className="flex h-full w-full items-center justify-center text-muted">
                           <Disc3 className="h-7 w-7" />
                         </div>
                       )}
                     </div>
-                    <p className="mt-2 truncate text-[13.5px] font-medium text-[#f3efe6]">
+                    <p className="mt-2 truncate text-[13.5px] font-medium text-ink">
                       {al.title}
                     </p>
-                    <p className="truncate text-[12px] text-[#a8a095]">{al.artist_name}</p>
+                    <p className="truncate text-[12px] text-ink-2">{al.artist_name}</p>
                   </button>
                 ))}
               </div>
@@ -284,7 +284,7 @@ export function MobileDigTab({
 
           {data.tracks.length > 0 && (
             <section className="space-y-2">
-              <h3 className="font-mono-spec text-[11.5px] uppercase tracking-wider text-[#a8a095]">
+              <h3 className=" text-[11.5px] uppercase tracking-wider text-ink-2">
                 Tracks
               </h3>
               <div className="space-y-2">
@@ -305,7 +305,7 @@ export function MobileDigTab({
                   return (
                     <div
                       key={`${tr.provider}-${tr.id}`}
-                      className="flex items-center gap-2.5 rounded-2xl border border-[#f3efe6]/[0.08] bg-[#151412] p-2.5"
+                      className="flex items-center gap-2.5 rounded-2xl border border-hairline bg-rail p-2.5"
                     >
                       <button
                         type="button"
@@ -330,21 +330,21 @@ export function MobileDigTab({
                           }
                         }}
                         disabled={!tr.local_track_id && !tr.preview_url}
-                        className="relative h-11 w-11 shrink-0 overflow-hidden rounded-xl bg-[#1b1917]"
+                        className="relative h-11 w-11 shrink-0 overflow-hidden rounded-xl bg-desk"
                       >
                         {tr.cover_url && (
                           <img src={tr.cover_url} alt={tr.title} className="h-full w-full object-cover" />
                         )}
                         {(tr.local_track_id || tr.preview_url) && (
-                          <span className="absolute inset-0 flex items-center justify-center bg-black/35 text-[#f3efe6]">
+                          <span className="absolute inset-0 flex items-center justify-center bg-black/35 text-ink">
                             <Play className="h-4 w-4 translate-x-0.5" />
                           </span>
                         )}
                       </button>
 
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-[14px] font-medium text-[#f3efe6]">{tr.title}</p>
-                        <p className="truncate text-[12px] text-[#a8a095]">
+                        <p className="truncate text-[14px] font-medium text-ink">{tr.title}</p>
+                        <p className="truncate text-[12px] text-ink-2">
                           {tr.artist_name} · {tr.album_title}
                         </p>
                       </div>
@@ -355,7 +355,7 @@ export function MobileDigTab({
                         <button
                           type="button"
                           onClick={() => onOpenPicker(job)}
-                          className="crate-press shrink-0 rounded-xl border border-[#e8482c]/40 bg-[#e8482c]/15 px-3 py-2 font-mono-spec text-[11px] uppercase text-[#e8482c]"
+                          className="crate-press shrink-0 rounded-xl border border-accent/40 bg-accent/15 px-3 py-2 text-[11px] text-accent"
                         >
                           {job.status === 'downloading'
                             ? `${Math.round(job.progress * 100)}%`
@@ -368,7 +368,7 @@ export function MobileDigTab({
                           <button
                             type="button"
                             onClick={() => void grabTrack(tr, false)}
-                            className="crate-press flex h-10 items-center gap-1 rounded-xl bg-[#e8482c] px-3 font-mono-spec text-[11.5px] font-medium uppercase text-[#f3efe6]"
+                            className="crate-press flex h-10 items-center gap-1 rounded-xl bg-accent px-3 text-[11.5px] font-medium text-accent-ink"
                           >
                             <Download className="h-3.5 w-3.5" />
                             {isOnline ? 'Grab' : 'Queue'}
@@ -377,7 +377,7 @@ export function MobileDigTab({
                             <button
                               type="button"
                               onClick={() => void grabTrack(tr, true)}
-                              className="crate-press flex h-10 w-10 items-center justify-center rounded-xl border border-[#f3efe6]/[0.08] bg-[#1b1917] text-[#a8a095]"
+                              className="crate-press flex h-10 w-10 items-center justify-center rounded-xl border border-hairline bg-desk text-ink-2"
                               aria-label="Pick source"
                             >
                               <SlidersHorizontal className="h-4 w-4" />
@@ -397,26 +397,26 @@ export function MobileDigTab({
       {effectiveMode === 'peers' && (
         <div className="space-y-2.5">
           {peerSearchMut.isPending && (
-            <div className="flex items-center justify-center gap-2 py-10 font-mono-spec text-[12px] text-[#a8a095]">
-              <Loader2 className="h-4 w-4 animate-spin text-[#e8482c]" />
+            <div className="flex items-center justify-center gap-2 py-10 text-[12px] text-ink-2">
+              <Loader2 className="h-4 w-4 animate-spin text-accent" />
               Querying Soulseek peers…
             </div>
           )}
           {peerSearchMut.data && (
-            <p className="font-mono-spec text-[11.5px] uppercase text-[#a8a095]">
+            <p className="text-[11.5px] uppercase text-ink-2 font-medium">
               {peerSearchMut.data.candidates.length} ranked results · {peerSearchMut.data.swarm_ceiling_label}
             </p>
           )}
           {(peerSearchMut.data?.candidates ?? []).map((c, idx) => (
             <div
               key={`${c.username}-${c.filename}-${idx}`}
-              className="flex items-center justify-between gap-2.5 rounded-2xl border border-[#f3efe6]/[0.08] bg-[#151412] p-3"
+              className="flex items-center justify-between gap-2.5 rounded-2xl border border-hairline bg-rail p-3"
             >
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[13.5px] font-medium text-[#f3efe6]">
+                <p className="truncate text-[13.5px] font-medium text-ink">
                   {c.filename.split(/[/\\]/).pop()}
                 </p>
-                <p className="truncate font-mono-spec text-[11.5px] text-[#a8a095]">
+                <p className="truncate font-mono-spec text-[11.5px] text-ink-2">
                   {c.username} · {c.codec.toUpperCase()}
                   {c.bit_depth ? ` ${c.bit_depth}B` : ''}
                   {c.sample_rate ? `/${Math.round(c.sample_rate / 1000)}K` : ''} ·{' '}
@@ -426,7 +426,7 @@ export function MobileDigTab({
               <button
                 type="button"
                 onClick={() => grabPeerCandidate(c)}
-                className="crate-press shrink-0 rounded-xl bg-[#e8482c] px-3.5 py-2 font-mono-spec text-[11.5px] font-medium uppercase text-[#f3efe6]"
+                className="crate-press shrink-0 rounded-xl bg-accent px-3.5 py-2 text-[11.5px] font-medium text-accent-ink"
               >
                 Grab
               </button>

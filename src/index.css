@@ -1,21 +1,116 @@
 @import "tailwindcss";
 
+@theme {
+  --color-canvas: var(--crate-canvas);
+  --color-rail: var(--crate-rail);
+  --color-desk: var(--crate-desk);
+  --color-hover: var(--crate-hover);
+  --color-ink: var(--crate-ink);
+  --color-ink-2: var(--crate-ink-secondary);
+  --color-muted: var(--crate-muted);
+  --color-accent: var(--crate-accent);
+  --color-accent-ink: var(--crate-accent-ink);
+  --color-brass: var(--crate-brass);
+  --color-sage: var(--crate-sage);
+  --color-amber: var(--crate-amber);
+  --color-hairline: var(--crate-hairline);
+  --color-hairline-strong: var(--crate-hairline-strong);
+}
+
 @layer base {
-  :root {
+  :root,
+  html[data-theme="charcoal"] {
     color-scheme: dark;
     --crate-canvas: #0e0d0c;
     --crate-rail: #151412;
     --crate-desk: #1b1917;
     --crate-hover: #24211e;
     --crate-hairline: rgba(243, 239, 230, 0.08);
+    --crate-hairline-strong: rgba(243, 239, 230, 0.16);
     --crate-ink: #f3efe6;
     --crate-ink-secondary: #a8a095;
+    --crate-muted: #6e675e;
     --crate-ink-muted: #6e675e;
-    --crate-vermilion: #e8482c;
+    --crate-accent: #e8482c;
+    --crate-accent-ink: #ffffff;
+    --crate-vermilion: var(--crate-accent);
     --crate-brass: #d4a853;
     --crate-sage: #5ea87a;
     --crate-amber: #d98a36;
+    --crate-font-spec: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    --crate-row-h: 3rem;
     --ease-crate: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  html[data-theme="oled"] {
+    color-scheme: dark;
+    --crate-canvas: #000000;
+    --crate-rail: #080808;
+    --crate-desk: #111111;
+    --crate-hover: #1b1b1b;
+    --crate-hairline: rgba(255, 255, 255, 0.09);
+    --crate-hairline-strong: rgba(255, 255, 255, 0.18);
+    --crate-ink: #f5f2eb;
+    --crate-ink-secondary: #a8a095;
+    --crate-muted: #6e675e;
+    --crate-ink-muted: #6e675e;
+    --crate-brass: #d4a853;
+    --crate-sage: #5ea87a;
+    --crate-amber: #d98a36;
+  }
+
+  html[data-theme="slate"] {
+    color-scheme: dark;
+    --crate-canvas: #111419;
+    --crate-rail: #171b22;
+    --crate-desk: #1e232c;
+    --crate-hover: #282e39;
+    --crate-hairline: rgba(237, 240, 245, 0.09);
+    --crate-hairline-strong: rgba(237, 240, 245, 0.18);
+    --crate-ink: #edf0f5;
+    --crate-ink-secondary: #9aa3b2;
+    --crate-muted: #697384;
+    --crate-ink-muted: #697384;
+    --crate-brass: #d4a853;
+    --crate-sage: #5ea87a;
+    --crate-amber: #d98a36;
+  }
+
+  html[data-theme="paper"] {
+    color-scheme: light;
+    --crate-canvas: #f3efe6;
+    --crate-rail: #ebe5d8;
+    --crate-desk: #faf7f0;
+    --crate-hover: #e2dac9;
+    --crate-hairline: rgba(24, 22, 19, 0.10);
+    --crate-hairline-strong: rgba(24, 22, 19, 0.20);
+    --crate-ink: #181613;
+    --crate-ink-secondary: #534d44;
+    --crate-muted: #70695f;
+    --crate-ink-muted: #70695f;
+    --crate-brass: #8c6311;
+    --crate-sage: #246c43;
+    --crate-amber: #a3520c;
+  }
+
+  html[data-font-style="soft_tech"] {
+    --crate-font-spec: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+
+  html[data-font-style="clean_sans"] {
+    --crate-font-spec: "Instrument Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+
+  html[data-font-style="classic_mono"] {
+    --crate-font-spec: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+
+  html[data-density="compact"] {
+    --crate-row-h: 2.45rem;
+  }
+
+  .crate-track-row {
+    min-height: var(--crate-row-h);
   }
 
   body {
@@ -26,6 +121,7 @@
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
     overflow-x: hidden;
+    transition: background-color 180ms var(--ease-crate), color 180ms var(--ease-crate);
   }
 
   /* Tiled 128x128 micro-grain (never stretched across the viewport) */
@@ -41,6 +137,10 @@
     background-repeat: repeat;
   }
 
+  html[data-theme="paper"] body::before {
+    opacity: 0.02;
+  }
+
   html[data-grain="off"] body::before {
     display: none;
   }
@@ -49,14 +149,22 @@
     opacity: 0.032;
   }
 
+  html[data-theme="paper"][data-grain="subtle"] body::before {
+    opacity: 0.02;
+  }
+
   html[data-grain="tactile"] body::before {
     opacity: 0.062;
+  }
+
+  html[data-theme="paper"][data-grain="tactile"] body::before {
+    opacity: 0.038;
   }
 
   code,
   pre,
   .font-mono-spec {
-    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-family: var(--crate-font-spec);
     font-variant-numeric: tabular-nums;
   }
 
@@ -70,12 +178,12 @@
   }
 
   ::-webkit-scrollbar-thumb {
-    background: rgba(243, 239, 230, 0.14);
+    background: var(--crate-hairline-strong);
     border-radius: 9999px;
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    background: rgba(243, 239, 230, 0.24);
+    background: var(--crate-muted);
   }
 }
 

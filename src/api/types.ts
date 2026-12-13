@@ -388,10 +388,28 @@ export interface AppSettings {
   excluded_share_dirs: string[];
   local_only_folders: string[];
   launch_at_startup: boolean;
+  minimize_to_tray_on_close: boolean;
+  desktop_notifications_on_import: boolean;
   forensics_mode: 'smart' | 'strict';
   fetch_lyrics_on_import: boolean;
+  max_concurrent_downloads: number;
+  min_peer_speed_kbps: number;
+  auto_clear_completed_mins: number;
+  filename_template: string;
   remote_public_url: string;
   remote_access_enabled: boolean;
+}
+
+export interface PeerReputationItem {
+  username: string;
+  avg_speed_bps: number;
+  completed_count: number;
+  stall_count: number;
+  fake_count: number;
+  reject_count: number;
+  cooldown_until: number;
+  is_cooled_down: boolean;
+  last_seen: number;
 }
 
 export interface PlaylistTrackDiff {

@@ -987,3 +987,62 @@ pub async fn resume_slskd(State(st): State<AppState>) -> Json<SlskdStatus> {
     let _ = st.events.send(serde_json::json!({ "type": "slskd_status", "data": {} }));
     get_slskd_status(State(st)).await
 }
+
+#[derive(Serialize)]
+pub struct PeerReputationRow {
+    pub username: String,
+    pub avg_speed_bps: i64,
+    pub completed_count: i64,
+    pub stall_count: i64,
+    pub fake_count: i64,
+    pub reject_count: i64,
+    pub cooldown_until: i64,
+    pub is_cooled_down: bool,
+    pub last_seen: i64,
+}
+
+pub async fn list_peer_reputations(
+    State(st): State<AppState>,
+) -> Result<Json<Vec<PeerReputationRow>>, ApiError> {
+    let now = Utc::now().timestamp();
+    let rows = st
+        .db
+        .run(move |conn| {
+            let mut stmt = conn.prepare(
+                "SELECT username, avg_speed_bps, completed_count, stall_count, fake_count, reject_count, cooldown_until, last_seen
+                 FROM peer_reputation
+                 ORDER BY cooldown_until DESC, (reject_count + fake_count + stall_count) DESC, completed_count DESC, username ASC
+                 LIMIT 200",
+            )?;
+            let mapped = stmt.query_map([], |r| {
+                let cu: i64 = r.get(6)?;
+                Ok(PeerReputationRow {
+                    username: r.get(0)?,
+                    avg_speed_bps: r.get(1)?,
+                    completed_count: r.get(2)?,
+                    stall_count: r.get(3)?,
+                    fake_count: r.get(4)?,
+                    reject_count: r.get(5)?,
+                    cooldown_until: cu,
+                    is_cooled_down: cu > now,
+                    last_seen: r.get(7)?,
+                })
+            })?;
+            Ok(mapped.flatten().collect::<Vec<_>>())
+        })
+        .await?;
+    Ok(Json(rows))
+}
+
+pub async fn reset_peer_reputation(
+    State(st): State<AppState>,
+    Path(username): Path<String>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    st.db
+        .run(move |conn| {
+            conn.execute("DELETE FROM peer_reputation WHERE username = ?1", params![username])?;
+            Ok(())
+        })
+        .await?;
+    Ok(Json(serde_json::json!({ "ok": true })))
+}

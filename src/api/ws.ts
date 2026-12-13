@@ -1,9 +1,9 @@
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import { useQueryClient } from '@tanstack/react-query';
-import { useConnectionStore, wsUrl } from '../state/connection';
+import { isNativeMobile, useConnectionStore, wsUrl } from '../state/connection';
 import { useUpdaterStore, type UpdaterProgressEvent } from '../state/updater';
-import type { DownloadJob } from './types';
+import type { AppSettings, DownloadJob } from './types';
 
 export interface WsScanProgress {
   scanned: number;
@@ -124,6 +124,26 @@ export function useBackendWebSocket(opts?: { enabled?: boolean }) {
           } else if (msg.type === 'job_updated') {
             queryClient.invalidateQueries({ queryKey: ['downloads'] });
           } else if (msg.type === 'import_complete') {
+            const jobId = (msg.data as { id?: string } | undefined)?.id;
+            const settings = queryClient.getQueryData<AppSettings>(['settings']);
+            if (
+              !isNativeMobile() &&
+              settings?.desktop_notifications_on_import &&
+              typeof Notification !== 'undefined' &&
+              Notification.permission === 'granted'
+            ) {
+              const jobs = queryClient.getQueryData<DownloadJob[]>(['downloads']);
+              const job = jobId ? jobs?.find((j) => j.id === jobId) : undefined;
+              if (job) {
+                try {
+                  new Notification(`Crate · Imported ${job.target_track}`, {
+                    body: `${job.target_artist}${job.target_album ? ` — ${job.target_album}` : ''}`,
+                  });
+                } catch {
+                  // ignore notification errors
+                }
+              }
+            }
             queryClient.invalidateQueries({ queryKey: ['downloads'] });
             queryClient.invalidateQueries({ queryKey: ['library'] });
             queryClient.invalidateQueries({ queryKey: ['catalog'] });

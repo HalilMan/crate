@@ -36,6 +36,7 @@ export function ArtistDetailPage({
   const qc = useQueryClient();
   const optimisticKeys = useDownloadsUiStore((s) => s.optimisticKeys);
   const cardSize = useUiPrefsStore((s) => s.cardSize);
+  const ambientGlow = useUiPrefsStore((s) => s.ambientGlow);
   const { data: jobs = [] } = useLiveDownloadJobs();
   const enqueueMut = useEnqueueDownloads();
 
@@ -150,16 +151,16 @@ export function ArtistDetailPage({
   return (
     <div className="space-y-6">
       <div
-        className="relative overflow-hidden rounded-2xl border border-[#f3efe6]/[0.08] bg-[#151412] p-6"
+        className="relative overflow-hidden rounded-2xl border border-hairline bg-rail p-6"
         style={
-          ambientRgb
+          ambientGlow && ambientRgb
             ? {
                 backgroundImage: `radial-gradient(ellipse 80% 90% at 15% 20%, rgba(${ambientRgb}, 0.14), transparent 70%)`,
               }
             : undefined
         }
       >
-        {headerArt && (
+        {ambientGlow && headerArt && (
           <img
             src={headerArt}
             alt=""
@@ -167,24 +168,24 @@ export function ArtistDetailPage({
             className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-[0.14] blur-3xl"
           />
         )}
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#151412] via-[#151412]/70 to-transparent" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-rail via-rail/70 to-transparent" />
 
         <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center">
-          <div className="h-24 w-24 shrink-0 overflow-hidden rounded-2xl bg-[#1b1917] ring-1 ring-[#f3efe6]/[0.10]">
+          <div className="h-24 w-24 shrink-0 overflow-hidden rounded-2xl bg-desk ring-1 ring-hairline-strong">
             {headerArt ? (
               <img src={headerArt} alt={artistName} className="h-full w-full object-cover" />
             ) : (
-              <div className="flex h-full w-full items-center justify-center text-[#6e675e]">
+              <div className="flex h-full w-full items-center justify-center text-muted">
                 <Disc3 className="h-9 w-9" />
               </div>
             )}
           </div>
           <div className="min-w-0 flex-1">
-            <h1 className="truncate text-[24px] font-semibold tracking-[-0.025em] text-[#f3efe6]">
+            <h1 className="truncate text-[24px] font-semibold tracking-[-0.025em] text-ink">
               {artistName}
             </h1>
             {localData && (
-              <p className="mt-1 font-mono-spec text-[12.5px] text-[#a8a095]">
+              <p className="mt-1 font-mono-spec text-[12.5px] text-ink-2">
                 {localData.artist.album_count} LOCAL RELEASES · {localData.artist.track_count} TRACKS
               </p>
             )}
@@ -194,10 +195,10 @@ export function ArtistDetailPage({
                   type="button"
                   onClick={() => patchLocalMut.mutate({ track_discography: !isTracked })}
                   title="Automatically check for missing albums, EPs & singles by this artist"
-                  className={`crate-press inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 font-mono-spec text-[12px] uppercase ${
+                  className={`crate-press inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-[12px] ${
                     isTracked
-                      ? 'bg-[#e8482c] text-[#f3efe6] hover:bg-[#d63b20]'
-                      : 'border border-[#f3efe6]/[0.08] bg-[#1b1917] text-[#f3efe6] hover:bg-[#24211e]'
+                      ? 'bg-accent text-accent-ink hover:bg-accent/90'
+                      : 'border border-hairline bg-desk text-ink hover:bg-hover'
                   }`}
                 >
                   {isTracked ? (
@@ -211,10 +212,10 @@ export function ArtistDetailPage({
                   type="button"
                   onClick={() => patchLocalMut.mutate({ is_local_only: !isLocalOnly })}
                   title="Keep in your library without flagging missing tracks — great for Vault, leaks & bootlegs"
-                  className={`crate-press inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 font-mono-spec text-[12px] uppercase ${
+                  className={`crate-press inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-[12px] ${
                     isLocalOnly
-                      ? 'border border-[#d98a36]/40 bg-[#d98a36]/15 text-[#d98a36]'
-                      : 'border border-[#f3efe6]/[0.08] bg-[#1b1917] text-[#a8a095] hover:bg-[#24211e] hover:text-[#f3efe6]'
+                      ? 'border border-amber/40 bg-amber/15 text-amber'
+                      : 'border border-hairline bg-desk text-ink-2 hover:bg-hover hover:text-ink'
                   }`}
                 >
                   <EyeOff className="h-3.5 w-3.5" />
@@ -228,7 +229,7 @@ export function ArtistDetailPage({
 
       {localData && localData.albums.length > 0 && (
         <section>
-          <h2 className="mb-3 font-mono-spec text-[12px] uppercase tracking-wider text-[#a8a095]">
+          <h2 className="mb-3 text-[12px] uppercase tracking-wider text-ink-2">
             In Your Shelf
           </h2>
           <div className={`grid ${gridClass}`}>
@@ -237,9 +238,9 @@ export function ArtistDetailPage({
                 key={alb.id}
                 type="button"
                 onClick={() => onOpenLocalAlbum(alb.id)}
-                className="crate-card crate-press group rounded-xl p-2 text-left hover:bg-[#1b1917]"
+                className="crate-card crate-press group rounded-xl p-2 text-left hover:bg-desk"
               >
-                <div className="aspect-square overflow-hidden rounded-lg bg-[#151412] ring-1 ring-[#f3efe6]/[0.08]">
+                <div className="aspect-square overflow-hidden rounded-lg bg-rail ring-1 ring-hairline-strong">
                   <img
                     src={mediaUrl(`/api/v1/artwork/album/${alb.id}?size=320`) ?? ''}
                     alt={alb.title}
@@ -251,8 +252,8 @@ export function ArtistDetailPage({
                     className="h-full w-full object-cover transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03]"
                   />
                 </div>
-                <p className="mt-2 truncate text-[14px] font-medium text-[#f3efe6]">{alb.title}</p>
-                <p className="font-mono-spec text-[12px] text-[#a8a095]">
+                <p className="mt-2 truncate text-[14px] font-medium text-ink">{alb.title}</p>
+                <p className="text-[12px] text-ink-2">
                   {alb.effective_owned_tracks ?? alb.owned_tracks}
                   {alb.expected_tracks ? `/${alb.expected_tracks}` : ''} TRK
                   {alb.paired_album_ids?.length ? ' · PAIRED' : ''}
@@ -266,7 +267,7 @@ export function ArtistDetailPage({
       {catalogLists && (
         <section className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="font-mono-spec text-[12px] uppercase tracking-wider text-[#a8a095]">
+            <h2 className=" text-[12px] uppercase tracking-wider text-ink-2">
               Official Discography
             </h2>
             <SegmentedControl<'album' | 'ep' | 'single' | 'extras'>
@@ -300,14 +301,14 @@ export function ArtistDetailPage({
               return (
                 <div
                   key={`${alb.provider}-${alb.id}`}
-                  className="crate-card group flex flex-col rounded-xl p-2 hover:bg-[#1b1917]"
+                  className="crate-card group flex flex-col rounded-xl p-2 hover:bg-desk"
                 >
                   <button
                     type="button"
                     onClick={() => onOpenCatalogAlbum(alb.provider, alb.id, alb.local_album_id)}
                     className="crate-press text-left"
                   >
-                    <div className="aspect-square overflow-hidden rounded-lg bg-[#151412] ring-1 ring-[#f3efe6]/[0.08]">
+                    <div className="aspect-square overflow-hidden rounded-lg bg-rail ring-1 ring-hairline-strong">
                       {alb.cover_url && (
                         <img
                           src={alb.cover_url}
@@ -318,10 +319,10 @@ export function ArtistDetailPage({
                         />
                       )}
                     </div>
-                    <p className="mt-2 truncate text-[14px] font-medium text-[#f3efe6]">
+                    <p className="mt-2 truncate text-[14px] font-medium text-ink">
                       {alb.title}
                     </p>
-                    <p className="font-mono-spec text-[12px] text-[#a8a095]">
+                    <p className="text-[12px] text-ink-2">
                       {alb.release_date?.slice(0, 4) ?? '—'}
                       {total > 0 ? ` · ${total} TRK` : ''}
                     </p>

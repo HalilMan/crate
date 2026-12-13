@@ -4,6 +4,7 @@ import { ArrowRight, Check, Folder, Server, Smartphone, X } from 'lucide-react';
 import { api } from '../api/client';
 import { useUiPrefsStore } from '../state/uiPrefs';
 import { CrateMarkIcon } from './icons/CrateIcons';
+import { TOUR_SEEN_KEY } from './QuickTourOverlay';
 import { SegmentedControl } from './SegmentedControl';
 
 const WIZARD_DISMISS_KEY = 'crate.wizard.dismissed.v1';
@@ -11,6 +12,7 @@ const WIZARD_DISMISS_KEY = 'crate.wizard.dismissed.v1';
 export function FirstRunWizardModal() {
   const qc = useQueryClient();
   const openSettings = useUiPrefsStore((s) => s.openSettings);
+  const startTour = useUiPrefsStore((s) => s.startTour);
   const { data: settings } = useQuery({
     queryKey: ['settings'],
     queryFn: api.getSettings,
@@ -60,6 +62,13 @@ export function FirstRunWizardModal() {
       qc.invalidateQueries({ queryKey: ['settings'] });
       qc.invalidateQueries({ queryKey: ['slskd'] });
       qc.invalidateQueries({ queryKey: ['library'] });
+      try {
+        if (!remoteUrl.trim() && !localStorage.getItem(TOUR_SEEN_KEY)) {
+          window.setTimeout(() => startTour(0), 250);
+        }
+      } catch {
+        // ignore
+      }
     },
   });
 
@@ -70,6 +79,13 @@ export function FirstRunWizardModal() {
       // ignore
     }
     setDismissed(true);
+    try {
+      if (!localStorage.getItem(TOUR_SEEN_KEY)) {
+        window.setTimeout(() => startTour(0), 250);
+      }
+    } catch {
+      // ignore
+    }
   };
 
   if (!settings || dismissed || settings.soulseek_username.trim().length > 0) {
@@ -78,17 +94,17 @@ export function FirstRunWizardModal() {
 
   return (
     <div className="crate-backdrop-in fixed inset-0 z-[85] flex items-center justify-center overflow-hidden bg-black/80 p-4 backdrop-blur-sm">
-      <div className="crate-modal-in flex max-h-full min-h-0 w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-[#f3efe6]/[0.12] bg-[#151412] shadow-2xl">
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[#f3efe6]/[0.08] px-6 py-4">
+      <div className="crate-modal-in flex max-h-full min-h-0 w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-hairline-strong bg-rail shadow-2xl">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-hairline px-6 py-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#f3efe6]/[0.10] bg-[#1b1917]">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-hairline bg-desk">
               <CrateMarkIcon className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="text-[17px] font-semibold tracking-[-0.02em] text-[#f3efe6]">
+              <h2 className="text-[17px] font-semibold tracking-[-0.02em] text-ink">
                 Welcome to Crate
               </h2>
-              <p className="font-mono-spec text-[11.5px] uppercase text-[#a8a095]">
+              <p className="text-[11.5px] uppercase text-ink-2 font-medium">
                 STEP {step} OF 3 · FIRST-RUN BENCH SETUP
               </p>
             </div>
@@ -96,7 +112,7 @@ export function FirstRunWizardModal() {
           <button
             type="button"
             onClick={dismiss}
-            className="rounded-lg p-1.5 text-[#a8a095] hover:bg-[#24211e] hover:text-[#f3efe6]"
+            className="rounded-lg p-1.5 text-ink-2 hover:bg-hover hover:text-ink"
             title="Skip setup"
           >
             <X className="h-4.5 w-4.5" />
@@ -106,54 +122,54 @@ export function FirstRunWizardModal() {
         <div className="min-h-0 flex-1 overflow-y-auto p-6 space-y-5">
           {step === 1 && (
             <div className="space-y-4">
-              <div className="flex items-center gap-2.5 text-[#f3efe6]">
-                <Folder className="h-4.5 w-4.5 text-[#d4a853]" />
+              <div className="flex items-center gap-2.5 text-ink">
+                <Folder className="h-4.5 w-4.5 text-brass" />
                 <p className="text-[15px] font-medium">1. Choose Your Music Library Folder</p>
               </div>
-              <p className="text-[13px] text-[#a8a095]">
+              <p className="text-[13px] text-ink-2">
                 Crate scans this folder read-only to index albums, track audio quality, and file new verified downloads into clean Artist / Album subfolders.
               </p>
               <input
                 value={libraryPath}
                 onChange={(e) => setLibraryPath(e.target.value)}
                 placeholder="C:\Users\you\Music"
-                className="w-full rounded-xl border border-[#f3efe6]/[0.10] bg-[#0e0d0c] px-3.5 py-2.5 font-mono-spec text-[13px] text-[#f3efe6] focus:border-[#e8482c]/50 focus:outline-none"
+                className="w-full rounded-xl border border-hairline bg-canvas px-3.5 py-2.5 font-mono-spec text-[13px] text-ink focus:border-accent/50 focus:outline-none"
               />
             </div>
           )}
 
           {step === 2 && (
             <div className="space-y-4">
-              <div className="flex items-center gap-2.5 text-[#f3efe6]">
-                <Server className="h-4.5 w-4.5 text-[#e8482c]" />
+              <div className="flex items-center gap-2.5 text-ink">
+                <Server className="h-4.5 w-4.5 text-accent" />
                 <p className="text-[15px] font-medium">2. Soulseek Account &amp; Mastering Policy</p>
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
-                <label className="block font-mono-spec text-[11.5px] uppercase text-[#a8a095]">
+                <label className="block text-[11.5px] uppercase text-ink-2">
                   Soulseek Username
                   <input
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
                     placeholder="your_slsk_user"
-                    className="mt-1.5 w-full rounded-xl border border-[#f3efe6]/[0.10] bg-[#0e0d0c] px-3 py-2 text-[13.5px] normal-case text-[#f3efe6] focus:border-[#e8482c]/50 focus:outline-none"
+                    className="mt-1.5 w-full rounded-xl border border-hairline bg-canvas px-3 py-2 text-[13.5px] normal-case text-ink focus:border-accent/50 focus:outline-none"
                   />
                 </label>
-                <label className="block font-mono-spec text-[11.5px] uppercase text-[#a8a095]">
+                <label className="block text-[11.5px] uppercase text-ink-2">
                   Soulseek Password
                   <input
                     type="password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••"
-                    className="mt-1.5 w-full rounded-xl border border-[#f3efe6]/[0.10] bg-[#0e0d0c] px-3 py-2 text-[13.5px] normal-case text-[#f3efe6] focus:border-[#e8482c]/50 focus:outline-none"
+                    className="mt-1.5 w-full rounded-xl border border-hairline bg-canvas px-3 py-2 text-[13.5px] normal-case text-ink focus:border-accent/50 focus:outline-none"
                   />
                 </label>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#f3efe6]/[0.08] bg-[#1b1917] p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hairline bg-desk p-3.5">
                 <div>
-                  <p className="text-[13.5px] font-medium text-[#f3efe6]">DSP Forensics Policy</p>
-                  <p className="text-[12px] text-[#a8a095]">
+                  <p className="text-[13.5px] font-medium text-ink">DSP Forensics Policy</p>
+                  <p className="text-[12px] text-ink-2">
                     Smart auto-accepts verified 19.8 kHz FLAC masters; Strict pauses for manual review.
                   </p>
                 </div>
@@ -168,12 +184,12 @@ export function FirstRunWizardModal() {
                 />
               </div>
 
-              <label className="flex items-center gap-2.5 text-[13px] text-[#f3efe6]">
+              <label className="flex items-center gap-2.5 text-[13px] text-ink">
                 <input
                   type="checkbox"
                   checked={fetchLyrics}
                   onChange={(e) => setFetchLyrics(e.target.checked)}
-                  className="h-4 w-4 accent-[#e8482c]"
+                  className="h-4 w-4 accent-accent"
                 />
                 Auto-fetch synced .lrc lyrics via LRCLIB when importing tracks
               </label>
@@ -182,28 +198,28 @@ export function FirstRunWizardModal() {
 
           {step === 3 && (
             <div className="space-y-4">
-              <div className="flex items-center gap-2.5 text-[#f3efe6]">
-                <Smartphone className="h-4.5 w-4.5 text-[#5ea87a]" />
+              <div className="flex items-center gap-2.5 text-ink">
+                <Smartphone className="h-4.5 w-4.5 text-sage" />
                 <p className="text-[15px] font-medium">3. Phone Companion via Caddy (Optional)</p>
               </div>
-              <p className="text-[13px] text-[#a8a095]">
+              <p className="text-[13px] text-ink-2">
                 Enter your public Caddy URL if you want to control Crate from the Android APK away from home. You can also configure this and scan the pairing QR anytime in Settings → Phone &amp; Remote.
               </p>
               <input
                 value={remoteUrl}
                 onChange={(e) => setRemoteUrl(e.target.value)}
                 placeholder="https://crate.yourdomain.com (leave empty to skip)"
-                className="w-full rounded-xl border border-[#f3efe6]/[0.10] bg-[#0e0d0c] px-3.5 py-2.5 text-[13.5px] text-[#f3efe6] focus:border-[#e8482c]/50 focus:outline-none"
+                className="w-full rounded-xl border border-hairline bg-canvas px-3.5 py-2.5 text-[13.5px] text-ink focus:border-accent/50 focus:outline-none"
               />
             </div>
           )}
         </div>
 
-        <div className="flex shrink-0 items-center justify-between border-t border-[#f3efe6]/[0.08] px-6 py-4">
+        <div className="flex shrink-0 items-center justify-between border-t border-hairline px-6 py-4">
           <button
             type="button"
             onClick={dismiss}
-            className="font-mono-spec text-[12px] uppercase text-[#6e675e] hover:text-[#a8a095]"
+            className=" text-[12px] text-muted hover:text-ink-2"
           >
             Skip for now
           </button>
@@ -212,7 +228,7 @@ export function FirstRunWizardModal() {
               <button
                 type="button"
                 onClick={() => setStep((s) => (s === 3 ? 2 : 1))}
-                className="crate-press rounded-xl border border-[#f3efe6]/[0.08] bg-[#1b1917] px-3.5 py-2 font-mono-spec text-[12px] uppercase text-[#f3efe6]"
+                className="crate-press rounded-xl border border-hairline bg-desk px-3.5 py-2 text-[12px] text-ink"
               >
                 Back
               </button>
@@ -221,7 +237,7 @@ export function FirstRunWizardModal() {
               <button
                 type="button"
                 onClick={() => setStep((s) => (s === 1 ? 2 : 3))}
-                className="crate-press inline-flex items-center gap-1.5 rounded-xl bg-[#e8482c] px-4 py-2 font-mono-spec text-[12px] font-medium uppercase text-[#f3efe6]"
+                className="crate-press inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-[12px] font-medium text-accent-ink"
               >
                 Next <ArrowRight className="h-3.5 w-3.5" />
               </button>
@@ -235,7 +251,7 @@ export function FirstRunWizardModal() {
                     window.setTimeout(() => openSettings('remote'), 300);
                   }
                 }}
-                className="crate-press inline-flex items-center gap-1.5 rounded-xl bg-[#5ea87a] px-4 py-2 font-mono-spec text-[12px] font-medium uppercase text-[#0e0d0c]"
+                className="crate-press inline-flex items-center gap-1.5 rounded-xl bg-sage px-4 py-2 text-[12px] font-medium text-canvas"
               >
                 <Check className="h-3.5 w-3.5" />
                 {finishMut.isPending ? 'Saving…' : 'Finish Setup'}

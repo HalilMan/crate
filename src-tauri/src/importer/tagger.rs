@@ -12,6 +12,49 @@ use lofty::tag::{Accessor, ItemKey, Tag, TagExt};
 use rusqlite::params;
 use std::path::{Path, PathBuf};
 
+pub fn render_filename_stem(
+    template: &str,
+    artist: &str,
+    album: &str,
+    title: &str,
+    track_number: Option<u32>,
+    disc_number: Option<u32>,
+) -> String {
+    let tpl = if template.trim().is_empty() {
+        "{track} - {title}"
+    } else {
+        template.trim()
+    };
+    let track_str = track_number.map(|n| format!("{:02}", n)).unwrap_or_default();
+    let disc_str = disc_number.map(|n| format!("{}", n)).unwrap_or_default();
+
+    let mut rendered = tpl
+        .replace("{track}", &track_str)
+        .replace("{disc}", &disc_str)
+        .replace("{artist}", artist.trim())
+        .replace("{album}", album.trim())
+        .replace("{title}", title.trim());
+
+    // Clean dangling separators left behind when {track} / {disc} is empty
+    rendered = rendered.trim().to_string();
+    while let Some(rest) = rendered
+        .strip_prefix('-')
+        .or_else(|| rendered.strip_prefix('.'))
+    {
+        rendered = rest.trim().to_string();
+    }
+    while rendered.contains(" -  - ") {
+        rendered = rendered.replace(" -  - ", " - ");
+    }
+
+    let safe = sanitize_windows_component(&rendered);
+    if safe.is_empty() {
+        sanitize_windows_component(title)
+    } else {
+        safe
+    }
+}
+
 pub struct ImportMetadata {
     pub artist: String,
     pub album: String,
@@ -140,17 +183,20 @@ pub async fn tag_and_import_file(
     // 3. Build clean Noctis-compatible path and atomically move from .incoming -> Library
     let artist_dir_name = resolve_existing_artist_dir(&lib_root, &meta.artist);
     let album_dir_name = sanitize_windows_component(&meta.album);
-    let track_stem = sanitize_windows_component(&meta.title);
-    let prefix = meta
-        .track_number
-        .map(|n| format!("{:02} - ", n))
-        .unwrap_or_default();
+    let file_stem = render_filename_stem(
+        &cfg.filename_template,
+        &meta.artist,
+        &meta.album,
+        &meta.title,
+        meta.track_number,
+        meta.disc_number,
+    );
 
     let dest_dir = lib_root.join(artist_dir_name).join(album_dir_name);
     std::fs::create_dir_all(&dest_dir).context("create destination album directory")?;
-    let mut dest_file = dest_dir.join(format!("{}{}.{}", prefix, track_stem, ext));
+    let mut dest_file = dest_dir.join(format!("{}.{}", file_stem, ext));
     if dest_file.exists() {
-        dest_file = dest_dir.join(format!("{}{} ({}).{}", prefix, track_stem, Utc::now().timestamp(), ext));
+        dest_file = dest_dir.join(format!("{} ({}).{}", file_stem, Utc::now().timestamp(), ext));
     }
 
     if let Err(_) = std::fs::rename(staging_file, &dest_file) {
@@ -275,5 +321,25 @@ mod tests {
         );
 
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn render_filename_stem_supports_templates_and_missing_track_num() {
+        assert_eq!(
+            render_filename_stem("{track} - {title}", "Artist", "Album", "Song", Some(4), Some(1)),
+            "04 - Song"
+        );
+        assert_eq!(
+            render_filename_stem("{track} - {title}", "Artist", "Album", "Song", None, None),
+            "Song"
+        );
+        assert_eq!(
+            render_filename_stem("{artist} - {title}", "Pz'", "Album", "First Date", Some(2), None),
+            "Pz' - First Date"
+        );
+        assert_eq!(
+            render_filename_stem("{title}", "Artist", "Album", "Solo: Cut?", Some(2), None),
+            "Solo Cut"
+        );
     }
 }

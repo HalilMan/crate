@@ -29,8 +29,10 @@ Download the latest installers from **[GitHub Releases](https://github.com/Halil
   - **New Drops Radar:** Tracks official Albums/EPs/Singles released in the last 60 days by followed artists, surfacing them on Desktop & Android Desk with native new-drop alerts.
   - Paste a public **Spotify**, **Apple Music**, or **Deezer** playlist URL in **Dig** to diff against your shelf and queue missing tracks in one click.
   - Automatically fetches synced `.lrc` lyrics from **LRCLIB** after import (never overwriting existing `.lrc`/`.elrc` files).
+- **Independent Theme Engine & Typography Relief**
+  - Choose between **Warm Charcoal**, **Pure OLED**, **Slate Graphite**, and **Studio Paper Light**, pick from 6 accent swatches or any custom hex, switch spec fonts (**IBM Plex Mono**, **Instrument Sans**, or **JetBrains Mono**), adjust UI density (`Comfortable` / `Compact`), and toggle sleeve-art ambient glow independently on PC and Android.
 - **Windows 11 Desktop + Android Companion**
-  - Native Windows NSIS installer with System Tray mode, single-instance wake-up, optional silent startup (`--minimized`), global keyboard shortcuts (`/`, `Space`, `T`, `Esc`), and signed in-app auto-updates (`latest.json`).
+  - Native Windows NSIS installer with System Tray mode, single-instance wake-up, optional silent startup (`--minimized`), minimize-to-tray close behavior, desktop import notifications, Left-Rail Pro Settings (`Browse Folder…`, filename templates, peer cooldown unblocking), interactive Quick Tour & What's New, keyboard shortcuts (`/`, `Ctrl+K`, `Space`, `T`, `Esc`), and non-intrusive signed in-app auto-updates (`latest.json`).
   - Signed Android companion APK (`com.roblo.crate`) featuring QR pairing over Caddy, drag-to-dismiss bottom sheets, horizontal Deck swipe actions, offline Shelf browsing cache, offline catalog queue when your PC is asleep, live Tape Deck controls, haptics, and update notifications.
 
 ---

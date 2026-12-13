@@ -18,12 +18,89 @@ use chrono::Utc;
 use rusqlite::params;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
-use tokio::sync::{broadcast, Mutex, Semaphore};
+use tokio::sync::{broadcast, Mutex, Notify};
 
 pub const MAX_CONCURRENT_TRANSFERS: usize = 3;
 pub type ActivePeers = Arc<Mutex<HashSet<String>>>;
+
+#[derive(Clone)]
+struct DynamicWorkerPool {
+    active: Arc<AtomicUsize>,
+    notify: Arc<Notify>,
+    cfg: Arc<RwLock<AppConfig>>,
+}
+
+struct WorkerPermit {
+    active: Arc<AtomicUsize>,
+    notify: Arc<Notify>,
+}
+
+impl Drop for WorkerPermit {
+    fn drop(&mut self) {
+        self.active.fetch_sub(1, Ordering::Release);
+        self.notify.notify_one();
+    }
+}
+
+impl DynamicWorkerPool {
+    fn new(cfg: Arc<RwLock<AppConfig>>) -> Self {
+        Self {
+            active: Arc::new(AtomicUsize::new(0)),
+            notify: Arc::new(Notify::new()),
+            cfg,
+        }
+    }
+
+    fn limit(&self) -> usize {
+        self.cfg
+            .read()
+            .unwrap()
+            .max_concurrent_downloads
+            .clamp(1, 4)
+    }
+
+    fn has_capacity(&self) -> bool {
+        self.active.load(Ordering::Acquire) < self.limit()
+    }
+
+    async fn acquire(&self) -> WorkerPermit {
+        loop {
+            let notified = self.notify.notified();
+            let limit = self.limit();
+            let acquired = self
+                .active
+                .try_update(Ordering::AcqRel, Ordering::Acquire, |cur| {
+                    if cur < limit {
+                        Some(cur + 1)
+                    } else {
+                        None
+                    }
+                })
+                .is_ok();
+            if acquired {
+                return WorkerPermit {
+                    active: self.active.clone(),
+                    notify: self.notify.clone(),
+                };
+            }
+            tokio::select! {
+                _ = notified => {}
+                _ = tokio::time::sleep(Duration::from_secs(2)) => {}
+            }
+        }
+    }
+}
+
+pub fn filter_by_min_peer_speed(candidates: &mut Vec<RankedCandidate>, min_kbps: u64) {
+    if min_kbps == 0 {
+        return;
+    }
+    let min_bps = (min_kbps * 1024) as i64;
+    candidates.retain(|c| c.upload_speed_bps == 0 || c.upload_speed_bps >= min_bps);
+}
 
 pub fn prefer_non_busy_peers(candidates: &mut Vec<RankedCandidate>, busy: &HashSet<String>) {
     if busy.is_empty() {
@@ -181,11 +258,36 @@ pub fn spawn_download_orchestrator(
 ) {
     tokio::spawn(async move {
         recover_orphaned_jobs_on_startup(&db, &events).await;
-        let sem = Arc::new(Semaphore::new(MAX_CONCURRENT_TRANSFERS));
+        let pool = DynamicWorkerPool::new(cfg.clone());
         let active_peers: ActivePeers = Arc::new(Mutex::new(HashSet::new()));
+        let mut last_prune = Instant::now();
 
         loop {
-            if sem.available_permits() == 0 {
+            if last_prune.elapsed() >= Duration::from_secs(60) {
+                last_prune = Instant::now();
+                let mins = cfg.read().unwrap().auto_clear_completed_mins;
+                if mins > 0 {
+                    let cutoff = Utc::now().timestamp() - (mins as i64) * 60;
+                    let pruned = db
+                        .run(move |conn| {
+                            let n = conn.execute(
+                                "DELETE FROM download_jobs WHERE status = 'completed' AND updated_at < ?1",
+                                params![cutoff],
+                            )?;
+                            Ok(n)
+                        })
+                        .await
+                        .unwrap_or(0);
+                    if pruned > 0 {
+                        let _ = events.send(serde_json::json!({
+                            "type": "job_updated",
+                            "data": { "pruned": pruned }
+                        }));
+                    }
+                }
+            }
+
+            if !pool.has_capacity() {
                 tokio::time::sleep(Duration::from_millis(400)).await;
                 continue;
             }
@@ -210,12 +312,12 @@ pub fn spawn_download_orchestrator(
                 let cfg_b = cfg_snap.clone();
                 let lim_b = search_limiter.clone();
                 let ev_b = events.clone();
-                let sem_b = sem.clone();
+                let pool_b = pool.clone();
                 let ap_b = active_peers.clone();
                 tokio::spawn(async move {
                     let batch_ids: Vec<String> = batch.iter().map(|j| j.id.clone()).collect();
                     if let Err(e) =
-                        process_album_batch(&db_b, &cfg_b, &lim_b, &ev_b, batch, sem_b, ap_b).await
+                        process_album_batch(&db_b, &cfg_b, &lim_b, &ev_b, batch, pool_b, ap_b).await
                     {
                         let msg = format!("Album batch error: {}", e);
                         tracing::error!("{}", msg);
@@ -224,9 +326,7 @@ pub fn spawn_download_orchestrator(
                 });
             } else {
                 for job in batch {
-                    let Ok(permit) = sem.clone().acquire_owned().await else {
-                        break;
-                    };
+                    let permit = pool.acquire().await;
                     let db_j = db.clone();
                     let cfg_j = cfg_snap.clone();
                     let lim_j = search_limiter.clone();
@@ -750,7 +850,7 @@ async fn process_album_batch(
     limiter: &SharedSearchLimiter,
     events: &broadcast::Sender<serde_json::Value>,
     jobs: Vec<DownloadJob>,
-    sem: Arc<Semaphore>,
+    pool: DynamicWorkerPool,
     active_peers: ActivePeers,
 ) -> anyhow::Result<()> {
     let client = SlskdClient::with_limiter(cfg.slskd_port, cfg.slskd_api_key.clone(), limiter.clone());
@@ -824,9 +924,7 @@ async fn process_album_batch(
 
         truncate_candidates_preserving_artist(&mut cands, 60);
 
-        let Ok(permit) = sem.clone().acquire_owned().await else {
-            break;
-        };
+        let permit = pool.acquire().await;
         let db_j = db.clone();
         let cfg_j = cfg.clone();
         let lim_j = limiter.clone();
@@ -1051,6 +1149,9 @@ async fn execute_job_with_candidates(
     if !explicit_pick && job.replace_local_track_id.is_some() {
         // Lossy upgrade hunt strictly requires verified lossless replacements
         candidates.retain(|c| !c.is_lossy);
+    }
+    if !explicit_pick && cfg.min_peer_speed_kbps > 0 {
+        filter_by_min_peer_speed(&mut candidates, cfg.min_peer_speed_kbps);
     }
     if candidates.is_empty() {
         update_job_status(
@@ -2103,5 +2204,44 @@ mod tests {
         assert_eq!(cands[0].username, "idle_tier0");
         assert_eq!(cands[1].username, "busy_tier0");
         assert_eq!(cands[2].username, "idle_tier1");
+    }
+
+    #[test]
+    fn filter_by_min_peer_speed_keeps_fast_and_unknown_and_drops_slow_peers() {
+        let mk_speed = |user: &str, bps: i64| RankedCandidate {
+            username: user.to_string(),
+            filename: "01 - Track.flac".to_string(),
+            directory: "Dir".to_string(),
+            size: 20_000_000,
+            codec: "flac".to_string(),
+            bit_depth: Some(16),
+            sample_rate: Some(44100),
+            bitrate_kbps: None,
+            duration_sec: Some(180),
+            has_free_slot: true,
+            queue_length: 0,
+            upload_speed_bps: bps,
+            score: 100.0,
+            is_outlier_suspect: false,
+            is_lossy: false,
+            title_similarity: 1.0,
+            duration_diff_sec: Some(0),
+            is_fallback_match: false,
+            quality_tier: 0,
+            peer_fake_count: 0,
+            artist_match: true,
+            peer_reject_count: 0,
+            peer_on_cooldown: false,
+            peer_unreliable: false,
+        };
+
+        let mut list = vec![
+            mk_speed("fast", 500 * 1024),
+            mk_speed("slow", 80 * 1024),
+            mk_speed("unknown", 0),
+        ];
+        filter_by_min_peer_speed(&mut list, 200);
+        let names: Vec<_> = list.iter().map(|c| c.username.as_str()).collect();
+        assert_eq!(names, vec!["fast", "unknown"]);
     }
 }

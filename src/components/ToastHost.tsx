@@ -11,21 +11,21 @@ export function ToastHost() {
       {toasts.map((t) => {
         const dotClass =
           t.tone === 'success'
-            ? 'bg-[#5ea87a]'
+            ? 'bg-sage'
             : t.tone === 'error'
-              ? 'bg-[#e8482c]'
-              : 'bg-[#d4a853]';
+              ? 'bg-accent'
+              : 'bg-brass';
 
         return (
           <div
             key={t.id}
-            className="pointer-events-auto flex w-80 max-w-[calc(100vw-2rem)] items-start gap-2.5 rounded-xl border border-[#f3efe6]/[0.10] bg-[#151412]/95 px-3.5 py-2.5 shadow-2xl backdrop-blur-md transition-all duration-150"
+            className="pointer-events-auto flex w-80 max-w-[calc(100vw-2rem)] items-start gap-2.5 rounded-xl border border-hairline-strong bg-rail/95 px-3.5 py-2.5 shadow-2xl backdrop-blur-md transition-all duration-150"
           >
             <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${dotClass}`} />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[13px] font-medium text-[#f3efe6]">{t.title}</p>
+              <p className="truncate text-[13px] font-medium text-ink">{t.title}</p>
               {t.subtitle && (
-                <p className="truncate text-[11.5px] text-[#a8a095]">{t.subtitle}</p>
+                <p className="truncate text-[11.5px] text-ink-2">{t.subtitle}</p>
               )}
             </div>
             {t.actionLabel && t.onAction && (
@@ -34,14 +34,14 @@ export function ToastHost() {
                   t.onAction?.();
                   dismissToast(t.id);
                 }}
-                className="shrink-0 rounded-md px-2 py-1 font-mono-spec text-[11px] uppercase text-[#e8482c] transition-colors duration-150 hover:bg-[#24211e] hover:text-[#f3efe6]"
+                className="shrink-0 rounded-md px-2 py-1 text-[12px] font-medium text-accent transition-colors duration-150 hover:bg-hover hover:text-ink"
               >
                 {t.actionLabel}
               </button>
             )}
             <button
               onClick={() => dismissToast(t.id)}
-              className="shrink-0 rounded-md p-1 text-[#6e675e] transition-colors duration-150 hover:bg-[#24211e] hover:text-[#f3efe6]"
+              className="shrink-0 rounded-md p-1 text-muted transition-colors duration-150 hover:bg-hover hover:text-ink"
               aria-label="Dismiss"
             >
               <X className="h-3.5 w-3.5" />

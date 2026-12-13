@@ -330,17 +330,24 @@ pub fn build_router(state: AppState) -> Router {
             "/api/v1/downloads/clear-failed",
             post(routes::downloads::clear_failed_jobs),
         )
+        .route("/api/v1/downloads/peers", get(routes::downloads::list_peer_reputations))
+        .route(
+            "/api/v1/downloads/peers/{username}",
+            delete(routes::downloads::reset_peer_reputation),
+        )
         .route("/api/v1/soulseek/search", post(routes::downloads::direct_soulseek_search))
         .route("/api/soulseek/status", get(routes::downloads::get_slskd_status))
         .route("/api/v1/slskd/status", get(routes::downloads::get_slskd_status))
         .route("/api/v1/slskd/pause", post(routes::downloads::pause_slskd))
         .route("/api/v1/slskd/resume", post(routes::downloads::resume_slskd))
-        // Audit & Settings
+        // Audit, Settings & System
         .route("/api/v1/audit/summary", get(routes::audit::get_audit_summary))
         .route("/api/v1/audit/track/{id}", post(routes::audit::audit_single_track))
         .route("/api/v1/audit/batch", post(routes::audit::audit_batch_flacs))
         .route("/api/v1/settings", get(routes::audit::get_settings))
         .route("/api/v1/settings", patch(routes::audit::update_settings))
+        .route("/api/v1/system/pick-folder", post(routes::audit::pick_library_folder))
+        .route("/api/v1/system/cleanup-staging", post(routes::audit::cleanup_staging))
         .route("/api/v1/ui/zoom", post(routes::audit::set_ui_zoom))
         .route("/api/v1/updater/check", get(routes::audit::check_desktop_update))
         .route("/api/v1/updater/install", post(routes::audit::install_desktop_update))

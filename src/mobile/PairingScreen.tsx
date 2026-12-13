@@ -256,21 +256,21 @@ export function PairingScreen({
       className={
         isModal
           ? 'space-y-4'
-          : 'flex min-h-[100dvh] flex-col justify-between bg-[#0e0d0c] px-5 py-6 text-[#f3efe6] safe-top safe-bottom'
+          : 'flex min-h-[100dvh] flex-col justify-between bg-canvas px-5 py-6 text-ink safe-top safe-bottom'
       }
     >
       <div className="mx-auto w-full max-w-md space-y-5">
         {!isModal && (
           <div className="flex items-center justify-between pt-2">
             <div className="flex items-center gap-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-[#f3efe6]/[0.10] bg-[#151412]">
+              <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-hairline bg-rail">
                 <CrateMarkIcon className="h-6 w-6" />
               </div>
               <div>
-                <h1 className="text-[22px] font-semibold tracking-[-0.025em] text-[#f3efe6]">
+                <h1 className="text-[22px] font-semibold tracking-[-0.025em] text-ink">
                   Pair Crate Companion
                 </h1>
-                <p className="font-mono-spec text-[11.5px] uppercase text-[#a8a095]">
+                <p className="text-[11.5px] uppercase text-ink-2 font-medium">
                   CADDY REMOTE LINK · ANDROID
                 </p>
               </div>
@@ -278,19 +278,19 @@ export function PairingScreen({
           </div>
         )}
 
-        <div className="rounded-2xl border border-[#f3efe6]/[0.08] bg-[#151412] p-4 space-y-3">
+        <div className="rounded-2xl border border-hairline bg-rail p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <QrCode className="h-4.5 w-4.5 text-[#e8482c]" />
-              <p className="text-[14px] font-medium text-[#f3efe6]">Scan Desktop QR Code</p>
+              <QrCode className="h-4.5 w-4.5 text-accent" />
+              <p className="text-[14px] font-medium text-ink">Scan Desktop QR Code</p>
             </div>
-            <span className="font-mono-spec text-[11px] uppercase text-[#6e675e]">
+            <span className="text-[11px] uppercase text-muted font-medium">
               SETTINGS → PHONE &amp; REMOTE
             </span>
           </div>
 
           {liveScanOpen ? (
-            <div className="relative overflow-hidden rounded-xl border border-[#f3efe6]/[0.12] bg-[#0e0d0c]">
+            <div className="relative overflow-hidden rounded-xl border border-hairline-strong bg-canvas">
               <video
                 ref={videoRef}
                 playsInline
@@ -298,12 +298,12 @@ export function PairingScreen({
                 className="aspect-square w-full object-cover"
               />
               <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                <div className="h-48 w-48 rounded-2xl border-2 border-[#e8482c] shadow-[0_0_0_9999px_rgba(14,13,12,0.55)]" />
+                <div className="h-48 w-48 rounded-2xl border-2 border-accent shadow-[0_0_0_9999px_rgba(14,13,12,0.55)]" />
               </div>
               <button
                 type="button"
                 onClick={stopCamera}
-                className="crate-press absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-[#0e0d0c]/85 text-[#f3efe6]"
+                className="crate-press absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-black/80 text-white"
                 aria-label="Stop scanner"
               >
                 <X className="h-4 w-4" />
@@ -317,25 +317,25 @@ export function PairingScreen({
                   hapticTap();
                   setLiveScanOpen(true);
                 }}
-                className="crate-press flex items-center justify-center gap-2 rounded-xl bg-[#e8482c] px-3 py-3 font-mono-spec text-[12px] font-medium uppercase text-[#f3efe6]"
+                className="crate-press flex items-center justify-center gap-2 rounded-xl bg-accent px-3 py-3 text-[12px] font-medium text-accent-ink"
               >
                 <Camera className="h-4 w-4" /> Live Scan
               </button>
               <button
                 type="button"
                 onClick={handlePhotoScan}
-                className="crate-press flex items-center justify-center gap-2 rounded-xl border border-[#f3efe6]/[0.10] bg-[#1b1917] px-3 py-3 font-mono-spec text-[12px] uppercase text-[#f3efe6]"
+                className="crate-press flex items-center justify-center gap-2 rounded-xl border border-hairline bg-desk px-3 py-3 text-[12px] text-ink"
               >
-                <ImageIcon className="h-4 w-4 text-[#d4a853]" /> Photo Scan
+                <ImageIcon className="h-4 w-4 text-brass" /> Photo Scan
               </button>
             </div>
           )}
 
-          {scanError && <p className="text-[12.5px] text-[#d98a36]">{scanError}</p>}
+          {scanError && <p className="text-[12.5px] text-amber">{scanError}</p>}
         </div>
 
-        <div className="rounded-2xl border border-[#f3efe6]/[0.08] bg-[#151412] p-4 space-y-3.5">
-          <label className="block font-mono-spec text-[11.5px] uppercase text-[#a8a095]">
+        <div className="rounded-2xl border border-hairline bg-rail p-4 space-y-3.5">
+          <label className="block text-[11.5px] uppercase text-ink-2">
             Caddy HTTPS URL (or paste Pairing JSON)
             <input
               value={urlInput}
@@ -343,13 +343,13 @@ export function PairingScreen({
               placeholder="https://crate.yourdomain.com"
               autoCapitalize="none"
               autoCorrect="off"
-              className="mt-1.5 w-full rounded-xl border border-[#f3efe6]/[0.10] bg-[#0e0d0c] px-3.5 py-3 text-[14px] normal-case text-[#f3efe6] placeholder:text-[#6e675e] focus:border-[#e8482c]/60 focus:outline-none"
+              className="mt-1.5 w-full rounded-xl border border-hairline bg-canvas px-3.5 py-3 text-[14px] normal-case text-ink placeholder:text-muted focus:border-accent/60 focus:outline-none"
             />
           </label>
 
-          <label className="block font-mono-spec text-[11.5px] uppercase text-[#a8a095]">
+          <label className="block text-[11.5px] uppercase text-ink-2">
             <span className="inline-flex items-center gap-1.5">
-              <KeyRound className="h-3.5 w-3.5 text-[#d4a853]" /> Remote Access Token
+              <KeyRound className="h-3.5 w-3.5 text-brass" /> Remote Access Token
             </span>
             <input
               value={tokenInput}
@@ -357,7 +357,7 @@ export function PairingScreen({
               placeholder="32-char token from Crate desktop"
               autoCapitalize="none"
               autoCorrect="off"
-              className="mt-1.5 w-full rounded-xl border border-[#f3efe6]/[0.10] bg-[#0e0d0c] px-3.5 py-3 font-mono-spec text-[13px] normal-case text-[#f3efe6] placeholder:text-[#6e675e] focus:border-[#e8482c]/60 focus:outline-none"
+              className="mt-1.5 w-full rounded-xl border border-hairline bg-canvas px-3.5 py-3 font-mono-spec text-[13px] normal-case text-ink placeholder:text-muted focus:border-accent/60 focus:outline-none"
             />
           </label>
 
@@ -365,8 +365,8 @@ export function PairingScreen({
             <div
               className={`rounded-xl border px-3.5 py-2.5 text-[13px] ${
                 statusMsg.tone === 'ok'
-                  ? 'border-[#5ea87a]/35 bg-[#5ea87a]/10 text-[#5ea87a]'
-                  : 'border-[#e8482c]/35 bg-[#e8482c]/10 text-[#e8482c]'
+                  ? 'border-sage/35 bg-sage/10 text-sage'
+                  : 'border-accent/35 bg-accent/10 text-accent'
               }`}
             >
               {statusMsg.text}
@@ -378,7 +378,7 @@ export function PairingScreen({
               type="button"
               onClick={handleTest}
               disabled={testing || saving}
-              className="crate-press flex items-center justify-center gap-1.5 rounded-xl border border-[#f3efe6]/[0.10] bg-[#1b1917] px-3 py-3 font-mono-spec text-[12px] uppercase text-[#f3efe6] disabled:opacity-50"
+              className="crate-press flex items-center justify-center gap-1.5 rounded-xl border border-hairline bg-desk px-3 py-3 text-[12px] text-ink disabled:opacity-50"
             >
               {testing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wifi className="h-4 w-4" />}
               Test Link
@@ -387,7 +387,7 @@ export function PairingScreen({
               type="button"
               onClick={() => void handleSave(true)}
               disabled={saving || testing}
-              className="crate-press flex items-center justify-center gap-1.5 rounded-xl bg-[#e8482c] px-3 py-3 font-mono-spec text-[12px] font-medium uppercase text-[#f3efe6] disabled:opacity-50"
+              className="crate-press flex items-center justify-center gap-1.5 rounded-xl bg-accent px-3 py-3 text-[12px] font-medium text-accent-ink disabled:opacity-50"
             >
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
               Connect
@@ -398,7 +398,7 @@ export function PairingScreen({
             type="button"
             onClick={() => void handleSave(false)}
             disabled={saving || !urlInput.trim()}
-            className="crate-press w-full rounded-xl border border-[#f3efe6]/[0.08] bg-[#0e0d0c] py-2.5 font-mono-spec text-[11.5px] uppercase text-[#a8a095] disabled:opacity-40"
+            className="crate-press w-full rounded-xl border border-hairline bg-canvas py-2.5 text-[11.5px] text-ink-2 disabled:opacity-40"
           >
             Save &amp; Use Offline Queue While PC Sleeps
           </button>
@@ -406,7 +406,7 @@ export function PairingScreen({
       </div>
 
       {!isModal && (
-        <p className="pt-4 text-center font-mono-spec text-[11px] uppercase text-[#6e675e]">
+        <p className="pt-4 text-center text-[11px] uppercase text-muted font-medium">
           Direct LAN &amp; Caddy HTTPS Supported · Keys Stay On Device
         </p>
       )}

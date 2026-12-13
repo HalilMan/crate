@@ -14,10 +14,15 @@ import {
   TransferTapeIcon,
 } from '../components/icons/CrateIcons';
 import { MiniPlayerBar } from '../components/MiniPlayerBar';
+import { QuickTourOverlay } from '../components/QuickTourOverlay';
 import { ToastHost } from '../components/ToastHost';
+import { UpdateToastBanner } from '../components/UpdateToastBanner';
+import { LAST_SEEN_VERSION_KEY, WhatsNewModal } from '../components/WhatsNewModal';
 import { isNativeMobile, useConnectionStore } from '../state/connection';
 import { useDownloadsUiStore, useLiveDownloadJobs } from '../state/downloadsUi';
 import { useOfflineQueueStore } from '../state/offlineQueue';
+import { useUiPrefsStore } from '../state/uiPrefs';
+import { APP_VERSION, useUpdaterStore } from '../state/updater';
 import { MobileAlbumView, MobileArtistView } from './MobileDetailViews';
 import { MobileDeckTab } from './MobileDeckTab';
 import { MobileDeskTab } from './MobileDeskTab';
@@ -68,6 +73,9 @@ export function MobileShell() {
   const closeStorePicker = useCandidatePickerStore((s) => s.closePicker);
   const [certTarget, setCertTarget] = useState<MobileCertPayload | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const autoCheckUpdates = useUiPrefsStore((s) => s.autoCheckUpdates);
+  const openWhatsNew = useUiPrefsStore((s) => s.openWhatsNew);
+  const checkAndroid = useUpdaterStore((s) => s.checkAndroid);
 
   const activePickerJob = pickerJob ?? storePickerJob;
   const closeAnyPicker = useCallback(() => {
@@ -86,6 +94,26 @@ export function MobileShell() {
     void hydrateConn();
     void hydrateOffline();
   }, [hydrateConn, hydrateOffline]);
+
+  useEffect(() => {
+    if (!hydrated || !autoCheckUpdates) return;
+    const t = window.setTimeout(() => {
+      void checkAndroid();
+    }, 3200);
+    return () => window.clearTimeout(t);
+  }, [hydrated, autoCheckUpdates, checkAndroid]);
+
+  useEffect(() => {
+    if (!hydrated || !isPaired) return;
+    try {
+      if (localStorage.getItem(LAST_SEEN_VERSION_KEY) !== APP_VERSION) {
+        const t = window.setTimeout(() => openWhatsNew(), 700);
+        return () => window.clearTimeout(t);
+      }
+    } catch {
+      // ignore
+    }
+  }, [hydrated, isPaired, openWhatsNew]);
 
   // Health polling + app resume auto-sync
   const prevOnlineRef = useRef(false);
@@ -227,7 +255,7 @@ export function MobileShell() {
   }, [activePickerJob, closeAnyPicker, certTarget, settingsOpen]);
 
   if (!hydrated) {
-    return <div className="min-h-[100dvh] bg-[#0e0d0c]" />;
+    return <div className="min-h-[100dvh] bg-canvas" />;
   }
 
   if (isNativeMobile() && (!serverBaseUrl || !authToken)) {
@@ -254,9 +282,9 @@ export function MobileShell() {
         : currentView.tab;
 
   return (
-    <div className="min-h-[100dvh] bg-[#0e0d0c] text-[#f3efe6] safe-top">
+    <div className="min-h-[100dvh] bg-canvas text-ink safe-top">
       {/* Sticky OLED Header */}
-      <header className="sticky top-0 z-30 border-b border-[#f3efe6]/[0.08] bg-[#151412]/95 px-4 py-2.5 backdrop-blur-xl">
+      <header className="sticky top-0 z-30 border-b border-hairline bg-rail/95 px-4 py-2.5 backdrop-blur-xl">
         <div className="mx-auto flex max-w-lg items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             {canBack ? (
@@ -266,17 +294,17 @@ export function MobileShell() {
                   hapticTap();
                   goBack();
                 }}
-                className="crate-press flex h-9 w-9 items-center justify-center rounded-xl border border-[#f3efe6]/[0.08] bg-[#1b1917] text-[#f3efe6]"
+                className="crate-press flex h-9 w-9 items-center justify-center rounded-xl border border-hairline bg-desk text-ink"
                 aria-label="Back"
               >
                 <ChevronLeft className="h-4.5 w-4.5" />
               </button>
             ) : (
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#f3efe6]/[0.10] bg-[#1b1917]">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-hairline bg-desk">
                 <CrateMarkIcon className="h-5 w-5" />
               </div>
             )}
-            <span className="text-[17px] font-semibold tracking-[-0.025em] text-[#f3efe6]">
+            <span className="text-[17px] font-semibold tracking-[-0.025em] text-ink">
               Crate
             </span>
           </div>
@@ -288,7 +316,7 @@ export function MobileShell() {
                 hapticTap();
                 setSettingsOpen(true);
               }}
-              className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-[#f3efe6]/[0.08] bg-[#1b1917] px-2.5 py-1.5 font-mono-spec text-[11px] uppercase text-[#a8a095]"
+              className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-hairline bg-desk px-2.5 py-1.5 text-[11px] text-ink-2"
             >
               <HardwareLed tone={isOnline ? 'online' : 'offline'} />
               <span>{isOnline ? 'ONLINE' : 'OFFLINE'}</span>
@@ -299,7 +327,7 @@ export function MobileShell() {
                 hapticTap();
                 setSettingsOpen(true);
               }}
-              className="crate-press flex h-9 w-9 items-center justify-center rounded-xl border border-[#f3efe6]/[0.08] bg-[#1b1917] text-[#a8a095]"
+              className="crate-press flex h-9 w-9 items-center justify-center rounded-xl border border-hairline bg-desk text-ink-2"
               aria-label="Settings"
             >
               <RotaryDialIcon className="h-4 w-4" />
@@ -317,10 +345,10 @@ export function MobileShell() {
               hapticTap();
               setSettingsOpen(true);
             }}
-            className="crate-press mb-3 flex w-full items-center gap-2.5 rounded-2xl border border-[#e8482c]/45 bg-[#e8482c]/15 px-3.5 py-2.5 text-left"
+            className="crate-press mb-3 flex w-full items-center gap-2.5 rounded-2xl border border-accent/45 bg-accent/15 px-3.5 py-2.5 text-left"
           >
-            <AlertTriangle className="h-4 w-4 shrink-0 text-[#e8482c]" />
-            <span className="text-[12.5px] font-medium text-[#f3efe6]">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-accent" />
+            <span className="text-[12.5px] font-medium text-ink">
               Access token rejected (401) — tap to Re-Pair
             </span>
           </button>
@@ -418,7 +446,7 @@ export function MobileShell() {
       <ToastHost />
 
       {/* Thumb-Reachable 4-Tab Bottom Navigation */}
-      <nav className="fixed bottom-0 left-0 right-0 z-30 border-t border-[#f3efe6]/[0.08] bg-[#151412]/95 px-2 pt-1.5 pb-1.5 backdrop-blur-xl safe-bottom">
+      <nav className="fixed bottom-0 left-0 right-0 z-30 border-t border-hairline bg-rail/95 px-2 pt-1.5 pb-1.5 backdrop-blur-xl safe-bottom">
         <div className="mx-auto grid max-w-lg grid-cols-4">
           {(
             [
@@ -432,16 +460,17 @@ export function MobileShell() {
             return (
               <button
                 key={id}
+                data-tour-id={id}
                 type="button"
                 onClick={() => switchRootTab(id)}
                 className={`crate-press relative flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[11.5px] font-medium ${
-                  active ? 'text-[#e8482c]' : 'text-[#a8a095]'
+                  active ? 'text-accent' : 'text-ink-2'
                 }`}
               >
                 <div className="relative">
                   <Icon className="h-5 w-5" />
                   {badge > 0 && (
-                    <span className="absolute -right-2.5 -top-1 rounded-full bg-[#e8482c] px-1 font-mono-spec text-[9.5px] leading-4 text-[#f3efe6]">
+                    <span className="absolute -right-2.5 -top-1 rounded-full bg-accent px-1 font-mono-spec text-[9.5px] leading-4 text-accent-ink">
                       {badge}
                     </span>
                   )}
@@ -456,6 +485,9 @@ export function MobileShell() {
       <MobilePickSourceSheet job={activePickerJob} onClose={closeAnyPicker} />
       <MobileCertSheet cert={certTarget} onClose={() => setCertTarget(null)} />
       <MobileSettingsSheet open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <WhatsNewModal />
+      <QuickTourOverlay />
+      <UpdateToastBanner onViewUpdate={() => setSettingsOpen(true)} />
     </div>
   );
 }

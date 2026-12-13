@@ -1306,7 +1306,6 @@ pub async fn stream_local_track(
 mod tests {
     use super::query_library_albums;
     use crate::db::Database;
-    use rusqlite::params;
 
     #[test]
     fn list_albums_sorts_by_recent_mtime_and_incomplete_with_quality_summary() {

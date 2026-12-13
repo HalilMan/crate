@@ -53,18 +53,18 @@ export function PlaylistImportModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="crate-modal-in flex max-h-full min-h-0 w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#f3efe6]/[0.12] bg-[#151412] shadow-2xl"
+        className="crate-modal-in flex max-h-full min-h-0 w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-hairline-strong bg-rail shadow-2xl"
       >
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[#f3efe6]/[0.08] px-5 py-4">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-hairline px-5 py-4">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#f3efe6]/[0.08] bg-[#1b1917] text-[#e8482c]">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-hairline bg-desk text-accent">
               <Link2 className="h-4.5 w-4.5" />
             </div>
             <div>
-              <h3 className="text-[17px] font-semibold tracking-[-0.02em] text-[#f3efe6]">
+              <h3 className="text-[17px] font-semibold tracking-[-0.02em] text-ink">
                 Import Playlist
               </h3>
-              <p className="font-mono-spec text-[11.5px] uppercase text-[#6e675e]">
+              <p className="text-[11.5px] uppercase text-muted font-medium">
                 SPOTIFY · APPLE MUSIC · DEEZER
               </p>
             </div>
@@ -72,7 +72,7 @@ export function PlaylistImportModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-[#a8a095] hover:bg-[#24211e] hover:text-[#f3efe6]"
+            className="rounded-lg p-1.5 text-ink-2 hover:bg-hover hover:text-ink"
             aria-label="Close playlist importer"
           >
             <X className="h-4.5 w-4.5" />
@@ -92,12 +92,12 @@ export function PlaylistImportModal({
               onChange={(e) => setUrl(e.target.value)}
               placeholder="https://open.spotify.com/playlist/... or music.apple.com/.../playlist/..."
               autoFocus
-              className="min-w-0 flex-1 rounded-xl border border-[#f3efe6]/[0.10] bg-[#0e0d0c] px-3.5 py-2.5 text-[13.5px] text-[#f3efe6] placeholder:text-[#6e675e] focus:border-[#e8482c]/50 focus:outline-none"
+              className="min-w-0 flex-1 rounded-xl border border-hairline bg-canvas px-3.5 py-2.5 text-[13.5px] text-ink placeholder:text-muted focus:border-accent/50 focus:outline-none"
             />
             <button
               type="submit"
               disabled={importMut.isPending || !url.trim()}
-              className="crate-press inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#e8482c] px-4 py-2.5 font-mono-spec text-[12px] font-medium uppercase text-[#f3efe6] hover:bg-[#d63b20] disabled:opacity-50"
+              className="crate-press inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-accent px-4 py-2.5 text-[12px] font-medium text-accent-ink hover:bg-accent/90 disabled:opacity-50"
             >
               {importMut.isPending ? (
                 <>
@@ -110,16 +110,16 @@ export function PlaylistImportModal({
           </form>
 
           {importMut.isError && (
-            <div className="rounded-xl border border-[#e8482c]/35 bg-[#e8482c]/10 px-3.5 py-2.5 text-[13px] text-[#e8482c]">
+            <div className="rounded-xl border border-accent/35 bg-accent/10 px-3.5 py-2.5 text-[13px] text-accent">
               {(importMut.error as Error).message}
             </div>
           )}
 
           {result && (
             <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#f3efe6]/[0.08] bg-[#1b1917] p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hairline bg-desk p-3.5">
                 <div className="flex min-w-0 items-center gap-3">
-                  <div className="h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-[#0e0d0c] ring-1 ring-[#f3efe6]/[0.08]">
+                  <div className="h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-canvas ring-1 ring-hairline-strong">
                     {result.cover_url ? (
                       <img
                         src={result.cover_url}
@@ -127,18 +127,18 @@ export function PlaylistImportModal({
                         className="h-full w-full object-cover"
                       />
                     ) : (
-                      <div className="flex h-full w-full items-center justify-center text-[#6e675e]">
+                      <div className="flex h-full w-full items-center justify-center text-muted">
                         <Disc3 className="h-6 w-6" />
                       </div>
                     )}
                   </div>
                   <div className="min-w-0">
-                    <p className="truncate text-[16px] font-semibold text-[#f3efe6]">
+                    <p className="truncate text-[16px] font-semibold text-ink">
                       {result.playlist_name}
                     </p>
-                    <p className="font-mono-spec text-[11.5px] uppercase text-[#a8a095]">
+                    <p className="text-[11.5px] uppercase text-ink-2 font-medium">
                       {result.source.replace('_', ' ')} · {result.owned_count}/{result.total_tracks} OWNED ·{' '}
-                      <span className="text-[#e8482c]">{result.missing_count} MISSING</span>
+                      <span className="text-accent">{result.missing_count} MISSING</span>
                     </p>
                   </div>
                 </div>
@@ -147,29 +147,29 @@ export function PlaylistImportModal({
                   <button
                     type="button"
                     onClick={handleGrabMissing}
-                    className="crate-press inline-flex items-center gap-1.5 rounded-xl bg-[#e8482c] px-4 py-2 font-mono-spec text-[12px] font-medium uppercase text-[#f3efe6] hover:bg-[#d63b20]"
+                    className="crate-press inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-[12px] font-medium text-accent-ink hover:bg-accent/90"
                   >
                     <Download className="h-3.5 w-3.5" />
                     Grab Missing ({missingTracks.length})
                   </button>
                 ) : (
-                  <span className="inline-flex items-center gap-1.5 font-mono-spec text-[12px] uppercase text-[#5ea87a]">
+                  <span className="inline-flex items-center gap-1.5 text-[12px] uppercase text-sage font-medium">
                     <CheckCircle2 className="h-4 w-4" /> Complete in Archive
                   </span>
                 )}
               </div>
 
-              <div className="divide-y divide-[#f3efe6]/[0.06] rounded-xl border border-[#f3efe6]/[0.08] bg-[#0e0d0c]">
+              <div className="divide-y divide-hairline rounded-xl border border-hairline bg-canvas">
                 {result.tracks.map((tr) => (
                   <div key={tr.index} className="flex items-center gap-3 px-3.5 py-2.5">
-                    <span className="w-6 shrink-0 text-right font-mono-spec text-[11.5px] text-[#6e675e]">
+                    <span className="w-6 shrink-0 text-right font-mono-spec text-[11.5px] text-muted">
                       {tr.index}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-[13.5px] font-medium text-[#f3efe6]">
+                      <p className="truncate text-[13.5px] font-medium text-ink">
                         {tr.title}
                       </p>
-                      <p className="truncate text-[12px] text-[#a8a095]">
+                      <p className="truncate text-[12px] text-ink-2">
                         {tr.artist_name}
                         {tr.album_title ? ` · ${tr.album_title}` : ''}
                       </p>
@@ -180,7 +180,7 @@ export function PlaylistImportModal({
                         codec={tr.local_codec}
                       />
                     ) : (
-                      <span className="shrink-0 rounded-md border border-[#e8482c]/30 bg-[#e8482c]/10 px-2 py-0.5 font-mono-spec text-[10.5px] uppercase text-[#e8482c]">
+                      <span className="shrink-0 rounded-md border border-accent/30 bg-accent/10 px-2 py-0.5 font-mono-spec text-[10.5px] uppercase text-accent">
                         Missing
                       </span>
                     )}

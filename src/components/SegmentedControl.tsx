@@ -6,6 +6,7 @@ export interface SegmentOption<T extends string> {
   label: string;
   icon?: ReactNode;
   badge?: number | string | null;
+  tourId?: string;
 }
 
 export function SegmentedControl<T extends string>({
@@ -53,12 +54,12 @@ export function SegmentedControl<T extends string>({
   return (
     <div
       ref={containerRef}
-      className={`relative inline-flex items-center rounded-xl border border-[#f3efe6]/[0.08] bg-[#151412] p-1 ${className}`}
+      className={`relative inline-flex items-center rounded-xl border border-hairline bg-rail p-1 ${className}`}
     >
       {indicator.ready && (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute top-1 bottom-1 left-0 rounded-lg bg-[#24211e] ring-1 ring-[#f3efe6]/[0.12] transition-[transform,width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
+          className="pointer-events-none absolute top-1 bottom-1 left-0 rounded-lg bg-hover ring-1 ring-ink/[0.12] transition-[transform,width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
           style={{
             width: `${indicator.width}px`,
             transform: `translateX(${indicator.left}px)`,
@@ -70,13 +71,14 @@ export function SegmentedControl<T extends string>({
         return (
           <button
             key={opt.value}
+            data-tour-id={opt.tourId}
             ref={(el) => {
               btnRefs.current[opt.value] = el;
             }}
             type="button"
             onClick={() => onChange(opt.value)}
             className={`crate-press relative z-10 inline-flex items-center gap-1.5 rounded-lg font-medium whitespace-nowrap transition-colors duration-150 ${padCls} ${
-              active ? 'text-[#f3efe6]' : 'text-[#a8a095] hover:text-[#f3efe6]'
+              active ? 'text-ink' : 'text-ink-2 hover:text-ink'
             }`}
           >
             {opt.icon}
@@ -84,7 +86,7 @@ export function SegmentedControl<T extends string>({
             {opt.badge !== undefined && opt.badge !== null && (
               <span
                 className={`rounded px-1.5 py-0.5 font-mono-spec text-[11px] leading-none ${
-                  active ? 'bg-[#151412] text-[#f3efe6]' : 'bg-[#0e0d0c] text-[#a8a095]'
+                  active ? 'bg-rail text-ink' : 'bg-canvas text-ink-2'
                 }`}
               >
                 {opt.badge}

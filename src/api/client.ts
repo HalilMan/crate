@@ -21,6 +21,7 @@ import type {
   LocalTrack,
   MissingDiagnosticsResponse,
   MissingScanResponse,
+  PeerReputationItem,
   PlaylistImportResponse,
   RadarResponse,
   RemotePairingInfo,
@@ -248,6 +249,11 @@ export const api = {
     }),
   clearCompletedJobs: () => apiFetch<void>('/api/v1/downloads/clear-completed', { method: 'POST' }),
   clearFailedJobs: () => apiFetch<void>('/api/v1/downloads/clear-failed', { method: 'POST' }),
+  getPeerReputations: () => apiFetch<PeerReputationItem[]>('/api/v1/downloads/peers'),
+  resetPeerReputation: (username: string) =>
+    apiFetch<{ ok: boolean }>(`/api/v1/downloads/peers/${encodeURIComponent(username)}`, {
+      method: 'DELETE',
+    }),
 
   // Direct Soulseek
   searchSoulseekDirect: (q: string) =>
@@ -281,6 +287,11 @@ export const api = {
     apiFetch<{ applied_native: boolean; zoom: number }>('/api/v1/ui/zoom', {
       method: 'POST',
       body: JSON.stringify({ zoom }),
+    }),
+  pickLibraryFolder: () => apiFetch<{ path: string | null }>('/api/v1/system/pick-folder', { method: 'POST' }),
+  cleanupStaging: () =>
+    apiFetch<{ removed_files: number; freed_bytes: number }>('/api/v1/system/cleanup-staging', {
+      method: 'POST',
     }),
   checkDesktopUpdate: () => apiFetch<UpdaterCheckResponse>('/api/v1/updater/check'),
   installDesktopUpdate: () =>

@@ -204,7 +204,7 @@ export function MobileDeskTab({
   return (
     <div className="space-y-4">
       {/* Live PC Status Banner */}
-      <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#f3efe6]/[0.08] bg-[#151412] px-4 py-3">
+      <div className="flex items-center justify-between gap-2 rounded-2xl border border-hairline bg-rail px-4 py-3">
         <button
           type="button"
           onClick={() => {
@@ -215,10 +215,10 @@ export function MobileDeskTab({
         >
           <HardwareLed tone={ledTone} />
           <div className="min-w-0">
-            <p className="truncate font-mono-spec text-[12px] font-medium uppercase text-[#f3efe6]">
+            <p className="truncate font-mono-spec text-[12px] font-medium uppercase text-ink">
               {slskdLabel}
             </p>
-            <p className="truncate text-[12px] text-[#a8a095]">
+            <p className="truncate text-[12px] text-ink-2">
               {isOnline
                 ? `${stats?.total_tracks ?? '—'} tracks · ${stats?.total_albums ?? '—'} releases`
                 : 'Search Deezer/iTunes in Dig to queue tracks for later'}
@@ -231,7 +231,7 @@ export function MobileDeskTab({
             hapticTap();
             void checkHealth();
           }}
-          className="crate-press flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#f3efe6]/[0.08] bg-[#1b1917] text-[#a8a095]"
+          className="crate-press flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-hairline bg-desk text-ink-2"
           aria-label="Refresh PC status"
         >
           <RefreshCw className="h-4 w-4" />
@@ -240,12 +240,12 @@ export function MobileDeskTab({
 
       {/* Android APK Update Available Banner */}
       {androidUpdate && (
-        <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#d4a853]/40 bg-[#d4a853]/10 px-4 py-3">
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-brass/40 bg-brass/10 px-4 py-3">
           <div className="min-w-0">
-            <p className="font-mono-spec text-[12px] font-medium uppercase text-[#d4a853]">
+            <p className="font-mono-spec text-[12px] font-medium uppercase text-brass">
               Update Available · v{androidUpdate.version}
             </p>
-            <p className="truncate text-[12.5px] text-[#f3efe6]">
+            <p className="truncate text-[12.5px] text-ink">
               New Crate Android APK ready on GitHub Releases
             </p>
           </div>
@@ -254,7 +254,7 @@ export function MobileDeskTab({
             target="_blank"
             rel="noopener noreferrer"
             onClick={() => hapticMedium()}
-            className="crate-press inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#e8482c] px-3.5 py-2 font-mono-spec text-[11.5px] font-medium uppercase text-[#f3efe6]"
+            className="crate-press inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-accent px-3.5 py-2 font-mono-spec text-[11.5px] font-medium uppercase text-accent-ink"
           >
             <ArrowDownToLine className="h-3.5 w-3.5" /> Install
           </a>
@@ -263,12 +263,12 @@ export function MobileDeskTab({
 
       {/* Pending Offline Queue Banner */}
       {offlineItems.length > 0 && (
-        <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#d4a853]/35 bg-[#d4a853]/10 px-4 py-3">
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-brass/35 bg-brass/10 px-4 py-3">
           <div className="min-w-0">
-            <p className="font-mono-spec text-[12px] font-medium uppercase text-[#d4a853]">
+            <p className="font-mono-spec text-[12px] font-medium uppercase text-brass">
               {offlineItems.length} Queued Offline
             </p>
-            <p className="truncate text-[12.5px] text-[#f3efe6]">
+            <p className="truncate text-[12.5px] text-ink">
               {isOnline ? 'PC is awake — ready to send to Soulseek.' : 'Will auto-enqueue when PC wakes.'}
             </p>
           </div>
@@ -280,12 +280,12 @@ export function MobileDeskTab({
                 hapticMedium();
                 void flushToPc();
               }}
-              className="crate-press shrink-0 rounded-xl bg-[#e8482c] px-3.5 py-2 font-mono-spec text-[11.5px] font-medium uppercase text-[#f3efe6]"
+              className="crate-press shrink-0 rounded-xl bg-accent px-3.5 py-2 text-[11.5px] font-medium text-accent-ink"
             >
               {syncing ? 'Syncing…' : 'Sync Now'}
             </button>
           ) : (
-            <CloudOff className="h-5 w-5 shrink-0 text-[#d4a853]" />
+            <CloudOff className="h-5 w-5 shrink-0 text-brass" />
           )}
         </div>
       )}
@@ -298,22 +298,22 @@ export function MobileDeskTab({
             hapticTap();
             onSwitchTab('deck');
           }}
-          className="crate-press block w-full rounded-2xl border border-[#e8482c]/30 bg-[#151412] p-4 text-left"
+          className="crate-press block w-full rounded-2xl border border-accent/30 bg-rail p-4 text-left"
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="font-mono-spec text-[12px] font-medium uppercase text-[#e8482c]">
+            <span className="font-mono-spec text-[12px] font-medium uppercase text-accent">
               {activeJobs.length} Active Transfer{activeJobs.length === 1 ? '' : 's'}
             </span>
-            <span className="font-mono-spec text-[12px] text-[#5ea87a]">
+            <span className="font-mono-spec text-[12px] text-sage">
               {totalSpeed > 0 ? formatSpeed(totalSpeed) : 'Open Deck →'}
             </span>
           </div>
-          <p className="mt-1 truncate text-[14px] font-medium text-[#f3efe6]">
+          <p className="mt-1 truncate text-[14px] font-medium text-ink">
             {activeJobs[0].target_track} — {activeJobs[0].target_artist}
           </p>
-          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#f3efe6]/[0.08]">
+          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-ink/[0.08]">
             <div
-              className="h-full rounded-full bg-[#e8482c] transition-all duration-150"
+              className="h-full rounded-full bg-accent transition-all duration-150"
               style={{ width: `${Math.max(8, Math.round(activeJobs[0].progress * 100))}%` }}
             />
           </div>
@@ -321,11 +321,11 @@ export function MobileDeskTab({
       )}
 
       {!isOnline ? (
-        <div className="rounded-2xl border border-[#f3efe6]/[0.08] bg-[#151412] p-5 text-center space-y-3">
-          <CloudOff className="mx-auto h-8 w-8 text-[#a8a095]" />
+        <div className="rounded-2xl border border-hairline bg-rail p-5 text-center space-y-3">
+          <CloudOff className="mx-auto h-8 w-8 text-ink-2" />
           <div>
-            <p className="text-[16px] font-semibold text-[#f3efe6]">PC Desk is Asleep</p>
-            <p className="mt-1 text-[13px] text-[#a8a095]">
+            <p className="text-[16px] font-semibold text-ink">PC Desk is Asleep</p>
+            <p className="mt-1 text-[13px] text-ink-2">
               You can still dig public Deezer &amp; iTunes catalogs on your phone and queue tracks for automatic download as soon as your PC wakes up.
             </p>
           </div>
@@ -336,7 +336,7 @@ export function MobileDeskTab({
                 hapticTap();
                 onSwitchTab('dig');
               }}
-              className="crate-press rounded-xl bg-[#e8482c] px-4 py-2.5 font-mono-spec text-[12px] font-medium uppercase text-[#f3efe6]"
+              className="crate-press rounded-xl bg-accent px-4 py-2.5 text-[12px] font-medium text-accent-ink"
             >
               Dig &amp; Queue Offline
             </button>
@@ -347,7 +347,7 @@ export function MobileDeskTab({
                   hapticTap();
                   onSwitchTab('deck');
                 }}
-                className="crate-press rounded-xl border border-[#f3efe6]/[0.10] bg-[#1b1917] px-4 py-2.5 font-mono-spec text-[12px] uppercase text-[#f3efe6]"
+                className="crate-press rounded-xl border border-hairline bg-desk px-4 py-2.5 text-[12px] text-ink"
               >
                 View Queue ({offlineItems.length})
               </button>
@@ -364,13 +364,13 @@ export function MobileDeskTab({
                 hapticTap();
                 onSwitchTab('shelf', 'wanted');
               }}
-              className="crate-press rounded-2xl border border-[#f3efe6]/[0.08] bg-[#151412] p-3.5 text-left"
+              className="crate-press rounded-2xl border border-hairline bg-rail p-3.5 text-left"
             >
-              <p className="font-mono-spec text-[11px] uppercase text-[#6e675e]">Missing</p>
-              <p className="mt-1 font-mono-spec text-[22px] font-semibold text-[#e8482c]">
+              <p className="text-[11px] uppercase text-muted font-medium">Missing</p>
+              <p className="mt-1 font-mono-spec text-[22px] font-semibold text-accent">
                 {missing?.total_missing_tracks ?? 0}
               </p>
-              <p className="mt-0.5 text-[12px] text-[#a8a095]">
+              <p className="mt-0.5 text-[12px] text-ink-2">
                 {missing?.groups.length ?? 0} incomplete
               </p>
             </button>
@@ -381,13 +381,13 @@ export function MobileDeskTab({
                 hapticTap();
                 onSwitchTab('shelf', 'lab');
               }}
-              className="crate-press rounded-2xl border border-[#f3efe6]/[0.08] bg-[#151412] p-3.5 text-left"
+              className="crate-press rounded-2xl border border-hairline bg-rail p-3.5 text-left"
             >
-              <p className="font-mono-spec text-[11px] uppercase text-[#6e675e]">Upgradeable MP3</p>
-              <p className="mt-1 font-mono-spec text-[22px] font-semibold text-[#d98a36]">
+              <p className="text-[11px] uppercase text-muted font-medium">Upgradeable MP3</p>
+              <p className="mt-1 font-mono-spec text-[22px] font-semibold text-amber">
                 {stats?.mp3_count ?? 0}
               </p>
-              <p className="mt-0.5 text-[12px] text-[#a8a095]">
+              <p className="mt-0.5 text-[12px] text-ink-2">
                 {stats?.hires_count ?? 0} hi-res verified
               </p>
             </button>
@@ -398,8 +398,8 @@ export function MobileDeskTab({
             <section className="space-y-2.5">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5">
-                  <Radio className="h-3.5 w-3.5 text-[#e8482c]" />
-                  <h2 className="font-mono-spec text-[12px] uppercase tracking-wider text-[#a8a095]">
+                  <Radio className="h-3.5 w-3.5 text-accent" />
+                  <h2 className=" text-[12px] uppercase tracking-wider text-ink-2">
                     New Drops ({radar.releases.length})
                   </h2>
                 </div>
@@ -409,7 +409,7 @@ export function MobileDeskTab({
                     hapticTap();
                     refreshRadarMut.mutate();
                   }}
-                  className="inline-flex items-center gap-1 font-mono-spec text-[11px] uppercase text-[#a8a095]"
+                  className="inline-flex items-center gap-1 text-[11px] text-ink-2"
                 >
                   <RefreshCw className={`h-3 w-3 ${refreshRadarMut.isPending ? 'animate-spin' : ''}`} />
                   Refresh
@@ -419,7 +419,7 @@ export function MobileDeskTab({
                 {radar.releases.map((rel) => (
                   <div
                     key={`${rel.provider}-${rel.id}`}
-                    className="relative w-36 shrink-0 rounded-2xl border border-[#f3efe6]/[0.08] bg-[#151412] p-2"
+                    className="relative w-36 shrink-0 rounded-2xl border border-hairline bg-rail p-2"
                   >
                     <button
                       type="button"
@@ -428,7 +428,7 @@ export function MobileDeskTab({
                         dismissRadarMut.mutate(rel.id);
                       }}
                       aria-label="Dismiss drop"
-                      className="absolute right-3 top-3 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-[#0e0d0c]/85 text-[#a8a095]"
+                      className="absolute right-3 top-3 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-black/80 text-zinc-300"
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
@@ -440,7 +440,7 @@ export function MobileDeskTab({
                       }}
                       className="w-full text-left"
                     >
-                      <div className="relative aspect-square overflow-hidden rounded-xl bg-[#1b1917]">
+                      <div className="relative aspect-square overflow-hidden rounded-xl bg-desk">
                         {rel.cover_url ? (
                           <img
                             src={rel.cover_url}
@@ -450,23 +450,23 @@ export function MobileDeskTab({
                             className="h-full w-full object-cover"
                           />
                         ) : (
-                          <div className="flex h-full w-full items-center justify-center text-[#6e675e]">
+                          <div className="flex h-full w-full items-center justify-center text-muted">
                             <Disc3 className="h-6 w-6" />
                           </div>
                         )}
-                        <span className="absolute left-1.5 bottom-1.5 rounded bg-[#0e0d0c]/85 px-1.5 py-0.5 font-mono-spec text-[10px] uppercase text-[#e8482c]">
+                        <span className="absolute left-1.5 bottom-1.5 rounded bg-black/80 px-1.5 py-0.5 font-mono-spec text-[10px] uppercase text-[#ff6448]">
                           {rel.days_ago === 0 ? 'TODAY' : `${rel.days_ago}D`}
                         </span>
                       </div>
-                      <p className="mt-1.5 truncate text-[13px] font-medium text-[#f3efe6]">
+                      <p className="mt-1.5 truncate text-[13px] font-medium text-ink">
                         {rel.title}
                       </p>
-                      <p className="truncate text-[11.5px] text-[#a8a095]">{rel.artist_name}</p>
+                      <p className="truncate text-[11.5px] text-ink-2">{rel.artist_name}</p>
                     </button>
                     <button
                       type="button"
                       onClick={() => void grabRadarDrop(rel)}
-                      className="crate-press mt-2 inline-flex w-full items-center justify-center gap-1 rounded-xl bg-[#e8482c] py-1.5 font-mono-spec text-[11px] font-medium uppercase text-[#f3efe6]"
+                      className="crate-press mt-2 inline-flex w-full items-center justify-center gap-1 rounded-xl bg-accent py-1.5 text-[11px] font-medium text-accent-ink"
                     >
                       <Download className="h-3 w-3" /> Grab
                     </button>
@@ -480,7 +480,7 @@ export function MobileDeskTab({
           {missing && missing.groups.length > 0 && (
             <section className="space-y-2.5">
               <div className="flex items-center justify-between">
-                <h2 className="font-mono-spec text-[12px] uppercase tracking-wider text-[#a8a095]">
+                <h2 className=" text-[12px] uppercase tracking-wider text-ink-2">
                   Finish These Records
                 </h2>
                 <button
@@ -489,7 +489,7 @@ export function MobileDeskTab({
                     hapticTap();
                     onSwitchTab('shelf', 'wanted');
                   }}
-                  className="inline-flex items-center gap-1 font-mono-spec text-[11.5px] uppercase text-[#e8482c]"
+                  className="inline-flex items-center gap-1 text-[11.5px] text-accent"
                 >
                   All <ArrowRight className="h-3.5 w-3.5" />
                 </button>
@@ -498,7 +498,7 @@ export function MobileDeskTab({
                 {missing.groups.slice(0, 4).map((g) => (
                   <div
                     key={g.catalog_album_id}
-                    className="flex items-center gap-3 rounded-2xl border border-[#f3efe6]/[0.08] bg-[#151412] p-2.5"
+                    className="flex items-center gap-3 rounded-2xl border border-hairline bg-rail p-2.5"
                   >
                     <button
                       type="button"
@@ -508,21 +508,21 @@ export function MobileDeskTab({
                       }}
                       className="flex min-w-0 flex-1 items-center gap-3 text-left"
                     >
-                      <div className="h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-[#1b1917]">
+                      <div className="h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-desk">
                         {g.cover_url ? (
                           <img src={g.cover_url} alt={g.album_title} className="h-full w-full object-cover" />
                         ) : (
-                          <div className="flex h-full w-full items-center justify-center text-[#6e675e]">
+                          <div className="flex h-full w-full items-center justify-center text-muted">
                             <Disc3 className="h-5 w-5" />
                           </div>
                         )}
                       </div>
                       <div className="min-w-0">
-                        <p className="truncate text-[14px] font-medium text-[#f3efe6]">
+                        <p className="truncate text-[14px] font-medium text-ink">
                           {g.album_title}
                         </p>
-                        <p className="truncate text-[12.5px] text-[#a8a095]">{g.artist_name}</p>
-                        <p className="font-mono-spec text-[11px] text-[#e8482c]">
+                        <p className="truncate text-[12.5px] text-ink-2">{g.artist_name}</p>
+                        <p className="font-mono-spec text-[11px] text-accent">
                           {g.owned_count}/{g.total_count} · {g.tracks.length} missing
                         </p>
                       </div>
@@ -530,7 +530,7 @@ export function MobileDeskTab({
                     <button
                       type="button"
                       onClick={() => grabMissingGroup(g)}
-                      className="crate-press inline-flex shrink-0 items-center gap-1 rounded-xl bg-[#e8482c] px-3 py-2 font-mono-spec text-[11.5px] font-medium uppercase text-[#f3efe6]"
+                      className="crate-press inline-flex shrink-0 items-center gap-1 rounded-xl bg-accent px-3 py-2 text-[11.5px] font-medium text-accent-ink"
                     >
                       <Download className="h-3.5 w-3.5" /> Grab
                     </button>
@@ -544,7 +544,7 @@ export function MobileDeskTab({
           {recentAlbums.length > 0 && (
             <section className="space-y-2.5">
               <div className="flex items-center justify-between">
-                <h2 className="font-mono-spec text-[12px] uppercase tracking-wider text-[#a8a095]">
+                <h2 className=" text-[12px] uppercase tracking-wider text-ink-2">
                   Recently Added
                 </h2>
                 <button
@@ -553,7 +553,7 @@ export function MobileDeskTab({
                     hapticTap();
                     onSwitchTab('shelf', 'albums');
                   }}
-                  className="inline-flex items-center gap-1 font-mono-spec text-[11.5px] uppercase text-[#a8a095]"
+                  className="inline-flex items-center gap-1 text-[11.5px] text-ink-2"
                 >
                   Shelf <ArrowRight className="h-3.5 w-3.5" />
                 </button>
@@ -569,7 +569,7 @@ export function MobileDeskTab({
                     }}
                     className="crate-press w-32 shrink-0 text-left"
                   >
-                    <div className="aspect-square overflow-hidden rounded-xl border border-[#f3efe6]/[0.08] bg-[#151412]">
+                    <div className="aspect-square overflow-hidden rounded-xl border border-hairline bg-rail">
                       <img
                         src={mediaUrl(`/api/v1/artwork/album/${alb.id}?size=320`) ?? ''}
                         alt={alb.title}
@@ -581,10 +581,10 @@ export function MobileDeskTab({
                         }}
                       />
                     </div>
-                    <p className="mt-1.5 truncate text-[13px] font-medium text-[#f3efe6]">
+                    <p className="mt-1.5 truncate text-[13px] font-medium text-ink">
                       {alb.title}
                     </p>
-                    <p className="truncate text-[11.5px] text-[#a8a095]">{alb.artist_name}</p>
+                    <p className="truncate text-[11.5px] text-ink-2">{alb.artist_name}</p>
                   </button>
                 ))}
               </div>
@@ -594,7 +594,7 @@ export function MobileDeskTab({
           {/* Recent Verified Imports */}
           {completedImports.length > 0 && (
             <section className="space-y-2.5">
-              <h2 className="font-mono-spec text-[12px] uppercase tracking-wider text-[#a8a095]">
+              <h2 className=" text-[12px] uppercase tracking-wider text-ink-2">
                 Verified Imports
               </h2>
               <div className="space-y-2">
@@ -620,18 +620,18 @@ export function MobileDeskTab({
                           report: report!,
                         });
                       }}
-                      className="crate-press flex w-full items-center justify-between gap-3 rounded-2xl border border-[#f3efe6]/[0.08] bg-[#151412] px-3.5 py-2.5 text-left"
+                      className="crate-press flex w-full items-center justify-between gap-3 rounded-2xl border border-hairline bg-rail px-3.5 py-2.5 text-left"
                     >
                       <div className="min-w-0">
-                        <p className="truncate text-[13.5px] font-medium text-[#f3efe6]">
+                        <p className="truncate text-[13.5px] font-medium text-ink">
                           {j.target_track}
                         </p>
-                        <p className="truncate text-[12px] text-[#a8a095]">
+                        <p className="truncate text-[12px] text-ink-2">
                           {j.target_artist} · {j.chosen_peer ?? 'local'}
                         </p>
                       </div>
                       <div className="flex shrink-0 items-center gap-1.5">
-                        <MasterStampIcon className="h-4 w-4 text-[#d4a853]" />
+                        <MasterStampIcon className="h-4 w-4 text-brass" />
                         <QualityBadge
                           tier={
                             (report.bit_depth ?? 16) >= 24 && (report.sample_rate ?? 44100) > 44100

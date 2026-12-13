@@ -1,34 +1,102 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import QRCode from 'qrcode';
 import {
   ArrowDownToLine,
+  BookOpen,
   Check,
   Copy,
+  Download,
   Eye,
   EyeOff,
+  FolderOpen,
+  HardDrive,
+  HelpCircle,
   KeyRound,
   Loader2,
+  Palette,
   Pause,
   Play,
+  Plus,
   RefreshCw,
+  RotateCcw,
   Save,
   Server,
+  ShieldAlert,
   Smartphone,
+  Sparkles,
+  Trash2,
   X,
 } from 'lucide-react';
 import { api } from '../api/client';
-import { APP_VERSION, GITHUB_REPO, useUpdaterStore } from '../state/updater';
+import { formatSpeed } from '../state/downloadsUi';
 import {
+  ACCENT_PRESETS,
+  SPEC_FONT_OPTIONS,
+  SURFACE_THEMES,
   UI_ZOOM_STEPS,
+  normalizeHexColor,
   useUiPrefsStore,
   type CardSize,
   type GrainLevel,
   type SettingsTab,
   type ShelfViewMode,
+  type SpecFontStyle,
+  type UiDensity,
 } from '../state/uiPrefs';
+import { APP_VERSION, GITHUB_REPO, useUpdaterStore } from '../state/updater';
 import { HardwareLed, RotaryDialIcon } from './icons/CrateIcons';
 import { SegmentedControl } from './SegmentedControl';
+
+const FILENAME_PRESETS = [
+  { label: '01 - Track Title', value: '{track} - {title}' },
+  { label: 'Artist - Track Title', value: '{artist} - {title}' },
+  { label: '01 Track Title', value: '{track} {title}' },
+  { label: 'Track Title only', value: '{title}' },
+];
+
+function renderTemplatePreview(tpl: string): string {
+  const safe = (tpl || '{track} - {title}')
+    .replace(/\{track\}/gi, '04')
+    .replace(/\{artist\}/gi, 'PinkPantheress')
+    .replace(/\{title\}/gi, 'Capable of love')
+    .replace(/\{album\}/gi, 'Heaven knows');
+  return `${safe}.flac`;
+}
+
+function ToggleRow({
+  label,
+  description,
+  checked,
+  onChange,
+  disabled,
+}: {
+  label: string;
+  description: string;
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <label
+      className={`flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-hairline bg-desk p-3.5 transition-colors hover:border-hairline-strong ${
+        disabled ? 'pointer-events-none opacity-60' : ''
+      }`}
+    >
+      <div className="min-w-0">
+        <p className="text-[13.5px] font-medium text-ink">{label}</p>
+        <p className="mt-0.5 text-[12px] text-ink-2">{description}</p>
+      </div>
+      <input
+        type="checkbox"
+        checked={checked}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.checked)}
+        className="h-4 w-4 shrink-0 accent-[var(--crate-accent)]"
+      />
+    </label>
+  );
+}
 
 export function SettingsModal() {
   const qc = useQueryClient();
@@ -37,6 +105,16 @@ export function SettingsModal() {
     settingsTab,
     closeSettings,
     setSettingsTab,
+    theme,
+    setTheme,
+    accentColor,
+    setAccentColor,
+    specFontStyle,
+    setSpecFontStyle,
+    uiDensity,
+    setUiDensity,
+    ambientGlow,
+    setAmbientGlow,
     uiZoom,
     setUiZoom,
     grain,
@@ -47,6 +125,10 @@ export function SettingsModal() {
     setCardSize,
     reduceMotion,
     setReduceMotion,
+    autoCheckUpdates,
+    setAutoCheckUpdates,
+    startTour,
+    openWhatsNew,
   } = useUiPrefsStore();
 
   const { data: settings } = useQuery({
@@ -59,11 +141,15 @@ export function SettingsModal() {
     queryFn: api.getSlskdStatus,
     refetchInterval: settingsOpen ? 4000 : false,
   });
-
   const { data: pairing } = useQuery({
     queryKey: ['remote-pairing'],
     queryFn: api.getRemotePairing,
     enabled: settingsOpen && settingsTab === 'remote',
+  });
+  const { data: peers = [], refetch: refetchPeers } = useQuery({
+    queryKey: ['peer-reputations'],
+    queryFn: api.getPeerReputations,
+    enabled: settingsOpen && settingsTab === 'downloads',
   });
 
   const {
@@ -76,6 +162,9 @@ export function SettingsModal() {
     installDesktop: installUpdate,
   } = useUpdaterStore();
 
+  // Form states synced from settings
+  const [hexInput, setHexInput] = useState(accentColor);
+  const [libraryPath, setLibraryPath] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [listenPort, setListenPort] = useState(50300);
@@ -85,17 +174,32 @@ export function SettingsModal() {
   const [manualSource, setManualSource] = useState(false);
   const [forensicsMode, setForensicsMode] = useState<'smart' | 'strict'>('smart');
   const [fetchLyricsOnImport, setFetchLyricsOnImport] = useState(true);
+  const [maxConcurrent, setMaxConcurrent] = useState(3);
+  const [minSpeedKbps, setMinSpeedKbps] = useState(0);
+  const [autoClearMins, setAutoClearMins] = useState(0);
+  const [filenameTemplate, setFilenameTemplate] = useState('{track} - {title}');
+  const [excludedShares, setExcludedShares] = useState<string[]>([]);
+  const [newShareInput, setNewShareInput] = useState('');
+  const [localOnlyFolders, setLocalOnlyFolders] = useState<string[]>([]);
+  const [newLocalOnlyInput, setNewLocalOnlyInput] = useState('');
   const [launchAtStartup, setLaunchAtStartup] = useState(false);
+  const [minimizeToTray, setMinimizeToTray] = useState(true);
+  const [desktopNotif, setDesktopNotif] = useState(true);
   const [remotePublicUrl, setRemotePublicUrl] = useState('');
   const [remoteAccessEnabled, setRemoteAccessEnabled] = useState(true);
   const [showToken, setShowToken] = useState(false);
   const [qrSvg, setQrSvg] = useState('');
-  const [savedNotice, setSavedNotice] = useState(false);
-  const [remoteSavedNotice, setRemoteSavedNotice] = useState(false);
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [stagingNotice, setStagingNotice] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<'caddy' | 'code' | 'token' | null>(null);
 
   useEffect(() => {
+    setHexInput(accentColor);
+  }, [accentColor]);
+
+  useEffect(() => {
     if (!settings) return;
+    setLibraryPath(settings.library_path);
     setUsername(settings.soulseek_username);
     setListenPort(settings.listen_port);
     setUpnp(settings.upnp_enabled);
@@ -104,7 +208,15 @@ export function SettingsModal() {
     setManualSource(settings.manual_source_selection);
     setForensicsMode(settings.forensics_mode === 'strict' ? 'strict' : 'smart');
     setFetchLyricsOnImport(settings.fetch_lyrics_on_import ?? true);
+    setMaxConcurrent(settings.max_concurrent_downloads ?? 3);
+    setMinSpeedKbps(settings.min_peer_speed_kbps ?? 0);
+    setAutoClearMins(settings.auto_clear_completed_mins ?? 0);
+    setFilenameTemplate(settings.filename_template || '{track} - {title}');
+    setExcludedShares(settings.excluded_share_dirs ?? []);
+    setLocalOnlyFolders(settings.local_only_folders ?? []);
     setLaunchAtStartup(settings.launch_at_startup);
+    setMinimizeToTray(settings.minimize_to_tray_on_close ?? true);
+    setDesktopNotif(settings.desktop_notifications_on_import ?? true);
     setRemotePublicUrl(settings.remote_public_url);
     setRemoteAccessEnabled(settings.remote_access_enabled);
   }, [settings]);
@@ -127,7 +239,7 @@ export function SettingsModal() {
       type: 'svg',
       margin: 2,
       width: 220,
-      color: { dark: '#0e0d0c', light: '#f3efe6' },
+      color: { dark: '#0e0d0c', light: '#ffffff' },
     })
       .then((svg) => {
         if (alive) setQrSvg(svg);
@@ -152,25 +264,23 @@ export function SettingsModal() {
     return () => window.removeEventListener('keydown', onKey);
   }, [settingsOpen, closeSettings]);
 
-  const saveMut = useMutation({
-    mutationFn: () =>
-      api.updateSettings({
-        soulseek_username: username,
-        ...(password ? { soulseek_password: password } : {}),
-        listen_port: listenPort,
-        upnp_enabled: upnp,
-        allow_lossy_fallback: allowLossy,
-        prefer_hires_24bit: preferHires,
-        manual_source_selection: manualSource,
-        forensics_mode: forensicsMode,
-        fetch_lyrics_on_import: fetchLyricsOnImport,
-      }),
-    onSuccess: () => {
+  const flashSaved = (key: string) => {
+    setSavedNotice(key);
+    window.setTimeout(() => setSavedNotice(null), 2000);
+  };
+
+  const patchMut = useMutation({
+    mutationFn: (payload: Parameters<typeof api.updateSettings>[0] & { _section?: string }) => {
+      const { _section, ...rest } = payload;
+      return api.updateSettings(rest);
+    },
+    onSuccess: (_data, vars) => {
       setPassword('');
-      setSavedNotice(true);
-      window.setTimeout(() => setSavedNotice(false), 2000);
+      flashSaved(vars._section ?? 'general');
       qc.invalidateQueries({ queryKey: ['settings'] });
       qc.invalidateQueries({ queryKey: ['slskd'] });
+      qc.invalidateQueries({ queryKey: ['remote-pairing'] });
+      qc.invalidateQueries({ queryKey: ['library'] });
     },
   });
 
@@ -184,19 +294,29 @@ export function SettingsModal() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['library'] }),
   });
 
-  const startupMut = useMutation({
-    mutationFn: (launch_at_startup: boolean) => api.updateSettings({ launch_at_startup }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['settings'] }),
+  const pickFolderMut = useMutation({
+    mutationFn: api.pickLibraryFolder,
+    onSuccess: (res) => {
+      if (res.path) {
+        setLibraryPath(res.path);
+        patchMut.mutate({ library_path: res.path, _section: 'system' });
+      }
+    },
   });
 
-  const remoteSaveMut = useMutation({
-    mutationFn: (patch: { remote_public_url?: string; remote_access_enabled?: boolean }) =>
-      api.updateSettings(patch),
+  const cleanupStagingMut = useMutation({
+    mutationFn: api.cleanupStaging,
+    onSuccess: (res) => {
+      const mb = (res.freed_bytes / (1024 * 1024)).toFixed(1);
+      setStagingNotice(`Removed ${res.removed_files} file(s), freed ${mb} MB`);
+      window.setTimeout(() => setStagingNotice(null), 4000);
+    },
+  });
+
+  const unblockPeerMut = useMutation({
+    mutationFn: (user: string) => api.resetPeerReputation(user),
     onSuccess: () => {
-      setRemoteSavedNotice(true);
-      window.setTimeout(() => setRemoteSavedNotice(false), 2000);
-      qc.invalidateQueries({ queryKey: ['settings'] });
-      qc.invalidateQueries({ queryKey: ['remote-pairing'] });
+      void refetchPeers();
     },
   });
 
@@ -206,6 +326,14 @@ export function SettingsModal() {
       qc.invalidateQueries({ queryKey: ['remote-pairing'] });
     },
   });
+
+  const cooledPeers = useMemo(
+    () =>
+      peers.filter(
+        (p) => p.is_cooled_down || p.reject_count > 0 || p.stall_count > 0 || p.fake_count > 0,
+      ),
+    [peers],
+  );
 
   const copyText = (key: 'caddy' | 'code' | 'token', text: string) => {
     navigator.clipboard.writeText(text);
@@ -231,736 +359,1256 @@ export function SettingsModal() {
       ? 'paused'
       : 'offline';
 
+  const navItems: Array<{
+    id: SettingsTab;
+    label: string;
+    icon: typeof Palette;
+    badge?: number;
+  }> = [
+    { id: 'appearance', label: 'Appearance', icon: Palette },
+    {
+      id: 'downloads',
+      label: 'Downloads & Naming',
+      icon: Download,
+      badge: peers.filter((p) => p.is_cooled_down).length || undefined,
+    },
+    { id: 'soulseek', label: 'Soulseek & Shares', icon: Server },
+    { id: 'remote', label: 'Phone & Remote', icon: Smartphone },
+    { id: 'system', label: 'Library & System', icon: HardDrive },
+    {
+      id: 'updates',
+      label: 'Updates & Help',
+      icon: HelpCircle,
+      badge: updateInfo?.available ? 1 : undefined,
+    },
+  ];
+
+  const handleNotificationToggle = async (checked: boolean) => {
+    setDesktopNotif(checked);
+    if (checked && typeof Notification !== 'undefined' && Notification.permission === 'default') {
+      try {
+        await Notification.requestPermission();
+      } catch {
+        // ignore permission failure in restricted webview
+      }
+    }
+    patchMut.mutate({ desktop_notifications_on_import: checked, _section: 'system' });
+  };
+
   return (
     <div
       onClick={closeSettings}
-      className="crate-backdrop-in fixed inset-0 z-[70] flex items-center justify-center overflow-hidden bg-black/75 p-4 sm:p-6 backdrop-blur-sm"
+      className="crate-backdrop-in fixed inset-0 z-[70] flex items-center justify-center overflow-hidden bg-black/75 p-3 sm:p-6 backdrop-blur-sm"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="crate-modal-in flex max-h-full min-h-0 w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[#f3efe6]/[0.12] bg-[#151412] shadow-2xl"
+        className="crate-modal-in flex max-h-full min-h-0 w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-hairline-strong bg-rail shadow-2xl"
       >
-        {/* Header */}
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[#f3efe6]/[0.08] px-6 py-4">
+        {/* Top bar */}
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-hairline px-5 py-3.5">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#f3efe6]/[0.08] bg-[#1b1917] text-[#e8482c]">
-              <RotaryDialIcon className="h-4.5 w-4.5" />
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-hairline bg-desk text-accent">
+              <RotaryDialIcon className="h-4 w-4" />
             </div>
             <div>
-              <h2 className="text-[18px] font-semibold tracking-[-0.02em] text-[#f3efe6]">
+              <h2 className="text-[17px] font-semibold tracking-[-0.02em] text-ink">
                 Crate Settings
               </h2>
-              <p className="font-mono-spec text-[12px] text-[#6e675e]">
-                PREFERENCES, SOULSEEK DAEMON &amp; CADDY
+              <p className="text-[12px] text-muted">
+                Theme engine, transfers, Soulseek shares, remote pairing &amp; system
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <SegmentedControl<SettingsTab>
-              size="sm"
-              value={settingsTab}
-              onChange={setSettingsTab}
-              options={[
-                { value: 'appearance', label: 'Appearance' },
-                { value: 'soulseek', label: 'Soulseek' },
-                { value: 'remote', label: 'Phone & Remote' },
-                { value: 'archive', label: 'Archive' },
-                { value: 'updates', label: 'Updates' },
-              ]}
-            />
-            <button
-              type="button"
-              onClick={closeSettings}
-              className="crate-press rounded-lg p-1.5 text-[#a8a095] hover:bg-[#24211e] hover:text-[#f3efe6]"
-              aria-label="Close settings"
-            >
-              <X className="h-4.5 w-4.5" />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={closeSettings}
+            className="crate-press rounded-lg p-1.5 text-ink-2 hover:bg-hover hover:text-ink"
+            aria-label="Close settings"
+          >
+            <X className="h-4.5 w-4.5" />
+          </button>
         </div>
 
-        {/* Body */}
-        <div className="min-h-0 flex-1 overflow-y-auto p-6">
-          {settingsTab === 'appearance' && (
-            <div className="space-y-6">
-              <div>
-                <div className="flex items-baseline justify-between gap-2">
-                  <div>
-                    <p className="text-[14.5px] font-medium text-[#f3efe6]">UI Zoom</p>
-                    <p className="text-[13px] text-[#a8a095]">
-                      Scales text, rows, and cards cleanly across monitors (also Ctrl+ / Ctrl- / Ctrl+0).
-                    </p>
-                  </div>
-                  <span className="font-mono-spec text-[12.5px] text-[#d4a853]">{uiZoom}%</span>
-                </div>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {UI_ZOOM_STEPS.map((step) => (
-                    <button
-                      key={step}
-                      type="button"
-                      onClick={() => setUiZoom(step)}
-                      className={`crate-press rounded-xl border px-3.5 py-2 font-mono-spec text-[12.5px] transition-colors duration-150 ${
-                        uiZoom === step
-                          ? 'border-[#e8482c]/50 bg-[#e8482c]/15 text-[#f3efe6]'
-                          : 'border-[#f3efe6]/[0.08] bg-[#1b1917] text-[#a8a095] hover:text-[#f3efe6]'
+        {/* Left Rail + Scrollable Panel */}
+        <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+          {/* Left Rail (horizontal chips on narrow screens) */}
+          <nav
+            aria-label="Settings sections"
+            className="flex shrink-0 gap-1 overflow-x-auto border-b border-hairline bg-canvas/55 p-2.5 md:w-56 md:flex-col md:border-r md:border-b-0 md:p-3"
+          >
+            {navItems.map(({ id, label, icon: Icon, badge }) => {
+              const active = settingsTab === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setSettingsTab(id)}
+                  className={`crate-press flex shrink-0 items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-[13px] font-medium transition-colors ${
+                    active
+                      ? 'bg-accent text-accent-ink shadow-sm'
+                      : 'text-ink-2 hover:bg-hover hover:text-ink'
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5 whitespace-nowrap">
+                    <Icon className="h-4 w-4 shrink-0" />
+                    <span>{label}</span>
+                  </span>
+                  {badge ? (
+                    <span
+                      className={`rounded-md px-1.5 py-0.5 font-mono-spec text-[10.5px] leading-none ${
+                        active ? 'bg-black/20 text-accent-ink' : 'bg-brass/20 text-brass'
                       }`}
                     >
-                      {step}%
-                    </button>
-                  ))}
-                </div>
-              </div>
+                      {badge}
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </nav>
 
-              <div className="grid gap-5 border-t border-[#f3efe6]/[0.08] pt-5 sm:grid-cols-2">
+          {/* Content pane */}
+          <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6">
+            {/* 1. APPEARANCE */}
+            {settingsTab === 'appearance' && (
+              <div className="space-y-6">
                 <div>
-                  <p className="text-[14.5px] font-medium text-[#f3efe6]">Background Grain</p>
-                  <p className="mb-2.5 text-[12.5px] text-[#a8a095]">
-                    Anodized surface micro-texture overlay.
+                  <h3 className="text-[14.5px] font-semibold text-ink">Surface Theme</h3>
+                  <p className="mt-0.5 text-[12.5px] text-ink-2">
+                    Stored per device so desktop and S23 FE can run independent themes.
                   </p>
-                  <SegmentedControl<GrainLevel>
-                    size="sm"
-                    value={grain}
-                    onChange={setGrain}
-                    options={[
-                      { value: 'off', label: 'Off' },
-                      { value: 'subtle', label: 'Subtle' },
-                      { value: 'tactile', label: 'Tactile' },
-                    ]}
-                  />
-                </div>
-
-                <div>
-                  <p className="text-[14.5px] font-medium text-[#f3efe6]">Default Shelf View</p>
-                  <p className="mb-2.5 text-[12.5px] text-[#a8a095]">
-                    Initial layout when opening Shelf → Collection.
-                  </p>
-                  <SegmentedControl<ShelfViewMode>
-                    size="sm"
-                    value={defaultShelfView}
-                    onChange={setDefaultShelfView}
-                    options={[
-                      { value: 'albums', label: 'Albums' },
-                      { value: 'artists', label: 'Artists' },
-                    ]}
-                  />
-                </div>
-              </div>
-
-              <div className="grid gap-5 border-t border-[#f3efe6]/[0.08] pt-5 sm:grid-cols-2">
-                <div>
-                  <p className="text-[14.5px] font-medium text-[#f3efe6]">Cover Card Size</p>
-                  <p className="mb-2.5 text-[12.5px] text-[#a8a095]">
-                    Grid density across Shelf, Artist, and Dig views.
-                  </p>
-                  <SegmentedControl<CardSize>
-                    size="sm"
-                    value={cardSize}
-                    onChange={setCardSize}
-                    options={[
-                      { value: 'compact', label: 'Compact' },
-                      { value: 'comfortable', label: 'Comfortable' },
-                      { value: 'large', label: 'Large' },
-                    ]}
-                  />
-                </div>
-
-                <div className="flex items-start justify-between gap-3 rounded-xl border border-[#f3efe6]/[0.08] bg-[#1b1917] p-4">
-                  <div>
-                    <p className="text-[14px] font-medium text-[#f3efe6]">Reduce Motion</p>
-                    <p className="mt-0.5 text-[12.5px] text-[#a8a095]">
-                      Disables view fades, card lifts, and spring detents.
-                    </p>
+                  <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                    {SURFACE_THEMES.map((t) => {
+                      const active = theme === t.id;
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => setTheme(t.id)}
+                          className={`crate-press flex flex-col rounded-xl border p-2.5 text-left transition-all ${
+                            active
+                              ? 'border-accent bg-accent/10 ring-1 ring-accent/40'
+                              : 'border-hairline bg-desk hover:border-hairline-strong'
+                          }`}
+                        >
+                          {/* Miniature hardware window preview */}
+                          <div
+                            className="mb-2 flex h-11 w-full overflow-hidden rounded-lg border border-black/15"
+                            style={{ backgroundColor: t.canvas }}
+                          >
+                            <div
+                              className="h-full w-4 shrink-0"
+                              style={{ backgroundColor: t.rail }}
+                            />
+                            <div className="flex flex-1 flex-col justify-between p-1.5">
+                              <div
+                                className="h-1.5 w-8 rounded-full opacity-80"
+                                style={{ backgroundColor: t.ink }}
+                              />
+                              <div className="flex items-center gap-1">
+                                <span
+                                  className="h-2.5 flex-1 rounded"
+                                  style={{ backgroundColor: t.desk }}
+                                />
+                                <span
+                                  className="h-2.5 w-2.5 rounded-full"
+                                  style={{ backgroundColor: accentColor }}
+                                />
+                              </div>
+                            </div>
+                          </div>
+                          <p className="text-[12.5px] font-semibold text-ink">{t.label}</p>
+                          <p className="text-[11px] text-muted">{t.tagline}</p>
+                        </button>
+                      );
+                    })}
                   </div>
-                  <input
-                    type="checkbox"
-                    checked={reduceMotion}
-                    onChange={(e) => setReduceMotion(e.target.checked)}
-                    className="mt-1 h-4 w-4 accent-[#e8482c]"
-                  />
                 </div>
-              </div>
 
-              <div className="flex items-start justify-between gap-3 rounded-xl border border-[#f3efe6]/[0.08] bg-[#1b1917] p-4">
                 <div>
-                  <p className="text-[14px] font-medium text-[#f3efe6]">
-                    Start Crate silently in System Tray when Windows starts
-                  </p>
-                  <p className="mt-0.5 text-[12.5px] text-[#a8a095]">
-                    Boots Crate with --minimized so Caddy, mobile sync, and Soulseek stay ready in the background.
-                  </p>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={launchAtStartup}
-                  disabled={startupMut.isPending}
-                  onChange={(e) => {
-                    const next = e.target.checked;
-                    setLaunchAtStartup(next);
-                    startupMut.mutate(next);
-                  }}
-                  className="mt-1 h-4 w-4 accent-[#e8482c]"
-                />
-              </div>
-            </div>
-          )}
-
-          {settingsTab === 'soulseek' && (
-            <div className="space-y-5">
-              <div className="rounded-xl border border-[#f3efe6]/[0.08] bg-[#1b1917] p-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <Server className="h-4.5 w-4.5 text-[#e8482c]" />
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <div className="flex items-center gap-2">
-                        <HardwareLed tone={ledTone} />
-                        <p className="text-[14.5px] font-medium text-[#f3efe6]">
-                          Soulseek Daemon (slskd)
-                        </p>
-                      </div>
-                      <p className="mt-0.5 font-mono-spec text-[12px] text-[#a8a095]">
-                        {!slskd?.installed
-                          ? 'SLSKD.EXE NOT FOUND'
-                          : slskd.paused_by_user
-                            ? 'PAUSED (SAFE TO OPEN NICOTINE+)'
-                            : slskd.logged_in
-                              ? `CONNECTED · PORT ${slskd.listen_port}`
-                              : slskd.running
-                                ? 'RUNNING (WAITING FOR LOGIN)'
-                                : 'STOPPED'}
-                      </p>
-                      <p
-                        className={`mt-0.5 font-mono-spec text-[12px] ${
-                          !slskd?.upnp_enabled
-                            ? 'text-[#6e675e]'
-                            : slskd.upnp_mapped
-                              ? 'text-[#5ea87a]'
-                              : slskd.upnp_error
-                                ? 'text-[#d98a36]'
-                                : 'text-[#a8a095]'
-                        }`}
-                      >
-                        {!slskd?.upnp_enabled
-                          ? 'UPNP DISABLED'
-                          : slskd.upnp_mapped
-                            ? `UPNP PORT ${slskd.listen_port} MAPPED`
-                            : slskd.upnp_error
-                              ? `UPNP FAILED: ${slskd.upnp_error}`
-                              : 'UPNP MAPPING PENDING…'}
+                      <h3 className="text-[14.5px] font-semibold text-ink">Accent Swatch</h3>
+                      <p className="mt-0.5 text-[12.5px] text-ink-2">
+                        Pick a preset or enter any custom hex; foreground ink auto-adapts.
                       </p>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => setAccentColor('#e8482c')}
+                      className="text-[12px] font-medium text-ink-2 hover:text-ink"
+                    >
+                      Reset default
+                    </button>
                   </div>
+                  <div className="mt-3 flex flex-wrap items-center gap-2.5">
+                    {ACCENT_PRESETS.map((sw) => {
+                      const active = accentColor.toLowerCase() === sw.hex;
+                      return (
+                        <button
+                          key={sw.id}
+                          type="button"
+                          onClick={() => setAccentColor(sw.hex)}
+                          className={`crate-press inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-[12px] font-medium ${
+                            active
+                              ? 'border-accent bg-accent/12 text-ink'
+                              : 'border-hairline bg-desk text-ink-2 hover:text-ink'
+                          }`}
+                        >
+                          <span
+                            className="h-3.5 w-3.5 rounded-full border border-black/20"
+                            style={{ backgroundColor: sw.hex }}
+                          />
+                          <span>{sw.label}</span>
+                        </button>
+                      );
+                    })}
+
+                    <div className="flex items-center gap-1.5 rounded-xl border border-hairline bg-canvas px-2.5 py-1">
+                      <input
+                        type="color"
+                        value={accentColor}
+                        onChange={(e) => setAccentColor(e.target.value)}
+                        aria-label="Custom accent color picker"
+                        className="h-5 w-5 cursor-pointer rounded border-0 bg-transparent p-0"
+                      />
+                      <input
+                        value={hexInput}
+                        onChange={(e) => {
+                          setHexInput(e.target.value);
+                          const norm = normalizeHexColor(e.target.value);
+                          if (norm) setAccentColor(norm);
+                        }}
+                        placeholder="#e8482c"
+                        className="w-20 bg-transparent font-mono-spec text-[12px] text-ink focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <h3 className="text-[14.5px] font-semibold text-ink">Spec Font Style</h3>
+                  <p className="mt-0.5 text-[12.5px] text-ink-2">
+                    Controls font family used strictly for codecs, speeds, counts, and paths.
+                  </p>
+                  <div className="mt-3 grid gap-2 sm:grid-cols-3">
+                    {SPEC_FONT_OPTIONS.map((opt) => {
+                      const active = specFontStyle === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setSpecFontStyle(opt.id as SpecFontStyle)}
+                          className={`crate-press rounded-xl border p-3 text-left ${
+                            active
+                              ? 'border-accent bg-accent/12 text-ink'
+                              : 'border-hairline bg-desk text-ink-2 hover:text-ink'
+                          }`}
+                        >
+                          <p className="text-[12.5px] font-semibold text-ink">{opt.label}</p>
+                          <p className="mt-1 text-[11.5px] text-muted">{opt.description}</p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <div className="flex items-baseline justify-between">
+                      <h3 className="text-[14px] font-semibold text-ink">UI Zoom</h3>
+                      <span className="font-mono-spec text-[12.5px] text-brass">{uiZoom}%</span>
+                    </div>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {UI_ZOOM_STEPS.map((step) => (
+                        <button
+                          key={step}
+                          type="button"
+                          onClick={() => setUiZoom(step)}
+                          className={`crate-press rounded-xl border px-3 py-1.5 font-mono-spec text-[12px] ${
+                            uiZoom === step
+                              ? 'border-accent/50 bg-accent/15 text-ink'
+                              : 'border-hairline bg-desk text-ink-2 hover:text-ink'
+                          }`}
+                        >
+                          {step}%
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <h3 className="text-[14px] font-semibold text-ink">UI Density</h3>
+                    <p className="mt-0.5 text-[12px] text-ink-2">Tightens track rows &amp; lists.</p>
+                    <div className="mt-2">
+                      <SegmentedControl<UiDensity>
+                        value={uiDensity}
+                        onChange={setUiDensity}
+                        options={[
+                          { value: 'comfortable', label: 'Comfortable' },
+                          { value: 'compact', label: 'Compact' },
+                        ]}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <div>
+                    <h3 className="text-[13.5px] font-semibold text-ink">Surface Grain</h3>
+                    <div className="mt-2">
+                      <SegmentedControl<GrainLevel>
+                        size="sm"
+                        value={grain}
+                        onChange={setGrain}
+                        options={[
+                          { value: 'off', label: 'Off' },
+                          { value: 'subtle', label: 'Subtle' },
+                          { value: 'tactile', label: 'Tactile' },
+                        ]}
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <h3 className="text-[13.5px] font-semibold text-ink">Card Size</h3>
+                    <div className="mt-2">
+                      <SegmentedControl<CardSize>
+                        size="sm"
+                        value={cardSize}
+                        onChange={setCardSize}
+                        options={[
+                          { value: 'compact', label: 'Compact' },
+                          { value: 'comfortable', label: 'Medium' },
+                          { value: 'large', label: 'Large' },
+                        ]}
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <h3 className="text-[13.5px] font-semibold text-ink">Default Shelf View</h3>
+                    <div className="mt-2">
+                      <SegmentedControl<ShelfViewMode>
+                        size="sm"
+                        value={defaultShelfView}
+                        onChange={setDefaultShelfView}
+                        options={[
+                          { value: 'albums', label: 'Albums' },
+                          { value: 'artists', label: 'Artists' },
+                        ]}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <ToggleRow
+                    label="Ambient Cover Glow"
+                    description="Tint album and artist headers softly from cover art colors."
+                    checked={ambientGlow}
+                    onChange={setAmbientGlow}
+                  />
+                  <ToggleRow
+                    label="Reduce Motion"
+                    description="Disable view transitions, hover lifts, and skeleton shimmer."
+                    checked={reduceMotion}
+                    onChange={setReduceMotion}
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* 2. DOWNLOADS & NAMING */}
+            {settingsTab === 'downloads' && (
+              <div className="space-y-6">
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <div>
+                    <h3 className="text-[13.5px] font-semibold text-ink">Concurrent Transfers</h3>
+                    <p className="mt-0.5 text-[12px] text-ink-2">Parallel peer slots (1–4).</p>
+                    <div className="mt-2">
+                      <SegmentedControl<'1' | '2' | '3' | '4'>
+                        size="sm"
+                        value={String(Math.min(4, Math.max(1, maxConcurrent))) as '1' | '2' | '3' | '4'}
+                        onChange={(v) => setMaxConcurrent(Number(v))}
+                        options={[
+                          { value: '1', label: '1' },
+                          { value: '2', label: '2' },
+                          { value: '3', label: '3' },
+                          { value: '4', label: '4' },
+                        ]}
+                      />
+                    </div>
+                  </div>
+
+                  <label className="block text-[13px]">
+                    <span className="font-semibold text-ink">Min Peer Speed (KB/s)</span>
+                    <span className="mt-0.5 block text-[11.5px] text-ink-2">
+                      0 = allow any speed
+                    </span>
+                    <input
+                      type="number"
+                      min={0}
+                      step={50}
+                      value={minSpeedKbps}
+                      onChange={(e) => setMinSpeedKbps(Math.max(0, Number(e.target.value) || 0))}
+                      className="mt-2 w-full rounded-xl border border-hairline bg-canvas px-3 py-2 font-mono-spec text-[13px] text-ink focus:border-accent/50 focus:outline-none"
+                    />
+                  </label>
+
+                  <div>
+                    <h3 className="text-[13.5px] font-semibold text-ink">Auto-Clear Done</h3>
+                    <p className="mt-0.5 text-[12px] text-ink-2">Prune completed Deck rows.</p>
+                    <select
+                      value={autoClearMins}
+                      onChange={(e) => setAutoClearMins(Number(e.target.value))}
+                      className="mt-2 h-9.5 w-full rounded-xl border border-hairline bg-canvas px-3 text-[13px] text-ink focus:border-accent/50 focus:outline-none"
+                    >
+                      <option value={0}>Never (Keep all)</option>
+                      <option value={30}>After 30 minutes</option>
+                      <option value={120}>After 2 hours</option>
+                      <option value={1440}>After 24 hours</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-hairline bg-desk/50 p-4 space-y-3">
+                  <div>
+                    <h3 className="text-[14px] font-semibold text-ink">Imported Filename Template</h3>
+                    <p className="mt-0.5 text-[12px] text-ink-2">
+                      Tokens: <span className="font-mono-spec text-ink">{'{track}'}</span>,{' '}
+                      <span className="font-mono-spec text-ink">{'{title}'}</span>,{' '}
+                      <span className="font-mono-spec text-ink">{'{artist}'}</span>,{' '}
+                      <span className="font-mono-spec text-ink">{'{album}'}</span>
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {FILENAME_PRESETS.map((p) => (
+                      <button
+                        key={p.value}
+                        type="button"
+                        onClick={() => setFilenameTemplate(p.value)}
+                        className={`crate-press rounded-lg border px-2.5 py-1 text-[12px] ${
+                          filenameTemplate === p.value
+                            ? 'border-accent/50 bg-accent/15 font-medium text-ink'
+                            : 'border-hairline bg-rail text-ink-2 hover:text-ink'
+                        }`}
+                      >
+                        {p.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <input
+                      value={filenameTemplate}
+                      onChange={(e) => setFilenameTemplate(e.target.value)}
+                      placeholder="{track} - {title}"
+                      className="rounded-xl border border-hairline bg-canvas px-3.5 py-2 font-mono-spec text-[13px] text-ink focus:border-accent/50 focus:outline-none"
+                    />
+                    <div className="flex items-center rounded-xl border border-hairline bg-canvas px-3.5 py-2">
+                      <span className="truncate font-mono-spec text-[12.5px] text-sage">
+                        {renderTemplatePreview(filenameTemplate)}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end gap-3">
+                  {savedNotice === 'downloads' && (
+                    <span className="inline-flex items-center gap-1 text-[12.5px] text-sage">
+                      <Check className="h-3.5 w-3.5" /> Saved download settings
+                    </span>
+                  )}
                   <button
                     type="button"
-                    onClick={() => pauseMut.mutate()}
+                    disabled={patchMut.isPending}
+                    onClick={() =>
+                      patchMut.mutate({
+                        max_concurrent_downloads: maxConcurrent,
+                        min_peer_speed_kbps: minSpeedKbps,
+                        auto_clear_completed_mins: autoClearMins,
+                        filename_template: filenameTemplate.trim() || '{track} - {title}',
+                        _section: 'downloads',
+                      })
+                    }
+                    className="crate-press inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-[13px] font-medium text-accent-ink hover:bg-accent/90"
+                  >
+                    <Save className="h-3.5 w-3.5" />
+                    Save Transfers &amp; Naming
+                  </button>
+                </div>
+
+                {/* Blocked / Cooled-down Peers Manager */}
+                <div className="border-t border-hairline pt-5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h3 className="flex items-center gap-1.5 text-[14px] font-semibold text-ink">
+                        <ShieldAlert className="h-4 w-4 text-amber" />
+                        Cooled-Down &amp; Flagged Peers ({cooledPeers.length})
+                      </h3>
+                      <p className="text-[12px] text-ink-2">
+                        Peers placed on 30-minute cooldown after rejections, stalls, or bad DSP.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void refetchPeers()}
+                      className="crate-press inline-flex items-center gap-1 rounded-lg border border-hairline bg-desk px-2.5 py-1 text-[12px] text-ink-2 hover:text-ink"
+                    >
+                      <RefreshCw className="h-3 w-3" />
+                      Refresh
+                    </button>
+                  </div>
+
+                  {cooledPeers.length === 0 ? (
+                    <p className="mt-3 rounded-xl border border-hairline bg-desk/40 px-4 py-3 text-[12.5px] text-muted">
+                      No cooled-down or flagged peers recorded right now.
+                    </p>
+                  ) : (
+                    <div className="mt-3 max-h-56 divide-y divide-hairline overflow-y-auto rounded-xl border border-hairline bg-desk/50">
+                      {cooledPeers.map((peer) => (
+                        <div
+                          key={peer.username}
+                          className="flex items-center justify-between gap-3 px-3.5 py-2.5"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="truncate font-mono-spec text-[12.5px] font-medium text-ink">
+                                {peer.username}
+                              </span>
+                              {peer.is_cooled_down && (
+                                <span className="rounded bg-accent/15 px-1.5 py-0.5 text-[10.5px] font-medium text-accent">
+                                  Cooldown
+                                </span>
+                              )}
+                            </div>
+                            <p className="mt-0.5 font-mono-spec text-[11px] text-muted">
+                              ok:{peer.completed_count} · rej:{peer.reject_count} · stall:{peer.stall_count} · fake:{peer.fake_count}
+                              {peer.avg_speed_bps > 0 ? ` · ${formatSpeed(peer.avg_speed_bps)}` : ''}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={unblockPeerMut.isPending}
+                            onClick={() => unblockPeerMut.mutate(peer.username)}
+                            className="crate-press inline-flex shrink-0 items-center gap-1 rounded-lg border border-hairline bg-rail px-2.5 py-1 text-[12px] font-medium text-ink hover:bg-hover"
+                          >
+                            <RotateCcw className="h-3 w-3" />
+                            Unblock
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* 3. SOULSEEK & SHARES */}
+            {settingsTab === 'soulseek' && (
+              <div className="space-y-5">
+                {/* Live Daemon + UPnP Telemetry */}
+                <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-hairline bg-desk p-4">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <HardwareLed tone={ledTone} />
+                      <span className="text-[14px] font-semibold text-ink">
+                        {slskd?.logged_in
+                          ? 'Connected to Soulseek'
+                          : slskd?.paused_by_user
+                            ? 'Paused for Nicotine+'
+                            : slskd?.running
+                              ? 'Connecting…'
+                              : 'Daemon Offline'}
+                      </span>
+                    </div>
+                    <p className="text-[12px] text-ink-2">
+                      {slskd?.shared_directories?.length
+                        ? `Sharing ${slskd.shared_directories.length} director${slskd.shared_directories.length === 1 ? 'y' : 'ies'}`
+                        : 'Configure credentials below to start slskd.'}
+                    </p>
+                    <p
+                      className={`font-mono-spec text-[11.5px] ${
+                        !slskd?.upnp_enabled
+                          ? 'text-muted'
+                          : slskd?.upnp_mapped
+                            ? 'text-sage'
+                            : slskd?.upnp_error
+                              ? 'text-amber'
+                              : 'text-ink-2'
+                      }`}
+                    >
+                      PORT {slskd?.listen_port ?? listenPort} · UPnP:{' '}
+                      {!slskd?.upnp_enabled
+                        ? 'Disabled'
+                        : slskd?.upnp_mapped
+                          ? 'Mapped'
+                          : slskd?.upnp_error
+                            ? `Unmapped (${slskd.upnp_error})`
+                            : 'Pending'}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
                     disabled={pauseMut.isPending}
-                    className={`crate-press inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 font-mono-spec text-[12px] uppercase ${
-                      slskd?.paused_by_user
-                        ? 'bg-[#5ea87a] text-[#0e0d0c] hover:brightness-110'
-                        : 'border border-[#f3efe6]/[0.08] bg-[#151412] text-[#f3efe6] hover:bg-[#24211e]'
-                    }`}
+                    onClick={() => pauseMut.mutate()}
+                    className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-hairline bg-rail px-3.5 py-2 text-[12.5px] font-medium text-ink hover:bg-hover"
                   >
                     {slskd?.paused_by_user ? (
                       <>
-                        <Play className="h-3.5 w-3.5" /> Resume Engine
+                        <Play className="h-3.5 w-3.5 text-sage" />
+                        Resume Daemon
                       </>
                     ) : (
                       <>
-                        <Pause className="h-3.5 w-3.5" /> Pause for Nicotine+
+                        <Pause className="h-3.5 w-3.5 text-amber" />
+                        Pause for Nicotine+
                       </>
                     )}
                   </button>
                 </div>
-                {slskd?.error && <p className="mt-2.5 text-[12.5px] text-[#e8482c]">{slskd.error}</p>}
-              </div>
 
-              <div className="grid gap-4 sm:grid-cols-2">
-                <label className="block font-mono-spec text-[12px] uppercase text-[#a8a095]">
-                  Soulseek Username
-                  <input
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    className="mt-1.5 w-full rounded-xl border border-[#f3efe6]/[0.08] bg-[#0e0d0c] px-3 py-2 text-[14px] normal-case text-[#f3efe6] focus:border-[#e8482c]/50 focus:outline-none"
-                  />
-                </label>
-                <label className="block font-mono-spec text-[12px] uppercase text-[#a8a095]">
-                  Soulseek Password {settings?.has_soulseek_password ? '(SAVED)' : ''}
-                  <input
-                    type="password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder={settings?.has_soulseek_password ? '••••••••' : 'Enter password'}
-                    className="mt-1.5 w-full rounded-xl border border-[#f3efe6]/[0.08] bg-[#0e0d0c] px-3 py-2 text-[14px] normal-case text-[#f3efe6] focus:border-[#e8482c]/50 focus:outline-none"
-                  />
-                </label>
-                <label className="block font-mono-spec text-[12px] uppercase text-[#a8a095]">
-                  Listen Port (TCP Forwarded)
-                  <input
-                    type="number"
-                    value={listenPort}
-                    onChange={(e) => setListenPort(Number(e.target.value))}
-                    className="mt-1.5 w-full rounded-xl border border-[#f3efe6]/[0.08] bg-[#0e0d0c] px-3 py-2 font-mono-spec text-[14px] text-[#f3efe6] focus:border-[#e8482c]/50 focus:outline-none"
-                  />
-                </label>
-              </div>
-
-              <div className="space-y-2.5 text-[13.5px] text-[#f3efe6]">
-                <label className="flex items-center gap-2.5">
-                  <input
-                    type="checkbox"
-                    checked={upnp}
-                    onChange={(e) => setUpnp(e.target.checked)}
-                    className="h-4 w-4 accent-[#e8482c]"
-                  />
-                  Enable UPnP automatic port forwarding
-                </label>
-                <label className="flex items-center gap-2.5">
-                  <input
-                    type="checkbox"
-                    checked={preferHires}
-                    onChange={(e) => setPreferHires(e.target.checked)}
-                    className="h-4 w-4 accent-[#e8482c]"
-                  />
-                  Prefer verified 24-bit Hi-Res masters when confirmed by swarm
-                </label>
-                <label className="flex items-center gap-2.5">
-                  <input
-                    type="checkbox"
-                    checked={allowLossy}
-                    onChange={(e) => setAllowLossy(e.target.checked)}
-                    className="h-4 w-4 accent-[#e8482c]"
-                  />
-                  Allow 320k/lossy fallback only when zero lossless exists
-                </label>
-                <label className="flex items-center gap-2.5">
-                  <input
-                    type="checkbox"
-                    checked={manualSource}
-                    onChange={(e) => setManualSource(e.target.checked)}
-                    className="h-4 w-4 accent-[#e8482c]"
-                  />
-                  Ask me which peer to download (Pick Source instead of auto-picking fastest peer)
-                </label>
-                <label className="flex items-center gap-2.5">
-                  <input
-                    type="checkbox"
-                    checked={fetchLyricsOnImport}
-                    onChange={(e) => setFetchLyricsOnImport(e.target.checked)}
-                    className="h-4 w-4 accent-[#e8482c]"
-                  />
-                  Auto-fetch synced .lrc lyrics via LRCLIB on import (never overwrites existing .lrc / .elrc)
-                </label>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#f3efe6]/[0.08] bg-[#1b1917] p-3.5">
-                <div>
-                  <p className="font-mono-spec text-[12px] uppercase text-[#f3efe6]">
-                    Forensics Policy (~19.8 kHz Cutoff)
-                  </p>
-                  <p className="mt-0.5 text-[12px] text-[#a8a095]">
-                    {forensicsMode === 'smart'
-                      ? 'Smart: Auto-import verified FLACs with ~19.8 kHz roll-off (MD5 valid or swarm consensus); still blocks 128k fakes & padded 24-bit.'
-                      : 'Strict: Pause ~19.8 kHz cutoffs as Suspect for manual 1-click review.'}
-                  </p>
+                {/* Credentials & Port */}
+                <div className="grid gap-3.5 sm:grid-cols-2">
+                  <label className="block text-[12.5px]">
+                    <span className="font-medium text-ink-2">Soulseek Username</span>
+                    <input
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value)}
+                      className="mt-1.5 w-full rounded-xl border border-hairline bg-canvas px-3.5 py-2 text-[13.5px] text-ink focus:border-accent/50 focus:outline-none"
+                    />
+                  </label>
+                  <label className="block text-[12.5px]">
+                    <span className="font-medium text-ink-2">
+                      Password {settings?.has_soulseek_password ? '(stored)' : ''}
+                    </span>
+                    <input
+                      type="password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder={settings?.has_soulseek_password ? '••••••••' : 'Enter password'}
+                      className="mt-1.5 w-full rounded-xl border border-hairline bg-canvas px-3.5 py-2 text-[13.5px] text-ink focus:border-accent/50 focus:outline-none"
+                    />
+                  </label>
                 </div>
-                <SegmentedControl<'smart' | 'strict'>
-                  size="sm"
-                  value={forensicsMode}
-                  onChange={setForensicsMode}
-                  options={[
-                    { value: 'smart', label: 'Smart (Recommended)' },
-                    { value: 'strict', label: 'Strict' },
-                  ]}
-                />
-              </div>
 
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => saveMut.mutate()}
-                  disabled={saveMut.isPending}
-                  className="crate-press inline-flex items-center gap-2 rounded-xl bg-[#e8482c] px-4 py-2 font-mono-spec text-[12px] font-medium uppercase text-[#f3efe6] hover:bg-[#d63b20] disabled:opacity-50"
-                >
-                  <Save className="h-3.5 w-3.5" />
-                  {saveMut.isPending ? 'Saving…' : 'Save & Apply'}
-                </button>
-                {savedNotice && (
-                  <span className="inline-flex items-center gap-1 font-mono-spec text-[12px] text-[#5ea87a]">
-                    <Check className="h-3.5 w-3.5" /> Settings saved
-                  </span>
-                )}
-              </div>
-            </div>
-          )}
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="block text-[12.5px]">
+                    <span className="font-medium text-ink-2">Listen Port</span>
+                    <input
+                      type="number"
+                      value={listenPort}
+                      onChange={(e) => setListenPort(Number(e.target.value) || 50300)}
+                      className="mt-1.5 w-full rounded-xl border border-hairline bg-canvas px-3.5 py-2 font-mono-spec text-[13.5px] text-ink focus:border-accent/50 focus:outline-none"
+                    />
+                  </label>
+                  <ToggleRow
+                    label="Auto UPnP Port Forwarding"
+                    description="Open listen port on your router for reachable peer transfers."
+                    checked={upnp}
+                    onChange={setUpnp}
+                  />
+                </div>
 
-          {settingsTab === 'remote' && (
-            <div className="space-y-5">
-              <div className="flex items-start justify-between gap-4 rounded-xl border border-[#f3efe6]/[0.08] bg-[#1b1917] p-4">
-                <div className="flex items-start gap-3">
-                  <Smartphone className="mt-0.5 h-5 w-5 shrink-0 text-[#e8482c]" />
-                  <div>
-                    <p className="text-[14.5px] font-medium text-[#f3efe6]">
-                      Remote Companion Access (Caddy + Android APK)
-                    </p>
-                    <p className="mt-0.5 text-[12.5px] text-[#a8a095]">
-                      Loopback requests on this PC bypass auth automatically. Any request arriving via Caddy requires the pairing token below.
-                    </p>
+                <div className="grid gap-2.5 sm:grid-cols-3">
+                  <ToggleRow
+                    label="Prefer 24-Bit Hi-Res"
+                    description="Target 24/96 when swarm offers it."
+                    checked={preferHires}
+                    onChange={setPreferHires}
+                  />
+                  <ToggleRow
+                    label="Allow Lossy Fallback"
+                    description="Grab 320k MP3 when no lossless exists."
+                    checked={allowLossy}
+                    onChange={setAllowLossy}
+                  />
+                  <ToggleRow
+                    label="Ask Source on Grab"
+                    description="Open Pick Source instead of auto-grab."
+                    checked={manualSource}
+                    onChange={setManualSource}
+                  />
+                </div>
+
+                <div>
+                  <h3 className="text-[13.5px] font-semibold text-ink">Spectral Forensics Policy</h3>
+                  <p className="mt-0.5 text-[12px] text-ink-2">
+                    Smart mode accepts ~19.8 kHz FLAC masters with valid MD5 or peer consensus while blocking 128k transcodes and fake 24-bit upsamples.
+                  </p>
+                  <div className="mt-2">
+                    <SegmentedControl<'smart' | 'strict'>
+                      value={forensicsMode}
+                      onChange={setForensicsMode}
+                      options={[
+                        { value: 'smart', label: 'Smart (Recommended)' },
+                        { value: 'strict', label: 'Strict (Pause ~19.8k)' },
+                      ]}
+                    />
                   </div>
                 </div>
-                <label className="flex shrink-0 items-center gap-2 font-mono-spec text-[12px] uppercase text-[#f3efe6]">
-                  <input
-                    type="checkbox"
-                    checked={remoteAccessEnabled}
-                    onChange={(e) => {
-                      const next = e.target.checked;
-                      setRemoteAccessEnabled(next);
-                      remoteSaveMut.mutate({ remote_access_enabled: next });
-                    }}
-                    className="h-4 w-4 accent-[#e8482c]"
-                  />
-                  Enabled
-                </label>
-              </div>
 
-              <div className="rounded-xl border border-[#f3efe6]/[0.08] bg-[#1b1917] p-4">
-                <label className="block font-mono-spec text-[12px] uppercase text-[#a8a095]">
-                  Caddy Public URL
-                  <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+                {/* Excluded Share Folders */}
+                <div className="rounded-xl border border-hairline bg-desk/50 p-4 space-y-3">
+                  <div>
+                    <h3 className="text-[13.5px] font-semibold text-ink">
+                      Excluded Share Folders
+                    </h3>
+                    <p className="mt-0.5 text-[12px] text-ink-2">
+                      Subfolders under your Music library omitted from your Soulseek slskd share list.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {excludedShares.length === 0 ? (
+                      <span className="text-[12px] text-muted">No excluded share folders</span>
+                    ) : (
+                      excludedShares.map((dir) => (
+                        <span
+                          key={dir}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-rail px-2.5 py-1 font-mono-spec text-[12px] text-ink"
+                        >
+                          {dir}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExcludedShares((prev) => prev.filter((x) => x !== dir))
+                            }
+                            className="text-muted hover:text-accent"
+                            aria-label={`Remove ${dir}`}
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </span>
+                      ))
+                    )}
+                  </div>
+                  <div className="flex gap-2">
                     <input
-                      value={remotePublicUrl}
-                      onChange={(e) => setRemotePublicUrl(e.target.value)}
-                      placeholder="https://crate.yourdomain.com"
-                      className="min-w-0 flex-1 rounded-xl border border-[#f3efe6]/[0.08] bg-[#0e0d0c] px-3.5 py-2 text-[14px] normal-case text-[#f3efe6] placeholder:text-[#6e675e] focus:border-[#e8482c]/50 focus:outline-none"
+                      value={newShareInput}
+                      onChange={(e) => setNewShareInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && newShareInput.trim()) {
+                          e.preventDefault();
+                          const v = newShareInput.trim();
+                          if (!excludedShares.includes(v)) {
+                            setExcludedShares((prev) => [...prev, v]);
+                          }
+                          setNewShareInput('');
+                        }
+                      }}
+                      placeholder="Folder name (e.g. .incoming, Private)"
+                      className="min-w-0 flex-1 rounded-xl border border-hairline bg-canvas px-3 py-1.5 text-[13px] text-ink focus:border-accent/50 focus:outline-none"
                     />
                     <button
                       type="button"
-                      onClick={() => remoteSaveMut.mutate({ remote_public_url: remotePublicUrl })}
-                      disabled={remoteSaveMut.isPending}
-                      className="crate-press inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#e8482c] px-4 py-2 font-mono-spec text-[12px] font-medium uppercase text-[#f3efe6] hover:bg-[#d63b20] disabled:opacity-50"
+                      onClick={() => {
+                        const v = newShareInput.trim();
+                        if (v && !excludedShares.includes(v)) {
+                          setExcludedShares((prev) => [...prev, v]);
+                        }
+                        setNewShareInput('');
+                      }}
+                      className="crate-press inline-flex items-center gap-1 rounded-xl border border-hairline bg-rail px-3 py-1.5 text-[12.5px] font-medium text-ink hover:bg-hover"
                     >
-                      <Save className="h-3.5 w-3.5" />
-                      {remoteSaveMut.isPending ? 'Saving…' : 'Save URL'}
+                      <Plus className="h-3.5 w-3.5" />
+                      Add
                     </button>
                   </div>
-                </label>
-                {remoteSavedNotice && (
-                  <p className="mt-2 inline-flex items-center gap-1 font-mono-spec text-[12px] text-[#5ea87a]">
-                    <Check className="h-3.5 w-3.5" /> Remote URL updated &amp; CORS refreshed
-                  </p>
-                )}
-              </div>
+                </div>
 
-              <div className="grid gap-4 sm:grid-cols-[240px_minmax(0,1fr)]">
-                <div className="flex flex-col items-center justify-center rounded-xl border border-[#f3efe6]/[0.08] bg-[#1b1917] p-4">
-                  {qrSvg ? (
-                    <div
-                      className="overflow-hidden rounded-xl bg-[#f3efe6] p-2 shadow-inner [&>svg]:h-48 [&>svg]:w-48"
-                      dangerouslySetInnerHTML={{ __html: qrSvg }}
-                    />
-                  ) : (
-                    <div className="flex h-48 w-48 items-center justify-center rounded-xl bg-[#0e0d0c] text-center font-mono-spec text-[12px] text-[#6e675e]">
-                      Loading pairing QR…
-                    </div>
+                <div className="flex items-center justify-end gap-3">
+                  {savedNotice === 'soulseek' && (
+                    <span className="inline-flex items-center gap-1 text-[12.5px] text-sage">
+                      <Check className="h-3.5 w-3.5" /> Saved &amp; synced slskd
+                    </span>
                   )}
-                  <p className="mt-2.5 text-center font-mono-spec text-[11.5px] uppercase text-[#a8a095]">
-                    Scan in Crate Android
-                  </p>
-                  {!effectiveRemoteUrl && (
-                    <p className="mt-1 text-center text-[11.5px] text-[#d98a36]">
-                      Set your Caddy HTTPS URL above before scanning away from home.
-                    </p>
+                  <button
+                    type="button"
+                    disabled={patchMut.isPending}
+                    onClick={() =>
+                      patchMut.mutate({
+                        soulseek_username: username,
+                        ...(password ? { soulseek_password: password } : {}),
+                        listen_port: listenPort,
+                        upnp_enabled: upnp,
+                        allow_lossy_fallback: allowLossy,
+                        prefer_hires_24bit: preferHires,
+                        manual_source_selection: manualSource,
+                        forensics_mode: forensicsMode,
+                        excluded_share_dirs: excludedShares,
+                        _section: 'soulseek',
+                      })
+                    }
+                    className="crate-press inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-[13px] font-medium text-accent-ink hover:bg-accent/90 disabled:opacity-50"
+                  >
+                    <Save className="h-3.5 w-3.5" />
+                    Save Soulseek Settings
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* 4. PHONE & REMOTE */}
+            {settingsTab === 'remote' && (
+              <div className="space-y-5">
+                <ToggleRow
+                  label="Allow Caddy Remote Connections"
+                  description="Require bearer token on proxied requests while keeping localhost zero-friction."
+                  checked={remoteAccessEnabled}
+                  onChange={(checked) => {
+                    setRemoteAccessEnabled(checked);
+                    patchMut.mutate({ remote_access_enabled: checked, _section: 'remote' });
+                  }}
+                />
+
+                <div className="rounded-xl border border-hairline bg-desk/50 p-4 space-y-3">
+                  <label className="block text-[12.5px]">
+                    <span className="font-medium text-ink-2">Public Caddy HTTPS URL</span>
+                    <div className="mt-1.5 flex gap-2">
+                      <input
+                        value={remotePublicUrl}
+                        onChange={(e) => setRemotePublicUrl(e.target.value)}
+                        placeholder="https://crate.yourdomain.com"
+                        className="min-w-0 flex-1 rounded-xl border border-hairline bg-canvas px-3.5 py-2 font-mono-spec text-[13px] text-ink focus:border-accent/50 focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        disabled={patchMut.isPending}
+                        onClick={() =>
+                          patchMut.mutate({
+                            remote_public_url: remotePublicUrl.trim(),
+                            _section: 'remote',
+                          })
+                        }
+                        className="crate-press inline-flex items-center gap-1.5 rounded-xl bg-accent px-3.5 py-2 text-[12.5px] font-medium text-accent-ink hover:bg-accent/90"
+                      >
+                        <Save className="h-3.5 w-3.5" />
+                        Save URL
+                      </button>
+                    </div>
+                  </label>
+                  {savedNotice === 'remote' && (
+                    <p className="text-[12px] text-sage">Saved remote configuration</p>
                   )}
                 </div>
 
-                <div className="space-y-3 rounded-xl border border-[#f3efe6]/[0.08] bg-[#1b1917] p-4">
-                  <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 font-mono-spec text-[12px] uppercase text-[#a8a095]">
-                        <KeyRound className="h-3.5 w-3.5 text-[#d4a853]" /> Access Token
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setShowToken((v) => !v)}
-                          className="crate-press rounded-lg border border-[#f3efe6]/[0.08] bg-[#151412] px-2 py-1 font-mono-spec text-[11px] uppercase text-[#a8a095] hover:text-[#f3efe6]"
-                        >
-                          {showToken ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => pairing?.token && copyText('token', pairing.token)}
-                          disabled={!pairing?.token}
-                          className="crate-press inline-flex items-center gap-1 rounded-lg border border-[#f3efe6]/[0.08] bg-[#151412] px-2.5 py-1 font-mono-spec text-[11px] uppercase text-[#f3efe6] hover:bg-[#24211e]"
-                        >
-                          {copiedKey === 'token' ? (
-                            <Check className="h-3 w-3 text-[#5ea87a]" />
-                          ) : (
-                            <Copy className="h-3 w-3" />
-                          )}
-                          {copiedKey === 'token' ? 'Copied' : 'Copy'}
-                        </button>
-                      </div>
-                    </div>
-                    <p className="mt-1.5 truncate rounded-lg border border-[#f3efe6]/[0.08] bg-[#0e0d0c] px-3 py-2 font-mono-spec text-[12.5px] text-[#f3efe6]">
-                      {pairing?.token
-                        ? showToken
-                          ? pairing.token
-                          : `${pairing.token.slice(0, 6)}••••••••••••••••••••${pairing.token.slice(-4)}`
-                        : '—'}
-                    </p>
+                {/* Pairing QR + Token */}
+                <div className="grid gap-5 rounded-xl border border-hairline bg-desk/50 p-4 sm:grid-cols-[200px_1fr]">
+                  <div className="flex flex-col items-center justify-center rounded-xl bg-white p-3">
+                    {qrSvg ? (
+                      <div
+                        className="h-44 w-44 [&>svg]:h-full [&>svg]:w-full"
+                        dangerouslySetInnerHTML={{ __html: qrSvg }}
+                      />
+                    ) : (
+                      <Loader2 className="h-6 w-6 animate-spin text-zinc-500" />
+                    )}
                   </div>
 
-                  <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono-spec text-[12px] uppercase text-[#a8a095]">
-                        Pairing Payload (JSON)
+                  <div className="min-w-0 space-y-3">
+                    <div className="flex items-center gap-1.5 text-[13px] font-semibold text-ink">
+                      <KeyRound className="h-4 w-4 text-brass" />
+                      <span>Android Companion Pairing</span>
+                    </div>
+                    <p className="text-[12.5px] text-ink-2">
+                      Scan this QR code from the Crate Android APK (or paste the pairing JSON).
+                    </p>
+
+                    <div className="flex items-center gap-2 rounded-xl border border-hairline bg-canvas px-3 py-2">
+                      <span className="min-w-0 flex-1 truncate font-mono-spec text-[12px] text-ink">
+                        {pairing
+                          ? showToken
+                            ? pairing.token
+                            : '•'.repeat(24)
+                          : 'Loading token…'}
                       </span>
                       <button
                         type="button"
-                        onClick={() => pairingPayload && copyText('code', pairingPayload)}
-                        disabled={!pairingPayload}
-                        className="crate-press inline-flex items-center gap-1 rounded-lg border border-[#f3efe6]/[0.08] bg-[#151412] px-2.5 py-1 font-mono-spec text-[11px] uppercase text-[#f3efe6] hover:bg-[#24211e]"
+                        onClick={() => setShowToken((v) => !v)}
+                        className="text-ink-2 hover:text-ink"
+                        aria-label="Toggle token visibility"
                       >
-                        {copiedKey === 'code' ? (
-                          <Check className="h-3 w-3 text-[#5ea87a]" />
-                        ) : (
-                          <Copy className="h-3 w-3" />
-                        )}
-                        {copiedKey === 'code' ? 'Copied' : 'Copy Pairing Code'}
+                        {showToken ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                      </button>
+                      {pairing && (
+                        <button
+                          type="button"
+                          onClick={() => copyText('token', pairing.token)}
+                          className="inline-flex items-center gap-1 text-[12px] font-medium text-accent"
+                        >
+                          <Copy className="h-3.5 w-3.5" />
+                          {copiedKey === 'token' ? 'Copied' : 'Token'}
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      {pairingPayload && (
+                        <button
+                          type="button"
+                          onClick={() => copyText('code', pairingPayload)}
+                          className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-hairline bg-rail px-3 py-1.5 text-[12px] font-medium text-ink hover:bg-hover"
+                        >
+                          <Copy className="h-3.5 w-3.5" />
+                          {copiedKey === 'code' ? 'Copied JSON' : 'Copy Pairing JSON'}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={regenTokenMut.isPending}
+                        onClick={() => regenTokenMut.mutate()}
+                        className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-amber/35 bg-amber/10 px-3 py-1.5 text-[12px] font-medium text-amber hover:bg-amber/20"
+                      >
+                        <RefreshCw className="h-3.5 w-3.5" />
+                        Regenerate Token
                       </button>
                     </div>
-                    <p className="mt-1.5 truncate rounded-lg border border-[#f3efe6]/[0.08] bg-[#0e0d0c] px-3 py-2 font-mono-spec text-[12px] text-[#a8a095]">
-                      {pairingPayload || 'Loading…'}
-                    </p>
                   </div>
+                </div>
 
-                  <div className="flex items-center justify-between gap-2 border-t border-[#f3efe6]/[0.08] pt-3">
-                    <p className="text-[12px] text-[#6e675e]">
-                      Rotating the token immediately disconnects existing paired phones.
-                    </p>
+                {/* Caddyfile Snippet */}
+                <div className="rounded-xl border border-hairline bg-desk/50 p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[13px] font-semibold text-ink">Caddyfile Snippet</p>
                     <button
                       type="button"
-                      onClick={() => regenTokenMut.mutate()}
-                      disabled={regenTokenMut.isPending}
-                      className="crate-press shrink-0 rounded-xl border border-[#e8482c]/40 bg-[#e8482c]/10 px-3 py-1.5 font-mono-spec text-[11.5px] uppercase text-[#e8482c] hover:bg-[#e8482c]/20"
+                      onClick={() => copyText('caddy', caddySnippet)}
+                      className="crate-press inline-flex items-center gap-1 text-[12px] font-medium text-accent"
                     >
-                      {regenTokenMut.isPending ? 'Rotating…' : 'Regenerate Token'}
+                      <Copy className="h-3.5 w-3.5" />
+                      {copiedKey === 'caddy' ? 'Copied' : 'Copy snippet'}
+                    </button>
+                  </div>
+                  <pre className="mt-2 overflow-x-auto rounded-xl border border-hairline bg-canvas p-3 font-mono-spec text-[12px] text-ink-2">
+                    {caddySnippet}
+                  </pre>
+                </div>
+              </div>
+            )}
+
+            {/* 5. LIBRARY & SYSTEM */}
+            {settingsTab === 'system' && (
+              <div className="space-y-5">
+                <div className="rounded-xl border border-hairline bg-desk/50 p-4 space-y-3">
+                  <h3 className="text-[14px] font-semibold text-ink">Music Library Location</h3>
+                  <div className="flex flex-wrap gap-2">
+                    <input
+                      value={libraryPath}
+                      onChange={(e) => setLibraryPath(e.target.value)}
+                      className="min-w-0 flex-1 rounded-xl border border-hairline bg-canvas px-3.5 py-2 font-mono-spec text-[13px] text-ink focus:border-accent/50 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      disabled={pickFolderMut.isPending}
+                      onClick={() => pickFolderMut.mutate()}
+                      className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-hairline bg-rail px-3.5 py-2 text-[12.5px] font-medium text-ink hover:bg-hover"
+                    >
+                      <FolderOpen className="h-3.5 w-3.5 text-brass" />
+                      Browse Folder…
+                    </button>
+                    <button
+                      type="button"
+                      disabled={patchMut.isPending}
+                      onClick={() =>
+                        patchMut.mutate({
+                          library_path: libraryPath.trim(),
+                          _section: 'system',
+                        })
+                      }
+                      className="crate-press inline-flex items-center gap-1.5 rounded-xl bg-accent px-3.5 py-2 text-[12.5px] font-medium text-accent-ink hover:bg-accent/90"
+                    >
+                      <Save className="h-3.5 w-3.5" />
+                      Apply Path
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                    <button
+                      type="button"
+                      disabled={scanMut.isPending}
+                      onClick={() => scanMut.mutate()}
+                      className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-hairline bg-rail px-3.5 py-2 text-[12.5px] font-medium text-ink hover:bg-hover"
+                    >
+                      <RefreshCw className={`h-3.5 w-3.5 ${scanMut.isPending ? 'animate-spin' : ''}`} />
+                      {scanMut.isPending ? 'Scanning Disk…' : 'Rescan Library Now'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={cleanupStagingMut.isPending}
+                      onClick={() => cleanupStagingMut.mutate()}
+                      className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-hairline bg-rail px-3.5 py-2 text-[12.5px] font-medium text-ink-2 hover:bg-hover hover:text-ink"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Clean Staging (.incoming)
+                    </button>
+                    {stagingNotice && (
+                      <span className="font-mono-spec text-[12px] text-sage">{stagingNotice}</span>
+                    )}
+                    {savedNotice === 'system' && (
+                      <span className="inline-flex items-center gap-1 text-[12px] text-sage">
+                        <Check className="h-3.5 w-3.5" /> Saved
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Local-Only Folders */}
+                <div className="rounded-xl border border-hairline bg-desk/50 p-4 space-y-3">
+                  <div>
+                    <h3 className="text-[14px] font-semibold text-ink">Local-Only / Ignored Folders</h3>
+                    <p className="mt-0.5 text-[12px] text-ink-2">
+                      Artists or folders matching these names never flag missing tracks (great for Vault, leaks &amp; DJ edits).
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {localOnlyFolders.length === 0 ? (
+                      <span className="text-[12px] text-muted">None configured</span>
+                    ) : (
+                      localOnlyFolders.map((folder) => (
+                        <span
+                          key={folder}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-rail px-2.5 py-1 font-mono-spec text-[12px] text-ink"
+                        >
+                          {folder}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = localOnlyFolders.filter((x) => x !== folder);
+                              setLocalOnlyFolders(next);
+                              patchMut.mutate({ local_only_folders: next, _section: 'system' });
+                            }}
+                            className="text-muted hover:text-accent"
+                            aria-label={`Remove ${folder}`}
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </span>
+                      ))
+                    )}
+                  </div>
+                  <div className="flex gap-2">
+                    <input
+                      value={newLocalOnlyInput}
+                      onChange={(e) => setNewLocalOnlyInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && newLocalOnlyInput.trim()) {
+                          e.preventDefault();
+                          const v = newLocalOnlyInput.trim();
+                          if (!localOnlyFolders.includes(v)) {
+                            const next = [...localOnlyFolders, v];
+                            setLocalOnlyFolders(next);
+                            patchMut.mutate({ local_only_folders: next, _section: 'system' });
+                          }
+                          setNewLocalOnlyInput('');
+                        }
+                      }}
+                      placeholder="Folder / artist name (e.g. Vault, Bootlegs)"
+                      className="min-w-0 flex-1 rounded-xl border border-hairline bg-canvas px-3 py-1.5 text-[13px] text-ink focus:border-accent/50 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const v = newLocalOnlyInput.trim();
+                        if (v && !localOnlyFolders.includes(v)) {
+                          const next = [...localOnlyFolders, v];
+                          setLocalOnlyFolders(next);
+                          patchMut.mutate({ local_only_folders: next, _section: 'system' });
+                        }
+                        setNewLocalOnlyInput('');
+                      }}
+                      className="crate-press inline-flex items-center gap-1 rounded-xl border border-hairline bg-rail px-3 py-1.5 text-[12.5px] font-medium text-ink hover:bg-hover"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Add
                     </button>
                   </div>
                 </div>
-              </div>
 
-              <div className="rounded-xl border border-[#f3efe6]/[0.08] bg-[#1b1917] p-4">
-                <div className="flex items-center justify-between gap-3">
+                {/* Windows Tray & Notifications */}
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <ToggleRow
+                    label="Start with Windows (System Tray)"
+                    description="Launch silently minimized in the tray with Axum & slskd running."
+                    checked={launchAtStartup}
+                    onChange={(checked) => {
+                      setLaunchAtStartup(checked);
+                      patchMut.mutate({ launch_at_startup: checked, _section: 'system' });
+                    }}
+                  />
+                  <ToggleRow
+                    label="Minimize to Tray on Close"
+                    description="Clicking the window close button keeps Crate alive in the System Tray."
+                    checked={minimizeToTray}
+                    onChange={(checked) => {
+                      setMinimizeToTray(checked);
+                      patchMut.mutate({ minimize_to_tray_on_close: checked, _section: 'system' });
+                    }}
+                  />
+                  <ToggleRow
+                    label="Auto-Fetch LRCLIB Lyrics"
+                    description="Save synced .lrc next to imported tracks if no .lrc or .elrc exists."
+                    checked={fetchLyricsOnImport}
+                    onChange={(checked) => {
+                      setFetchLyricsOnImport(checked);
+                      patchMut.mutate({ fetch_lyrics_on_import: checked, _section: 'system' });
+                    }}
+                  />
+                  <ToggleRow
+                    label="Desktop Notifications on Import"
+                    description="Show a Windows notification when a downloaded track finishes verifying."
+                    checked={desktopNotif}
+                    onChange={(checked) => void handleNotificationToggle(checked)}
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* 6. UPDATES & HELP */}
+            {settingsTab === 'updates' && (
+              <div className="space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hairline bg-desk p-4">
                   <div>
-                    <p className="text-[14.5px] font-medium text-[#f3efe6]">Caddyfile Reverse Proxy</p>
-                    <p className="text-[12.5px] text-[#a8a095]">
-                      Caddy v2 automatically proxies WebSockets (/ws) and sets X-Forwarded-For for auth enforcement.
+                    <div className="flex items-center gap-2">
+                      <span className="text-[15px] font-semibold text-ink">Crate Desktop</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          closeSettings();
+                          openWhatsNew();
+                        }}
+                        className="rounded-md border border-hairline bg-rail px-2 py-0.5 font-mono-spec text-[11.5px] text-brass hover:border-brass/40"
+                      >
+                        v{APP_VERSION}
+                      </button>
+                    </div>
+                    <p className="mt-0.5 text-[12px] text-ink-2">
+                      GitHub Releases:{' '}
+                      <span className="font-mono-spec text-ink">{GITHUB_REPO}</span>
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => copyText('caddy', caddySnippet)}
-                    className="crate-press inline-flex items-center gap-1.5 rounded-lg border border-[#f3efe6]/[0.08] bg-[#151412] px-3 py-1.5 font-mono-spec text-[12px] uppercase text-[#f3efe6] hover:bg-[#24211e]"
-                  >
-                    {copiedKey === 'caddy' ? (
-                      <Check className="h-3.5 w-3.5 text-[#5ea87a]" />
-                    ) : (
-                      <Copy className="h-3.5 w-3.5" />
-                    )}
-                    {copiedKey === 'caddy' ? 'Copied' : 'Copy'}
-                  </button>
-                </div>
-                <pre className="mt-3 overflow-x-auto rounded-xl border border-[#f3efe6]/[0.08] bg-[#0e0d0c] p-3.5 font-mono-spec text-[12.5px] text-[#f3efe6]">
-                  {caddySnippet}
-                </pre>
-              </div>
-            </div>
-          )}
 
-          {settingsTab === 'archive' && (
-            <div className="space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#f3efe6]/[0.08] bg-[#1b1917] p-4">
-                <div>
-                  <p className="font-mono-spec text-[12px] uppercase text-[#6e675e]">
-                    Indexed Music Folder (Read-Only Scan)
-                  </p>
-                  <p className="mt-1 font-mono-spec text-[13.5px] text-[#f3efe6]">
-                    {settings?.library_path ?? 'Music'}
-                  </p>
-                  <p className="mt-0.5 text-[12.5px] text-[#a8a095]">
-                    Existing folders and tags are never modified or renamed during scans.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => scanMut.mutate()}
-                  disabled={scanMut.isPending}
-                  className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-[#f3efe6]/[0.08] bg-[#151412] px-3.5 py-2 font-mono-spec text-[12px] uppercase text-[#f3efe6] hover:bg-[#24211e]"
-                >
-                  <RefreshCw className={`h-3.5 w-3.5 ${scanMut.isPending ? 'animate-spin text-[#e8482c]' : ''}`} />
-                  Rescan Disk
-                </button>
-              </div>
-
-              {(settings?.excluded_share_dirs.length || settings?.local_only_folders.length) ? (
-                <div className="rounded-xl border border-[#f3efe6]/[0.08] bg-[#1b1917] p-4 space-y-3">
-                  {settings.excluded_share_dirs.length > 0 && (
-                    <div>
-                      <p className="font-mono-spec text-[12px] uppercase text-[#6e675e]">
-                        Excluded from Soulseek Share
-                      </p>
-                      <div className="mt-1.5 flex flex-wrap gap-1.5">
-                        {settings.excluded_share_dirs.map((d) => (
-                          <span
-                            key={d}
-                            className="rounded-md border border-[#f3efe6]/[0.08] bg-[#151412] px-2.5 py-0.5 font-mono-spec text-[12px] text-[#a8a095]"
-                          >
-                            {d}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                  {settings.local_only_folders.length > 0 && (
-                    <div>
-                      <p className="font-mono-spec text-[12px] uppercase text-[#6e675e]">
-                        Default Ignored Folders
-                      </p>
-                      <div className="mt-1.5 flex flex-wrap gap-1.5">
-                        {settings.local_only_folders.map((d) => (
-                          <span
-                            key={d}
-                            className="rounded-md border border-[#f3efe6]/[0.08] bg-[#151412] px-2.5 py-0.5 font-mono-spec text-[12px] text-[#a8a095]"
-                          >
-                            {d}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              ) : null}
-
-              <div className="rounded-xl border border-[#f3efe6]/[0.08] bg-[#1b1917] p-4">
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <p className="text-[14.5px] font-medium text-[#f3efe6]">
-                      Caddy Reverse Proxy (Mobile &amp; LAN Access)
-                    </p>
-                    <p className="text-[12.5px] text-[#a8a095]">
-                      Expose Crate cleanly behind Caddy alongside Noctis.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => copyText('caddy', caddySnippet)}
-                    className="crate-press inline-flex items-center gap-1.5 rounded-lg border border-[#f3efe6]/[0.08] bg-[#151412] px-3 py-1.5 font-mono-spec text-[12px] uppercase text-[#f3efe6] hover:bg-[#24211e]"
-                  >
-                    {copiedKey === 'caddy' ? (
-                      <Check className="h-3.5 w-3.5 text-[#5ea87a]" />
-                    ) : (
-                      <Copy className="h-3.5 w-3.5" />
-                    )}
-                    {copiedKey === 'caddy' ? 'Copied' : 'Copy'}
-                  </button>
-                </div>
-                <pre className="mt-3 overflow-x-auto rounded-xl border border-[#f3efe6]/[0.08] bg-[#0e0d0c] p-3.5 font-mono-spec text-[12.5px] text-[#f3efe6]">
-                  {caddySnippet}
-                </pre>
-              </div>
-            </div>
-          )}
-
-          {settingsTab === 'updates' && (
-            <div className="space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#f3efe6]/[0.08] bg-[#1b1917] p-4">
-                <div>
-                  <p className="font-mono-spec text-[11.5px] uppercase text-[#6e675e]">
-                    Crate Desktop · {GITHUB_REPO}
-                  </p>
-                  <p className="mt-0.5 text-[18px] font-semibold tracking-[-0.02em] text-[#f3efe6]">
-                    Version v{updateInfo?.current_version ?? APP_VERSION}
-                  </p>
-                  <p className="mt-0.5 text-[12.5px] text-[#a8a095]">
-                    {updateInfo?.available && updateInfo.version
-                      ? `New release v${updateInfo.version} is ready to install.`
-                      : updateStage === 'up_to_date'
-                        ? 'You are running the latest signed GitHub release.'
-                        : 'Signed updates are delivered directly via GitHub Releases.'}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => void checkUpdate()}
-                  disabled={updateChecking || updateStage === 'downloading' || updateStage === 'installing'}
-                  className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-[#f3efe6]/[0.08] bg-[#151412] px-3.5 py-2 font-mono-spec text-[12px] uppercase text-[#f3efe6] hover:bg-[#24211e] disabled:opacity-50"
-                >
-                  {updateChecking ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#e8482c]" />
-                  ) : (
-                    <RefreshCw className="h-3.5 w-3.5" />
-                  )}
-                  Check for Updates
-                </button>
-              </div>
-
-              {updateInfo?.available && updateInfo.version && (
-                <div className="space-y-3 rounded-xl border border-[#d4a853]/35 bg-[#1b1917] p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <p className="font-mono-spec text-[12px] font-medium uppercase text-[#d4a853]">
-                        Update Available · v{updateInfo.version}
-                      </p>
-                      {updateInfo.pub_date && (
-                        <p className="font-mono-spec text-[11px] text-[#6e675e]">
-                          Published {updateInfo.pub_date}
-                        </p>
-                      )}
-                    </div>
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => void installUpdate()}
-                      disabled={updateStage === 'downloading' || updateStage === 'installing'}
-                      className="crate-press inline-flex items-center gap-1.5 rounded-xl bg-[#e8482c] px-4 py-2 font-mono-spec text-[12px] font-medium uppercase text-[#f3efe6] hover:bg-[#d63b20] disabled:opacity-50"
+                      disabled={updateChecking}
+                      onClick={() => void checkUpdate()}
+                      className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-hairline bg-rail px-3.5 py-2 text-[12.5px] font-medium text-ink hover:bg-hover disabled:opacity-50"
                     >
-                      {updateStage === 'downloading' || updateStage === 'installing' ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
+                      <RefreshCw className={`h-3.5 w-3.5 ${updateChecking ? 'animate-spin' : ''}`} />
+                      {updateChecking ? 'Checking…' : 'Check for Updates'}
+                    </button>
+
+                    {updateInfo?.available && (
+                      <button
+                        type="button"
+                        disabled={updateStage === 'downloading' || updateStage === 'installing'}
+                        onClick={() => void installUpdate()}
+                        className="crate-press inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-[12.5px] font-medium text-accent-ink hover:bg-accent/90 disabled:opacity-60"
+                      >
                         <ArrowDownToLine className="h-3.5 w-3.5" />
-                      )}
-                      {updateStage === 'downloading'
-                        ? `Downloading ${Math.round(updatePercent)}%`
-                        : updateStage === 'installing'
-                          ? 'Installing & Restarting…'
-                          : 'Install & Restart'}
-                    </button>
+                        {updateStage === 'downloading'
+                          ? `Downloading ${updatePercent}%…`
+                          : updateStage === 'installing'
+                            ? 'Restarting…'
+                            : `Install v${updateInfo.version}`}
+                      </button>
+                    )}
                   </div>
-
-                  {(updateStage === 'downloading' || updateStage === 'installing') && (
-                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#0e0d0c]">
-                      <div
-                        className="h-full rounded-full bg-[#e8482c] transition-all duration-150"
-                        style={{ width: `${Math.max(5, Math.round(updatePercent))}%` }}
-                      />
-                    </div>
-                  )}
-
-                  {updateInfo.notes && (
-                    <pre className="max-h-48 overflow-y-auto whitespace-pre-wrap rounded-xl border border-[#f3efe6]/[0.08] bg-[#0e0d0c] p-3 text-[12.5px] text-[#a8a095]">
-                      {updateInfo.notes}
-                    </pre>
-                  )}
                 </div>
-              )}
 
-              {updateError && (
-                <p className="rounded-xl border border-[#e8482c]/30 bg-[#e8482c]/10 px-3.5 py-2.5 text-[12.5px] text-[#e8482c]">
-                  {updateError}
-                </p>
-              )}
-            </div>
-          )}
+                {updateInfo?.available && (
+                  <div className="rounded-xl border border-brass/35 bg-brass/10 p-4 text-[13px] text-ink">
+                    <p className="font-semibold text-brass">
+                      Crate v{updateInfo.version} is ready to install
+                    </p>
+                    {updateInfo.notes && (
+                      <p className="mt-1 whitespace-pre-line text-[12.5px] text-ink-2">
+                        {updateInfo.notes}
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {updateError && (
+                  <p className="rounded-xl border border-accent/35 bg-accent/10 px-4 py-2.5 text-[12.5px] text-accent">
+                    {updateError}
+                  </p>
+                )}
+
+                {updateStage === 'up_to_date' && !updateInfo?.available && (
+                  <p className="text-[12.5px] text-sage">
+                    You are running the latest version of Crate (v{APP_VERSION}).
+                  </p>
+                )}
+
+                <ToggleRow
+                  label="Auto-Check Updates on Launch"
+                  description="Silently check once shortly after startup and show a non-blocking banner if a new release is available."
+                  checked={autoCheckUpdates}
+                  onChange={setAutoCheckUpdates}
+                />
+
+                {/* Walkthrough & Changelog */}
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    onClick={() => startTour(0)}
+                    className="crate-press flex items-center gap-3 rounded-xl border border-hairline bg-desk p-3.5 text-left hover:border-hairline-strong hover:bg-hover"
+                  >
+                    <Sparkles className="h-5 w-5 shrink-0 text-accent" />
+                    <div>
+                      <p className="text-[13.5px] font-semibold text-ink">Start Quick Tour</p>
+                      <p className="text-[12px] text-ink-2">
+                        4-step interactive walkthrough of Desk, Dig, Shelf &amp; Deck.
+                      </p>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={openWhatsNew}
+                    className="crate-press flex items-center gap-3 rounded-xl border border-hairline bg-desk p-3.5 text-left hover:border-hairline-strong hover:bg-hover"
+                  >
+                    <BookOpen className="h-5 w-5 shrink-0 text-brass" />
+                    <div>
+                      <p className="text-[13.5px] font-semibold text-ink">View Full Changelog</p>
+                      <p className="text-[12px] text-ink-2">
+                        Read what changed across Crate v1.3.0, v1.2.0, v1.1.0 &amp; v1.0.1.
+                      </p>
+                    </div>
+                  </button>
+                </div>
+
+                {/* Keyboard Shortcuts */}
+                <div className="rounded-xl border border-hairline bg-desk/50 p-4">
+                  <h3 className="text-[13.5px] font-semibold text-ink">Keyboard Shortcuts</h3>
+                  <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                    {[
+                      { keys: 'Ctrl + K', desc: 'Open Quick Command Palette' },
+                      { keys: '/', desc: 'Jump to Dig Search' },
+                      { keys: 'Space', desc: 'Play / Pause preview track' },
+                      { keys: 'T', desc: 'Toggle Tape Deck console' },
+                      { keys: 'Ctrl + / - / 0', desc: 'Zoom UI in, out, or reset' },
+                      { keys: 'Esc', desc: 'Close active modal or drawer' },
+                    ].map((s) => (
+                      <div
+                        key={s.keys}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-hairline bg-canvas/70 px-3 py-2"
+                      >
+                        <span className="text-[12.5px] text-ink-2">{s.desc}</span>
+                        <kbd className="rounded border border-hairline bg-rail px-2 py-0.5 font-mono-spec text-[11px] text-ink">
+                          {s.keys}
+                        </kbd>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>

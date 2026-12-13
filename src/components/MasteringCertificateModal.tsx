@@ -200,12 +200,12 @@ export function MasteringCertificateModal() {
 
   const verdictAccent =
     report.verdict === 'Fail'
-      ? 'text-[#e8482c] border-[#e8482c]/30 bg-[#e8482c]/10'
+      ? 'text-accent border-accent/30 bg-accent/10'
       : report.verdict === 'Suspect'
-        ? 'text-[#d98a36] border-[#d98a36]/30 bg-[#d98a36]/10'
+        ? 'text-amber border-amber/30 bg-amber/10'
         : isHiRes
-          ? 'text-[#d4a853] border-[#d4a853]/30 bg-[#d4a853]/10'
-          : 'text-[#5ea87a] border-[#5ea87a]/30 bg-[#5ea87a]/10';
+          ? 'text-brass border-brass/30 bg-brass/10'
+          : 'text-sage border-sage/30 bg-sage/10';
 
   const handleClose = () => {
     setClosingNonce((n) => n + 1);
@@ -222,19 +222,19 @@ export function MasteringCertificateModal() {
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="crate-modal-in flex max-h-full min-h-0 w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#f3efe6]/[0.10] bg-[#151412] p-5 shadow-2xl"
+        className="crate-modal-in flex max-h-full min-h-0 w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-hairline bg-rail p-5 shadow-2xl"
       >
-        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-[#f3efe6]/[0.08] pb-4">
+        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-hairline pb-4">
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2 font-mono-spec text-[12px] uppercase tracking-[0.08em] text-[#a8a095]">
-              <MasteringOscIcon className="h-3.5 w-3.5 text-[#d4a853]" />
+            <div className="flex items-center gap-2 font-mono-spec text-[12px] uppercase tracking-[0.08em] text-ink-2">
+              <MasteringOscIcon className="h-3.5 w-3.5 text-brass" />
               CRATE // MASTERING CERTIFICATE
             </div>
-            <h3 className="mt-1 truncate text-[18px] font-semibold tracking-[-0.02em] text-[#f3efe6]">
+            <h3 className="mt-1 truncate text-[18px] font-semibold tracking-[-0.02em] text-ink">
               {target.title}
             </h3>
             {(target.artist || target.album) && (
-              <p className="mt-0.5 truncate text-[12px] text-[#a8a095]">
+              <p className="mt-0.5 truncate text-[12px] text-ink-2">
                 {[target.artist, target.album].filter(Boolean).join(' — ')}
               </p>
             )}
@@ -246,7 +246,7 @@ export function MasteringCertificateModal() {
                 type="button"
                 onClick={() => approveMut.mutate(target.approveJobId!)}
                 disabled={approveMut.isPending}
-                className="crate-press inline-flex items-center gap-1.5 rounded-lg bg-[#5ea87a] px-3 py-1 font-mono-spec text-[11px] font-medium uppercase text-[#0e0d0c] hover:bg-[#6ebb8b] disabled:opacity-50"
+                className="crate-press inline-flex items-center gap-1.5 rounded-lg bg-sage px-3 py-1 text-[11px] font-medium text-canvas hover:bg-sage/90 disabled:opacity-50"
               >
                 {approveMut.isPending ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -270,7 +270,7 @@ export function MasteringCertificateModal() {
             </span>
             <button
               onClick={handleClose}
-              className="rounded-lg p-1.5 text-[#a8a095] transition-colors duration-150 hover:bg-[#24211e] hover:text-[#f3efe6]"
+              className="rounded-lg p-1.5 text-ink-2 transition-colors duration-150 hover:bg-hover hover:text-ink"
               aria-label="Close certificate"
             >
               <X className="h-4 w-4" />
@@ -279,67 +279,67 @@ export function MasteringCertificateModal() {
         </div>
 
         {loading ? (
-          <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 overflow-y-auto py-16 text-[12.5px] text-[#a8a095]">
-            <Loader2 className="h-5 w-5 animate-spin text-[#e8482c]" />
+          <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 overflow-y-auto py-16 text-[12.5px] text-ink-2">
+            <Loader2 className="h-5 w-5 animate-spin text-accent" />
             Running FFT spectral cutoff &amp; 24-bit LSB integrity audit…
           </div>
         ) : error ? (
-          <div className="my-4 rounded-xl border border-[#e8482c]/30 bg-[#e8482c]/10 p-3.5 text-[12.5px] text-[#e8482c]">
+          <div className="my-4 rounded-xl border border-accent/30 bg-accent/10 p-3.5 text-[12.5px] text-accent">
             DSP audit error: {error}
           </div>
         ) : (
           <div className="min-h-0 flex-1 overflow-y-auto">
             <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-              <div className="rounded-xl border border-[#f3efe6]/[0.08] bg-[#1b1917] p-3">
-                <p className="font-mono-spec text-[12px] uppercase tracking-wider text-[#6e675e]">
+              <div className="rounded-xl border border-hairline bg-desk p-3">
+                <p className="text-[12px] uppercase tracking-wider text-muted font-medium">
                   Format
                 </p>
-                <p className="mt-1 font-mono-spec text-[13.5px] font-medium text-[#f3efe6]">
+                <p className="mt-1 font-mono-spec text-[13.5px] font-medium text-ink">
                   {report.codec.toUpperCase()} {report.bit_depth ?? '?'}B /{' '}
                   {report.sample_rate ? `${(report.sample_rate / 1000).toFixed(1)}K` : '?'}
                 </p>
               </div>
-              <div className="rounded-xl border border-[#f3efe6]/[0.08] bg-[#1b1917] p-3">
-                <p className="font-mono-spec text-[12px] uppercase tracking-wider text-[#6e675e]">
+              <div className="rounded-xl border border-hairline bg-desk p-3">
+                <p className="text-[12px] uppercase tracking-wider text-muted font-medium">
                   Spectral Cutoff
                 </p>
-                <p className="mt-1 font-mono-spec text-[13.5px] font-medium text-[#f3efe6]">
+                <p className="mt-1 font-mono-spec text-[13.5px] font-medium text-ink">
                   {report.detected_cutoff_hz
                     ? `${(report.detected_cutoff_hz / 1000).toFixed(1)}kHz (${report.cliff_drop_db?.toFixed(0) ?? '?'}dB)`
                     : 'FULL BAND'}
                 </p>
               </div>
-              <div className="rounded-xl border border-[#f3efe6]/[0.08] bg-[#1b1917] p-3">
-                <p className="font-mono-spec text-[12px] uppercase tracking-wider text-[#6e675e]">
+              <div className="rounded-xl border border-hairline bg-desk p-3">
+                <p className="text-[12px] uppercase tracking-wider text-muted font-medium">
                   MD5 / 24b LSB
                 </p>
-                <p className="mt-1 font-mono-spec text-[13.5px] font-medium text-[#f3efe6]">
+                <p className="mt-1 font-mono-spec text-[13.5px] font-medium text-ink">
                   {report.md5_valid === null ? 'N/A' : report.md5_valid ? 'MD5 OK' : 'MD5 FAIL'}
                   {report.zero_padded_ratio !== null
                     ? ` · ${(report.zero_padded_ratio * 100).toFixed(1)}% Z`
                     : ''}
                 </p>
               </div>
-              <div className="rounded-xl border border-[#f3efe6]/[0.08] bg-[#1b1917] p-3">
-                <p className="font-mono-spec text-[12px] uppercase tracking-wider text-[#6e675e]">
+              <div className="rounded-xl border border-hairline bg-desk p-3">
+                <p className="text-[12px] uppercase tracking-wider text-muted font-medium">
                   Source
                 </p>
-                <p className="mt-1 truncate font-mono-spec text-[13.5px] font-medium text-[#f3efe6]">
+                <p className="mt-1 truncate font-mono-spec text-[13.5px] font-medium text-ink">
                   {target.peerSource || 'Local Archive'}
                 </p>
               </div>
             </div>
 
             {report.reason && (
-              <div className="mt-3 rounded-xl border border-[#d98a36]/30 bg-[#d98a36]/10 px-3 py-2 text-[12px] text-[#f3efe6]">
-                <span className="font-mono-spec text-[11px] uppercase text-[#d98a36]">
+              <div className="mt-3 rounded-xl border border-amber/30 bg-amber/10 px-3 py-2 text-[12px] text-ink">
+                <span className="text-[11px] uppercase text-amber font-medium">
                   Bench Note:{' '}
                 </span>
                 {report.reason}
               </div>
             )}
 
-            <div className="mt-4 overflow-hidden rounded-xl border border-[#f3efe6]/[0.08] bg-[#0e0d0c] p-2.5">
+            <div className="mt-4 overflow-hidden rounded-xl border border-hairline bg-canvas p-2.5">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
                 <div className="flex items-center gap-1.5">
                   <button
@@ -348,10 +348,10 @@ export function MasteringCertificateModal() {
                       setCutoffZoom(false);
                       setHoverIdx(null);
                     }}
-                    className={`rounded-md px-2 py-0.5 font-mono-spec text-[11px] uppercase ${
+                    className={`rounded-md px-2 py-0.5 text-[11px] ${
                       !cutoffZoom
-                        ? 'bg-[#24211e] text-[#f3efe6]'
-                        : 'text-[#6e675e] hover:text-[#a8a095]'
+                        ? 'bg-hover text-ink'
+                        : 'text-muted hover:text-ink-2'
                     }`}
                   >
                     Full Band
@@ -362,17 +362,17 @@ export function MasteringCertificateModal() {
                       setCutoffZoom(true);
                       setHoverIdx(null);
                     }}
-                    className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-mono-spec text-[11px] uppercase ${
+                    className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] ${
                       cutoffZoom
-                        ? 'bg-[#e8482c]/20 text-[#e8482c]'
-                        : 'text-[#6e675e] hover:text-[#a8a095]'
+                        ? 'bg-accent/20 text-accent'
+                        : 'text-muted hover:text-ink-2'
                     }`}
                   >
                     <ZoomIn className="h-3 w-3" />
                     {isHiResBand ? '16–48 kHz Band' : '12–24 kHz Band'}
                   </button>
                 </div>
-                <span className="font-mono-spec text-[11px] tabular-nums text-[#a8a095]">
+                <span className="font-mono-spec text-[11px] tabular-nums text-ink-2">
                   {hoverPoint
                     ? `${(hoverPoint.freqHz / 1000).toFixed(2)} kHz · ${hoverPoint.db.toFixed(1)} dBFS`
                     : 'Hover curve to inspect frequency & floor'}
@@ -401,7 +401,7 @@ export function MasteringCertificateModal() {
                         y2={y}
                         stroke="rgba(243,239,230,0.07)"
                       />
-                      <text x={4} y={y + 3} fill="#6e675e" fontSize="10" fontFamily="JetBrains Mono">
+                      <text x={4} y={y + 3} fill="var(--crate-muted)" fontSize="10" fontFamily="var(--crate-font-spec)">
                         {db}dB
                       </text>
                     </g>
@@ -426,7 +426,7 @@ export function MasteringCertificateModal() {
                         y={padT + plotH - 6}
                         fill="rgba(212,168,83,0.65)"
                         fontSize="9"
-                        fontFamily="JetBrains Mono"
+                        fontFamily="var(--crate-font-spec)"
                       >
                         {label}
                       </text>
@@ -439,7 +439,7 @@ export function MasteringCertificateModal() {
                 />
                 <polyline
                   fill="none"
-                  stroke={isHiRes ? '#d4a853' : '#f3efe6'}
+                  stroke={isHiRes ? 'var(--crate-brass)' : 'var(--crate-ink)'}
                   strokeWidth="1.75"
                   points={points}
                 />
@@ -450,16 +450,16 @@ export function MasteringCertificateModal() {
                       y1={padT}
                       x2={cutoffX}
                       y2={padT + plotH}
-                      stroke="#e8482c"
+                      stroke="var(--crate-accent)"
                       strokeDasharray="4 4"
                       strokeWidth="1.5"
                     />
                     <text
                       x={Math.min(cutoffX + 4, width - 108)}
                       y={padT + 12}
-                      fill="#e8482c"
+                      fill="var(--crate-accent)"
                       fontSize="10"
-                      fontFamily="JetBrains Mono"
+                      fontFamily="var(--crate-font-spec)"
                     >
                       CUTOFF {((report.detected_cutoff_hz ?? 0) / 1000).toFixed(1)}kHz
                     </text>
@@ -479,8 +479,8 @@ export function MasteringCertificateModal() {
                       cx={hoverPoint.x}
                       cy={hoverPoint.y}
                       r="4"
-                      fill="#e8482c"
-                      stroke="#f3efe6"
+                      fill="var(--crate-accent)"
+                      stroke="var(--crate-ink)"
                       strokeWidth="1.5"
                     />
                   </g>
@@ -493,9 +493,9 @@ export function MasteringCertificateModal() {
                       key={frac}
                       x={x - 10}
                       y={height - 6}
-                      fill="#6e675e"
+                      fill="var(--crate-muted)"
                       fontSize="10"
-                      fontFamily="JetBrains Mono"
+                      fontFamily="var(--crate-font-spec)"
                     >
                       {khz}k
                     </text>

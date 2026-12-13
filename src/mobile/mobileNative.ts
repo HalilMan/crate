@@ -3,6 +3,23 @@ import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { SplashScreen } from '@capacitor/splash-screen';
 import { StatusBar, Style } from '@capacitor/status-bar';
+import type { SurfaceTheme } from '../state/uiPrefs';
+
+export async function syncNativeThemeBar(theme: SurfaceTheme): Promise<void> {
+  if (!Capacitor.isNativePlatform()) return;
+  const bgMap: Record<SurfaceTheme, string> = {
+    charcoal: '#0e0d0c',
+    oled: '#000000',
+    slate: '#0f1318',
+    paper: '#f5f2eb',
+  };
+  try {
+    await StatusBar.setStyle({ style: theme === 'paper' ? Style.Light : Style.Dark });
+    await StatusBar.setBackgroundColor({ color: bgMap[theme] ?? '#0e0d0c' });
+  } catch {
+    // ignore on unsupported WebViews
+  }
+}
 
 let nativeConfigured = false;
 let notificationsAllowed = false;
@@ -14,6 +31,8 @@ export async function initMobileNative(): Promise<void> {
   try {
     await StatusBar.setStyle({ style: Style.Dark });
     await StatusBar.setBackgroundColor({ color: '#0e0d0c' });
+    const storedTheme = (document.documentElement.dataset.theme as SurfaceTheme) || 'charcoal';
+    await syncNativeThemeBar(storedTheme);
   } catch {
     // ignore on unsupported WebViews
   }

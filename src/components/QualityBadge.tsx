@@ -50,24 +50,24 @@ export function QualityBadge({
 
   let label = formatAudioSpec(codec, bitDepth, sampleRate, bitrateKbps);
   let pillCls =
-    'border-[#f3efe6]/[0.08] bg-[#1b1917] text-[#a8a095]';
+    'border-hairline bg-desk text-ink-2';
 
   if (tier === 'hires_verified') {
     const b = bitDepth && bitDepth >= 24 ? bitDepth : 24;
     const k = sampleRate ? Math.round(sampleRate / 1000) : 96;
     label = `${b}·${k} MASTER`;
-    pillCls = 'border-[#d4a853]/35 bg-[#d4a853]/10 text-[#d4a853]';
+    pillCls = 'border-brass/35 bg-brass/10 text-brass';
   } else if (tier === 'cd_verified') {
     const b = bitDepth ?? 16;
     const k = sampleRate ? Math.round(sampleRate / 1000) : 44;
     label = `${b}·${k} CD`;
-    pillCls = 'border-[#5ea87a]/35 bg-[#5ea87a]/10 text-[#5ea87a]';
+    pillCls = 'border-sage/35 bg-sage/10 text-sage';
   } else if (tier === 'lossy_upgradeable') {
     label = bitrateKbps ? `MP3 ${bitrateKbps}K` : `${(codec ?? 'MP3').toUpperCase()} LOSSY`;
-    pillCls = 'border-[#d98a36]/35 bg-[#d98a36]/10 text-[#d98a36]';
+    pillCls = 'border-amber/35 bg-amber/10 text-amber';
   } else if (tier === 'suspect') {
     label = `SUSPECT · ${label}`;
-    pillCls = 'border-[#e8482c]/40 bg-[#e8482c]/12 text-[#e8482c]';
+    pillCls = 'border-accent/40 bg-accent/12 text-accent';
   }
 
   const clickable = !!(onClick || certTrack);

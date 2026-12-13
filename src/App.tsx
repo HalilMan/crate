@@ -17,10 +17,13 @@ import {
 import { FirstRunWizardModal } from './components/FirstRunWizardModal';
 import { MasteringCertificateModal, useCertificateModalStore } from './components/MasteringCertificateModal';
 import { MiniPlayerBar, usePlayerStore } from './components/MiniPlayerBar';
+import { QuickTourOverlay } from './components/QuickTourOverlay';
 import { SegmentedControl } from './components/SegmentedControl';
 import { SettingsModal } from './components/SettingsModal';
 import { ToastHost } from './components/ToastHost';
 import { TransferDrawer } from './components/TransferDrawer';
+import { UpdateToastBanner } from './components/UpdateToastBanner';
+import { LAST_SEEN_VERSION_KEY, WhatsNewModal } from './components/WhatsNewModal';
 import { AlbumDetailPage } from './pages/AlbumDetailPage';
 import { ArtistDetailPage } from './pages/ArtistDetailPage';
 import { DeskPage } from './pages/DeskPage';
@@ -30,7 +33,7 @@ import { MobileShell } from './mobile/MobileShell';
 import { isNativeMobile } from './state/connection';
 import { formatSpeed, useDownloadsUiStore, useLiveDownloadJobs } from './state/downloadsUi';
 import { useUiPrefsStore } from './state/uiPrefs';
-import { useUpdaterStore } from './state/updater';
+import { APP_VERSION, useUpdaterStore } from './state/updater';
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 15_000, retry: 1 } },
@@ -221,14 +224,21 @@ function Shell() {
   const { drawerOpen, setDrawerOpen } = useDownloadsUiStore();
   const {
     openSettings,
+    openWhatsNew,
     toggleCommandPalette,
     openCommandPalette,
     zoomIn,
     zoomOut,
     resetZoom,
     tapeDeckPinned,
+    autoCheckUpdates,
+    skippedUpdateVersion,
   } = useUiPrefsStore();
 
+  const { data: settingsData } = useQuery({
+    queryKey: ['settings'],
+    queryFn: api.getSettings,
+  });
   const { data: jobs = [] } = useLiveDownloadJobs();
   const { data: slskd } = useQuery({
     queryKey: ['slskd'],
@@ -239,11 +249,36 @@ function Shell() {
   const checkDesktopUpdate = useUpdaterStore((s) => s.checkDesktop);
 
   useEffect(() => {
+    if (!autoCheckUpdates) return;
     const t = window.setTimeout(() => {
       void checkDesktopUpdate();
-    }, 3500);
+    }, 3200);
     return () => window.clearTimeout(t);
-  }, [checkDesktopUpdate]);
+  }, [autoCheckUpdates, checkDesktopUpdate]);
+
+  // Show "What's New" once per version upgrade when First-Run Wizard won't block it
+  useEffect(() => {
+    if (!settingsData) return;
+    const wizardMayOpen =
+      settingsData.soulseek_username.trim().length === 0 &&
+      (() => {
+        try {
+          return localStorage.getItem('crate.wizard.dismissed.v1') !== '1';
+        } catch {
+          return false;
+        }
+      })();
+    if (wizardMayOpen) return;
+    try {
+      const seen = localStorage.getItem(LAST_SEEN_VERSION_KEY);
+      if (seen !== APP_VERSION) {
+        const t = window.setTimeout(() => openWhatsNew(), 600);
+        return () => window.clearTimeout(t);
+      }
+    } catch {
+      // ignore
+    }
+  }, [settingsData, openWhatsNew]);
 
   const pushView = useCallback((next: ViewState) => {
     if (viewsEqual(navRef.current.view, next)) return;
@@ -463,9 +498,9 @@ function Shell() {
   const viewKey = hashForView(view);
 
   return (
-    <div className="min-h-screen bg-[#0e0d0c] text-[#f3efe6]">
+    <div className="min-h-screen bg-canvas text-ink">
       {/* Sticky 56px Top Console Bar */}
-      <header className="sticky top-0 z-30 h-14 border-b border-[#f3efe6]/[0.08] bg-[#151412]/90 backdrop-blur-xl">
+      <header className="sticky top-0 z-30 h-14 border-b border-hairline bg-rail/90 backdrop-blur-xl">
         <div className="mx-auto flex h-full max-w-[1440px] items-center justify-between gap-3 px-6 lg:px-10">
           {/* Left: Brand + Back/Forward chevrons */}
           <div className="flex items-center gap-3">
@@ -474,17 +509,17 @@ function Shell() {
               onClick={() => pushView({ tab: 'desk' })}
               className="crate-press flex items-center gap-2.5 rounded-xl pr-1.5 text-left"
             >
-              <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#f3efe6]/[0.10] bg-[#1b1917] text-[#f3efe6]">
+              <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-hairline bg-desk text-ink">
                 <CrateMarkIcon className="h-5 w-5" />
               </div>
-              <span className="text-[16px] font-semibold tracking-[-0.025em] text-[#f3efe6]">
+              <span className="text-[16px] font-semibold tracking-[-0.025em] text-ink">
                 Crate
               </span>
             </button>
 
-            <span className="h-4 w-px bg-[#f3efe6]/[0.08]" />
+            <span className="h-4 w-px bg-ink/[0.08]" />
 
-            <div className="inline-flex items-center rounded-lg border border-[#f3efe6]/[0.08] bg-[#1b1917] p-0.5">
+            <div className="inline-flex items-center rounded-lg border border-hairline bg-desk p-0.5">
               <button
                 type="button"
                 onClick={goBack}
@@ -493,13 +528,13 @@ function Shell() {
                 aria-label="Back"
                 className={`crate-press flex h-7 w-7 items-center justify-center rounded-md ${
                   canGoBack
-                    ? 'text-[#f3efe6] hover:bg-[#24211e]'
-                    : 'cursor-not-allowed text-[#6e675e]/40'
+                    ? 'text-ink hover:bg-hover'
+                    : 'cursor-not-allowed text-muted/40'
                 }`}
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
-              <span className="h-3.5 w-px bg-[#f3efe6]/[0.08]" />
+              <span className="h-3.5 w-px bg-ink/[0.08]" />
               <button
                 type="button"
                 onClick={goForward}
@@ -508,8 +543,8 @@ function Shell() {
                 aria-label="Forward"
                 className={`crate-press flex h-7 w-7 items-center justify-center rounded-md ${
                   canGoForward
-                    ? 'text-[#f3efe6] hover:bg-[#24211e]'
-                    : 'cursor-not-allowed text-[#6e675e]/40'
+                    ? 'text-ink hover:bg-hover'
+                    : 'cursor-not-allowed text-muted/40'
                 }`}
               >
                 <ChevronRight className="h-4 w-4" />
@@ -527,9 +562,9 @@ function Shell() {
                 else pushView({ tab: next });
               }}
               options={[
-                { value: 'desk', label: 'Desk', icon: <DeskIcon className="h-3.5 w-3.5" /> },
-                { value: 'dig', label: 'Dig', icon: <DigIcon className="h-3.5 w-3.5" /> },
-                { value: 'shelf', label: 'Shelf', icon: <ShelfIcon className="h-3.5 w-3.5" /> },
+                { value: 'desk', label: 'Desk', icon: <DeskIcon className="h-3.5 w-3.5" />, tourId: 'desk' },
+                { value: 'dig', label: 'Dig', icon: <DigIcon className="h-3.5 w-3.5" />, tourId: 'dig' },
+                { value: 'shelf', label: 'Shelf', icon: <ShelfIcon className="h-3.5 w-3.5" />, tourId: 'shelf' },
               ]}
             />
 
@@ -537,11 +572,11 @@ function Shell() {
               type="button"
               onClick={openCommandPalette}
               title="Open Quick Search & Commands (Ctrl+K)"
-              className="crate-press inline-flex items-center gap-2.5 rounded-xl border border-[#f3efe6]/[0.08] bg-[#1b1917] px-3 py-1.5 text-[12.5px] text-[#a8a095] hover:border-[#f3efe6]/[0.18] hover:text-[#f3efe6]"
+              className="crate-press inline-flex items-center gap-2.5 rounded-xl border border-hairline bg-desk px-3 py-1.5 text-[12.5px] text-ink-2 hover:border-hairline-strong hover:text-ink"
             >
-              <Search className="h-3.5 w-3.5 text-[#6e675e]" />
+              <Search className="h-3.5 w-3.5 text-muted" />
               <span className="hidden md:inline">Search</span>
-              <kbd className="rounded border border-[#f3efe6]/[0.10] bg-[#0e0d0c] px-1.5 py-0.5 font-mono-spec text-[11px] text-[#a8a095]">
+              <kbd className="rounded border border-hairline bg-canvas px-1.5 py-0.5 font-mono-spec text-[11px] text-ink-2">
                 Ctrl K
               </kbd>
             </button>
@@ -551,23 +586,24 @@ function Shell() {
           <div className="flex items-center gap-2">
             <button
               type="button"
+              data-tour-id="deck"
               onClick={() => setDrawerOpen(true)}
-              title="Open Tape Deck transfers drawer"
-              className="crate-press inline-flex items-center gap-2 rounded-xl border border-[#f3efe6]/[0.08] bg-[#1b1917] px-3 py-1.5 font-mono-spec text-[12px] text-[#f3efe6] hover:bg-[#24211e]"
+              title="Open Tape Deck transfers drawer (T)"
+              className="crate-press inline-flex items-center gap-2 rounded-xl border border-hairline bg-desk px-3 py-1.5 text-[12px] font-medium text-ink hover:bg-hover"
             >
-              <TransferTapeIcon className="h-3.5 w-3.5 text-[#e8482c]" />
+              <TransferTapeIcon className="h-3.5 w-3.5 text-accent" />
               <span className="hidden lg:inline">Tape Deck</span>
               <span
-                className={`rounded px-1.5 py-0.5 text-[11.5px] leading-none ${
+                className={`rounded px-1.5 py-0.5 font-mono-spec text-[11.5px] leading-none ${
                   activeJobs > 0
-                    ? 'bg-[#e8482c]/20 font-medium text-[#e8482c]'
-                    : 'bg-[#0e0d0c] text-[#a8a095]'
+                    ? 'bg-accent/20 font-medium text-accent'
+                    : 'bg-canvas text-ink-2'
                 }`}
               >
                 {activeJobs}
               </span>
               {totalLiveSpeed > 0 && (
-                <span className="hidden text-[#5ea87a] md:inline">
+                <span className="hidden font-mono-spec text-sage md:inline">
                   {formatSpeed(totalLiveSpeed)}
                 </span>
               )}
@@ -577,7 +613,7 @@ function Shell() {
               type="button"
               onClick={() => openSettings('soulseek')}
               title="Soulseek daemon status & Nicotine+ pause"
-              className="crate-press hidden items-center gap-2 rounded-xl border border-[#f3efe6]/[0.08] bg-[#1b1917] px-2.5 py-1.5 font-mono-spec text-[12px] uppercase text-[#a8a095] hover:border-[#f3efe6]/[0.18] hover:text-[#f3efe6] lg:inline-flex"
+              className="crate-press hidden items-center gap-2 rounded-xl border border-hairline bg-desk px-2.5 py-1.5 text-[12px] text-ink-2 hover:border-hairline-strong hover:text-ink lg:inline-flex"
             >
               <HardwareLed tone={ledTone} />
               <span>
@@ -589,24 +625,26 @@ function Shell() {
               </span>
             </button>
 
-            {updaterInfo?.available && updaterInfo.version && (
-              <button
-                type="button"
-                onClick={() => openSettings('updates')}
-                title={`Update available: Crate v${updaterInfo.version}`}
-                className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-[#d4a853]/45 bg-[#d4a853]/15 px-2.5 py-1.5 font-mono-spec text-[11.5px] font-medium uppercase text-[#d4a853] hover:bg-[#d4a853]/25"
-              >
-                <span className="h-1.5 w-1.5 rounded-full bg-[#d4a853]" />
-                <span>v{updaterInfo.version}</span>
-              </button>
-            )}
+            {updaterInfo?.available &&
+              updaterInfo.version &&
+              updaterInfo.version !== skippedUpdateVersion && (
+                <button
+                  type="button"
+                  onClick={() => openSettings('updates')}
+                  title={`Update available: Crate v${updaterInfo.version}`}
+                  className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-brass/45 bg-brass/15 px-2.5 py-1.5 font-mono-spec text-[11.5px] font-medium text-brass hover:bg-brass/25"
+                >
+                  <span className="h-1.5 w-1.5 rounded-full bg-brass" />
+                  <span>v{updaterInfo.version}</span>
+                </button>
+              )}
 
             <button
               type="button"
               onClick={() => openSettings('appearance')}
               title="Settings (Ctrl+,)"
               aria-label="Open Settings"
-              className="crate-press flex h-8 w-8 items-center justify-center rounded-xl border border-[#f3efe6]/[0.08] bg-[#1b1917] text-[#a8a095] hover:border-[#f3efe6]/[0.18] hover:text-[#f3efe6]"
+              className="crate-press flex h-8 w-8 items-center justify-center rounded-xl border border-hairline bg-desk text-ink-2 hover:border-hairline-strong hover:text-ink"
             >
               <RotaryDialIcon className="h-4 w-4" />
             </button>
@@ -695,7 +733,7 @@ function Shell() {
       </main>
 
       {/* Compact Mobile Bottom Nav */}
-      <nav className="fixed bottom-0 left-0 right-0 z-30 grid grid-cols-4 border-t border-[#f3efe6]/[0.08] bg-[#151412]/95 py-1.5 backdrop-blur-xl sm:hidden">
+      <nav className="fixed bottom-0 left-0 right-0 z-30 grid grid-cols-4 border-t border-hairline bg-rail/95 py-1.5 backdrop-blur-xl sm:hidden">
         {(
           [
             { id: 'desk', label: 'Desk', icon: DeskIcon },
@@ -713,7 +751,7 @@ function Shell() {
                 else pushView({ tab: id });
               }}
               className={`crate-press flex flex-col items-center gap-0.5 py-1 text-[12px] ${
-                active ? 'text-[#e8482c]' : 'text-[#a8a095]'
+                active ? 'text-accent' : 'text-ink-2'
               }`}
             >
               <Icon className="h-4 w-4" />
@@ -724,7 +762,7 @@ function Shell() {
         <button
           type="button"
           onClick={openCommandPalette}
-          className="crate-press flex flex-col items-center gap-0.5 py-1 text-[12px] text-[#a8a095]"
+          className="crate-press flex flex-col items-center gap-0.5 py-1 text-[12px] text-ink-2"
         >
           <Search className="h-4 w-4" />
           <span>Search</span>
@@ -738,6 +776,9 @@ function Shell() {
       <MasteringCertificateModal />
       <SettingsModal />
       <FirstRunWizardModal />
+      <WhatsNewModal />
+      <QuickTourOverlay />
+      <UpdateToastBanner onViewUpdate={() => openSettings('updates')} />
       <CommandPalette
         onOpenLocalAlbum={(id) => pushView({ tab: 'album_local', id })}
         onOpenLocalArtist={(id) => pushView({ tab: 'artist_local', id })}

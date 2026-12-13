@@ -6,10 +6,10 @@ export function CrateMarkIcon(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} {...props}>
       <circle cx="15" cy="9.5" r="5.5" strokeOpacity={0.55} />
-      <circle cx="15" cy="9.5" r="1.8" fill="#e8482c" stroke="none" />
-      <rect x="4" y="6.5" width="10.5" height="10.5" rx="1.5" fill="#1b1917" />
-      <path d="M3.5 13h17v6a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-6Z" fill="#151412" />
-      <line x1="9.5" y1="16.5" x2="14.5" y2="16.5" stroke="#e8482c" strokeLinecap="round" />
+      <circle cx="15" cy="9.5" r="1.8" fill="var(--crate-accent)" stroke="none" />
+      <rect x="4" y="6.5" width="10.5" height="10.5" rx="1.5" fill="var(--crate-desk)" />
+      <path d="M3.5 13h17v6a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-6Z" fill="var(--crate-rail)" />
+      <line x1="9.5" y1="16.5" x2="14.5" y2="16.5" stroke="var(--crate-accent)" strokeLinecap="round" />
     </svg>
   );
 }
@@ -100,11 +100,11 @@ export function HardwareLed({
 }) {
   const cls =
     tone === 'online'
-      ? 'bg-[#5ea87a] shadow-[0_0_8px_rgba(94,168,122,0.55)]'
+      ? 'bg-sage shadow-[0_0_8px_rgba(94,168,122,0.55)]'
       : tone === 'active'
-        ? 'bg-[#e8482c] shadow-[0_0_8px_rgba(232,72,44,0.55)]'
+        ? 'bg-accent shadow-[0_0_8px_var(--crate-accent)]'
         : tone === 'paused'
-          ? 'bg-[#d98a36]'
-          : 'bg-[#6e675e]';
+          ? 'bg-amber'
+          : 'bg-muted';
   return <span className={`inline-block h-2 w-2 shrink-0 rounded-full ${cls}`} />;
 }

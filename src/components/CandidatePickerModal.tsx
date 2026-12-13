@@ -133,18 +133,18 @@ function CandidatePickerContent({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="crate-modal-in flex max-h-full min-h-0 w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[#f3efe6]/[0.10] bg-[#151412] shadow-2xl"
+        className="crate-modal-in flex max-h-full min-h-0 w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-hairline bg-rail shadow-2xl"
       >
-        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-[#f3efe6]/[0.08] px-5 py-4">
+        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-hairline px-5 py-4">
           <div className="min-w-0">
-            <div className="flex items-center gap-1.5 font-mono-spec text-[12px] uppercase tracking-wider text-[#e8482c]">
+            <div className="flex items-center gap-1.5 text-[12px] uppercase tracking-wider text-accent font-medium">
               <SlidersHorizontal className="h-3.5 w-3.5" />
               Pick Soulseek Source
             </div>
-            <h3 className="mt-0.5 truncate text-[17px] font-semibold tracking-[-0.02em] text-[#f3efe6]">
+            <h3 className="mt-0.5 truncate text-[17px] font-semibold tracking-[-0.02em] text-ink">
               {job.target_track}
             </h3>
-            <p className="truncate font-mono-spec text-[12px] text-[#a8a095]">
+            <p className="truncate text-[12px] text-ink-2">
               {job.target_artist} · {job.target_album}
               {job.target_duration_ms
                 ? ` · TARGET ${fmtSec(Math.round(job.target_duration_ms / 1000))}`
@@ -154,7 +154,7 @@ function CandidatePickerContent({
           <button
             type="button"
             onClick={closePicker}
-            className="crate-press rounded-lg p-1.5 text-[#a8a095] hover:bg-[#24211e] hover:text-[#f3efe6]"
+            className="crate-press rounded-lg p-1.5 text-ink-2 hover:bg-hover hover:text-ink"
           >
             <X className="h-4 w-4" />
           </button>
@@ -165,21 +165,21 @@ function CandidatePickerContent({
             e.preventDefault();
             triggerQuery(input);
           }}
-          className="flex shrink-0 flex-wrap items-center gap-2 border-b border-[#f3efe6]/[0.08] px-5 py-3"
+          className="flex shrink-0 flex-wrap items-center gap-2 border-b border-hairline px-5 py-3"
         >
           <div className="relative min-w-[200px] flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#6e675e]" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
             <input
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder="Edit Soulseek search query..."
-              className="w-full rounded-xl border border-[#f3efe6]/[0.08] bg-[#0e0d0c] py-2 pl-9 pr-3 text-[13.5px] text-[#f3efe6] placeholder:text-[#6e675e] focus:border-[#e8482c]/50 focus:outline-none"
+              className="w-full rounded-xl border border-hairline bg-canvas py-2 pl-9 pr-3 text-[13.5px] text-ink placeholder:text-muted focus:border-accent/50 focus:outline-none"
             />
           </div>
           <button
             type="submit"
             disabled={isFetching || input.trim().length < 2}
-            className="crate-press inline-flex items-center gap-1.5 rounded-xl bg-[#e8482c] px-3.5 py-2 font-mono-spec text-[12px] font-medium uppercase text-[#f3efe6] hover:bg-[#d63b20] disabled:opacity-50"
+            className="crate-press inline-flex items-center gap-1.5 rounded-xl bg-accent px-3.5 py-2 text-[12px] font-medium text-accent-ink hover:bg-accent/90 disabled:opacity-50"
           >
             {isFetching ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -195,7 +195,7 @@ function CandidatePickerContent({
               setActiveQuery('');
               setRefreshNonce((n) => n + 1);
             }}
-            className="crate-press inline-flex items-center gap-1 rounded-xl border border-[#f3efe6]/[0.08] bg-[#1b1917] px-3 py-2 font-mono-spec text-[12px] uppercase text-[#f3efe6] hover:bg-[#24211e] disabled:opacity-50"
+            className="crate-press inline-flex items-center gap-1 rounded-xl border border-hairline bg-desk px-3 py-2 text-[12px] text-ink hover:bg-hover disabled:opacity-50"
             title="Re-run progressive Soulseek search"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? 'animate-spin' : ''}`} />
@@ -203,10 +203,10 @@ function CandidatePickerContent({
           </button>
         </form>
 
-        <div className="flex shrink-0 items-center justify-between border-b border-[#f3efe6]/[0.08] px-5 py-2 font-mono-spec text-[12px] text-[#a8a095]">
+        <div className="flex shrink-0 items-center justify-between border-b border-hairline px-5 py-2 text-[12px] text-ink-2">
           <span>
             SWARM CEILING:{' '}
-            <strong className="text-[#d4a853]">
+            <strong className="text-brass">
               {data?.swarm_ceiling_label ?? (isFetching ? 'SCANNING PEERS…' : '—')}
             </strong>
           </span>
@@ -219,25 +219,25 @@ function CandidatePickerContent({
 
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-2">
           {error && (
-            <div className="my-2 rounded-xl border border-[#e8482c]/30 bg-[#e8482c]/10 p-3 text-[12.5px] text-[#e8482c]">
+            <div className="my-2 rounded-xl border border-accent/30 bg-accent/10 p-3 text-[12.5px] text-accent">
               {(error as Error).message}
             </div>
           )}
 
           {selectMut.error && (
-            <div className="my-2 rounded-xl border border-[#e8482c]/30 bg-[#e8482c]/10 p-3 text-[12.5px] text-[#e8482c]">
+            <div className="my-2 rounded-xl border border-accent/30 bg-accent/10 p-3 text-[12.5px] text-accent">
               {(selectMut.error as Error).message}
             </div>
           )}
 
           {isFetching && candidates.length === 0 ? (
-            <div className="flex flex-col items-center justify-center gap-2 py-14 text-[13px] text-[#a8a095]">
-              <Loader2 className="h-5 w-5 animate-spin text-[#e8482c]" />
+            <div className="flex flex-col items-center justify-center gap-2 py-14 text-[13px] text-ink-2">
+              <Loader2 className="h-5 w-5 animate-spin text-accent" />
               Hunting Soulseek peers with progressive query relaxation…
             </div>
           ) : candidates.length === 0 ? (
             <div className="space-y-3 py-10 text-center">
-              <p className="text-[13.5px] text-[#a8a095]">
+              <p className="text-[13.5px] text-ink-2">
                 No candidates matched &ldquo;{activeQuery || input}&rdquo;. Soulseek matches ALL words strictly — try dropping extra words or punctuation:
               </p>
               {broaderChips.length > 0 && (
@@ -247,7 +247,7 @@ function CandidatePickerContent({
                       key={chip}
                       type="button"
                       onClick={() => triggerQuery(chip)}
-                      className="crate-press inline-flex items-center gap-1.5 rounded-lg border border-[#e8482c]/35 bg-[#e8482c]/12 px-3 py-1.5 font-mono-spec text-[12px] text-[#f3efe6] hover:bg-[#e8482c] hover:text-[#f3efe6]"
+                      className="crate-press inline-flex items-center gap-1.5 rounded-lg border border-accent/35 bg-accent/12 px-3 py-1.5 text-[12px] text-accent-ink hover:bg-accent hover:text-accent-ink"
                     >
                       <Search className="h-3 w-3" />
                       Try &ldquo;{chip}&rdquo;
@@ -257,7 +257,7 @@ function CandidatePickerContent({
               )}
             </div>
           ) : (
-            <div className="divide-y divide-[#f3efe6]/[0.08]">
+            <div className="divide-y divide-hairline">
               {candidates.map((c, idx) => {
                 const fileBase = c.filename.split(/[\\/]/).pop() ?? c.filename;
                 const folderHint = c.directory.split(/[\\/]/).slice(-2).join(' / ');
@@ -268,47 +268,47 @@ function CandidatePickerContent({
                   <div
                     key={`${c.username}-${c.filename}-${idx}`}
                     className={`flex flex-wrap items-center gap-3 px-2 py-3 transition-colors duration-150 ${
-                      isCurrent ? 'rounded-lg bg-[#e8482c]/[0.08]' : 'hover:bg-[#24211e]/60'
+                      isCurrent ? 'rounded-lg bg-accent/[0.08]' : 'hover:bg-hover/60'
                     }`}
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <p className="truncate text-[14px] font-medium text-[#f3efe6]">
+                        <p className="truncate text-[14px] font-medium text-ink">
                           {fileBase}
                         </p>
                         {c.is_outlier_suspect && (
-                          <span className="inline-flex items-center gap-1 rounded border border-[#d98a36]/35 bg-[#d98a36]/12 px-1.5 py-0.5 font-mono-spec text-[11px] uppercase text-[#d98a36]">
+                          <span className="inline-flex items-center gap-1 rounded border border-amber/35 bg-amber/12 px-1.5 py-0.5 text-[11px] uppercase text-amber font-medium">
                             <AlertTriangle className="h-3 w-3" /> Outlier
                           </span>
                         )}
                         {c.peer_on_cooldown && (
-                          <span className="inline-flex items-center gap-1 rounded border border-[#e8482c]/35 bg-[#e8482c]/12 px-1.5 py-0.5 font-mono-spec text-[11px] uppercase text-[#e8482c]">
+                          <span className="inline-flex items-center gap-1 rounded border border-accent/35 bg-accent/12 px-1.5 py-0.5 text-[11px] uppercase text-accent font-medium">
                             <Clock className="h-3 w-3" /> Cooldown
                           </span>
                         )}
                         {c.artist_match === false && (
-                          <span className="inline-flex items-center gap-1 rounded border border-[#d98a36]/35 bg-[#d98a36]/12 px-1.5 py-0.5 font-mono-spec text-[11px] uppercase text-[#d98a36]">
+                          <span className="inline-flex items-center gap-1 rounded border border-amber/35 bg-amber/12 px-1.5 py-0.5 text-[11px] uppercase text-amber font-medium">
                             Artist?
                           </span>
                         )}
                         {c.is_fallback_match && (
-                          <span className="rounded bg-[#1b1917] px-1.5 py-0.5 font-mono-spec text-[11px] uppercase text-[#6e675e]">
+                          <span className="rounded bg-desk px-1.5 py-0.5 text-[11px] uppercase text-muted font-medium">
                             Fallback
                           </span>
                         )}
                         {isCurrent && (
-                          <span className="rounded bg-[#e8482c]/20 px-1.5 py-0.5 font-mono-spec text-[11px] uppercase text-[#e8482c]">
+                          <span className="rounded bg-accent/20 px-1.5 py-0.5 text-[11px] uppercase text-accent font-medium">
                             Active
                           </span>
                         )}
                       </div>
                       {folderHint && (
-                        <p className="truncate font-mono-spec text-[12px] text-[#6e675e]">
+                        <p className="truncate font-mono-spec text-[12px] text-muted">
                           {folderHint}
                         </p>
                       )}
-                      <div className="mt-1 flex flex-wrap items-center gap-2 font-mono-spec text-[12px] text-[#a8a095]">
-                        <span className="font-medium text-[#f3efe6]">
+                      <div className="mt-1 flex flex-wrap items-center gap-2 text-[12px] text-ink-2">
+                        <span className="font-medium text-ink">
                           {c.codec.toUpperCase()}
                           {c.bit_depth ? ` ${c.bit_depth}B` : ''}
                           {c.sample_rate ? `/${(c.sample_rate / 1000).toFixed(1)}K` : ''}
@@ -316,23 +316,23 @@ function CandidatePickerContent({
                         </span>
                         <span>· {fmtSec(c.duration_sec)}</span>
                         {c.duration_diff_sec != null && c.duration_diff_sec > 10 && (
-                          <span className="text-[#d98a36]">(±{c.duration_diff_sec}s)</span>
+                          <span className="text-amber">(±{c.duration_diff_sec}s)</span>
                         )}
                         <span>· {fmtBytes(c.size)}</span>
                         <span>· {c.username}</span>
                         {c.has_free_slot ? (
-                          <span className="text-[#5ea87a]">FREE SLOT</span>
+                          <span className="text-sage">FREE SLOT</span>
                         ) : (
-                          <span className="text-[#d98a36]">QUEUE {c.queue_length}</span>
+                          <span className="text-amber">QUEUE {c.queue_length}</span>
                         )}
-                        <span className="text-[#f3efe6]">· {fmtSpeed(c.upload_speed_bps)}</span>
+                        <span className="text-ink">· {fmtSpeed(c.upload_speed_bps)}</span>
                       </div>
                     </div>
                     <button
                       type="button"
                       onClick={() => selectMut.mutate(c)}
                       disabled={selectMut.isPending}
-                      className="crate-press inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[#e8482c] px-3 py-1.5 font-mono-spec text-[12px] font-medium uppercase text-[#f3efe6] hover:bg-[#d63b20] disabled:opacity-50"
+                      className="crate-press inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-[12px] font-medium text-accent-ink hover:bg-accent/90 disabled:opacity-50"
                     >
                       <Download className="h-3.5 w-3.5" />
                       Grab

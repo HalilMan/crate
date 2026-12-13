@@ -149,6 +149,8 @@ fn main() {
     let slskd_tray = slskd.clone();
     let cfg_tray = cfg_arc.clone();
     let slskd_exit = slskd.clone();
+    let cfg_close = cfg_arc.clone();
+    let slskd_close = slskd.clone();
 
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -262,11 +264,15 @@ fn main() {
 
             Ok(())
         })
-        .on_window_event(|window, event| {
+        .on_window_event(move |window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
-                // Minimize to System Tray instead of quitting so slskd & Caddy UI keep running
-                api.prevent_close();
-                let _ = window.hide();
+                let minimize = cfg_close.read().unwrap().minimize_to_tray_on_close;
+                if minimize {
+                    api.prevent_close();
+                    let _ = window.hide();
+                } else {
+                    slskd_close.stop();
+                }
             }
         })
         .run(tauri::generate_context!())
