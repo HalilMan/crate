@@ -1,9 +1,11 @@
 use crate::config::{incoming_dir, slskd_staging_complete_dir, AppConfig};
 use crate::db::{Database, DownloadJob};
 use crate::forensics::identity::{read_embedded_identity, verify_embedded_identity, IdentityVerdict};
-use crate::forensics::{audit_audio_file, VerdictKind};
+use crate::forensics::{audit_audio_file, ForensicsReport, VerdictKind};
+use crate::importer::lyrics::fetch_and_save_lyrics_if_missing;
 use crate::importer::tagger::{tag_and_import_file, ImportMetadata};
 use crate::library::scanner::scan_library;
+use crate::missing::diff::remove_imported_track_from_missing_cache;
 use crate::soulseek::client::{SharedSearchLimiter, SlskdClient, SlskdSearchResponse};
 use crate::soulseek::daemon::SlskdManager;
 use crate::soulseek::query::{
@@ -33,6 +35,34 @@ pub struct AlbumPackAssignment {
     pub upload_speed_bps: i64,
     #[allow(dead_code)]
     pub ceiling_label: String,
+}
+
+pub fn is_19_8khz_suspect_flac(report: &ForensicsReport) -> bool {
+    report.verdict == VerdictKind::Suspect
+        && report
+            .reason
+            .as_deref()
+            .map(|r| r.contains("SUSPECT_19_8KHZ_CUTOFF"))
+            .unwrap_or(false)
+        && report.codec.eq_ignore_ascii_case("flac")
+        && report.bit_depth.unwrap_or(16) == 16
+        && report.sample_rate.unwrap_or(44100) <= 48_000
+}
+
+pub fn apply_smart_19_8_policy(
+    report: &mut ForensicsReport,
+    forensics_mode: &str,
+    same_cutoff_peers: usize,
+) -> bool {
+    if !forensics_mode.eq_ignore_ascii_case("smart") || !is_19_8khz_suspect_flac(report) {
+        return false;
+    }
+    if report.md5_valid == Some(true) || same_cutoff_peers >= 2 {
+        report.verdict = VerdictKind::Pass;
+        report.reason = Some("Master roll-off ~19.8 kHz (verified FLAC)".to_string());
+        return true;
+    }
+    false
 }
 
 pub async fn recover_orphaned_jobs_on_startup(
@@ -688,7 +718,7 @@ async fn process_album_batch(
                 &jobs,
                 &all_responses,
                 cfg.prefer_hires_24bit,
-                cfg.allow_lossy_fallback,
+                cfg.allow_lossy_fallback && jobs.iter().all(|j| j.replace_local_track_id.is_none()),
                 &reps,
             );
             if let Some(best) = packs.first() {
@@ -708,7 +738,7 @@ async fn process_album_batch(
         &jobs,
         &all_responses,
         cfg.prefer_hires_24bit,
-        cfg.allow_lossy_fallback,
+        cfg.allow_lossy_fallback && jobs.iter().all(|j| j.replace_local_track_id.is_none()),
         &reps,
     );
 
@@ -839,7 +869,13 @@ async fn process_single_job(
 
     if candidates.is_empty() {
         update_job_status(db, events, &job.id, "searching", 0.0, 0, None, None, None).await;
-        let (_q, _ceil, found) = search_candidates_for_job(db, cfg, limiter, &job, None).await?;
+        let allow_lossy = cfg.allow_lossy_fallback && job.replace_local_track_id.is_none();
+        let effective_cfg = AppConfig {
+            allow_lossy_fallback: allow_lossy,
+            ..cfg.clone()
+        };
+        let (_q, _ceil, found) =
+            search_candidates_for_job(db, &effective_cfg, limiter, &job, None).await?;
         candidates = found;
 
         if cfg.manual_source_selection && !candidates.is_empty() {
@@ -912,11 +948,15 @@ async fn execute_job_with_candidates(
     candidates: Vec<RankedCandidate>,
     explicit_pick: bool,
 ) -> anyhow::Result<Option<String>> {
-    let candidates = if explicit_pick {
+    let mut candidates = if explicit_pick {
         candidates
     } else {
         filter_auto_download_candidates(&candidates, &job.target_artist)
     };
+    if !explicit_pick && job.replace_local_track_id.is_some() {
+        // Lossy upgrade hunt strictly requires verified lossless replacements
+        candidates.retain(|c| !c.is_lossy);
+    }
     if candidates.is_empty() {
         update_job_status(
             db,
@@ -927,7 +967,11 @@ async fn execute_job_with_candidates(
             0,
             None,
             None,
-            Some("No verified artist match found — use Pick Source to inspect candidates"),
+            Some(if job.replace_local_track_id.is_some() {
+                "No lossless upgrade candidate found — use Pick Source"
+            } else {
+                "No verified artist match found — use Pick Source to inspect candidates"
+            }),
         )
         .await;
         return Ok(None);
@@ -936,6 +980,7 @@ async fn execute_job_with_candidates(
     let max_tries = if explicit_pick { 1 } else { candidates.len().min(10) };
     let mut last_error: Option<String> = None;
     let mut first_cand_failed_peer: Option<String> = None;
+    let mut cutoff_19_8_peers: HashSet<String> = HashSet::new();
 
     for idx in 0..max_tries {
         let cand = candidates[idx].clone();
@@ -1207,7 +1252,7 @@ async fn execute_job_with_candidates(
             tokio::task::spawn_blocking(move || audit_audio_file(&path_for_dsp)),
         )
         .await;
-        let report = match report_res {
+        let mut report = match report_res {
             Ok(Ok(Ok(rep))) => rep,
             Err(_elapsed) => {
                 let reason = format!(
@@ -1269,6 +1314,30 @@ async fn execute_job_with_candidates(
                 continue;
             }
         };
+        // Enforce lossless replacement for lossy-upgrade hunt jobs
+        if job.replace_local_track_id.is_some()
+            && !matches!(
+                report.codec.to_ascii_lowercase().as_str(),
+                "flac" | "wav" | "alac" | "aiff"
+            )
+        {
+            let _ = std::fs::remove_file(&local_dl_path);
+            let reason = format!(
+                "Lossy upgrade requires lossless audio (got {}) — switching peer",
+                report.codec.to_uppercase()
+            );
+            last_error = Some(reason.clone());
+            record_peer_outcome(db, &cand.username, 0, true, false, false).await;
+            continue;
+        }
+
+        if is_19_8khz_suspect_flac(&report) {
+            cutoff_19_8_peers.insert(cand.username.clone());
+            if !explicit_pick {
+                apply_smart_19_8_policy(&mut report, &cfg.forensics_mode, cutoff_19_8_peers.len());
+            }
+        }
+
         let report_json = serde_json::to_string(&report).ok();
 
         db.run({
@@ -1308,6 +1377,9 @@ async fn execute_job_with_candidates(
                 continue;
             }
             VerdictKind::Suspect => {
+                // In Smart mode, if 1st peer had ~19.8kHz cutoff without valid MD5 and another lossless peer exists,
+                // keep the current staged file? No — wait: if another lossless peer has the exact same cutoff, we promote;
+                // otherwise pause right away so Approve All Suspect works cleanly in 1 click without losing the staged file!
                 update_job_status(
                     db,
                     events,
@@ -1407,6 +1479,17 @@ async fn execute_job_with_candidates(
             }
         };
 
+        if cfg.fetch_lyrics_on_import {
+            let _ = fetch_and_save_lyrics_if_missing(
+                &imported_dest,
+                &job.target_artist,
+                &job.target_track,
+                &job.target_album,
+                job.target_duration_ms,
+            )
+            .await;
+        }
+
         let imported_path_str = imported_dest.to_string_lossy().to_string();
         let _ = db
             .run({
@@ -1447,6 +1530,15 @@ async fn execute_job_with_candidates(
         )
         .await;
         let _ = scan_library(db.clone(), cfg.clone(), events.clone()).await;
+        remove_imported_track_from_missing_cache(
+            db,
+            job.catalog_track_id.as_deref(),
+            job.catalog_album_id.as_deref(),
+            &job.target_artist,
+            &job.target_album,
+            &job.target_track,
+        )
+        .await;
         let _ = events.send(serde_json::json!({ "type": "import_complete", "data": { "id": job.id } }));
         return Ok(first_cand_failed_peer);
     }
@@ -1758,5 +1850,44 @@ mod tests {
             peer_unreliable: false,
         };
         assert!(!is_auto_download_eligible(&cooled_cand, "Childish Gambino"));
+    }
+
+    #[test]
+    fn smart_19_8_policy_accepts_verified_or_consensus_and_strict_pauses() {
+        let base_report = || ForensicsReport {
+            verdict: VerdictKind::Suspect,
+            reason: Some(
+                "SUSPECT_19_8KHZ_CUTOFF: Sharp ~19.8kHz cutoff (possible 320k transcode or lossy-beat master — review or approve)"
+                    .to_string(),
+            ),
+            codec: "flac".to_string(),
+            bit_depth: Some(16),
+            sample_rate: Some(44100),
+            md5_valid: Some(true),
+            zero_padded_ratio: None,
+            detected_cutoff_hz: Some(19_800.0),
+            cliff_drop_db: Some(30.0),
+            upper_floor_db: Some(-78.0),
+            spectrum_bins_db: vec![-90.0; 128],
+            max_freq_hz: 22_050.0,
+        };
+
+        // Smart mode + MD5 OK -> auto-imported with soft advisory note
+        let mut r1 = base_report();
+        assert!(apply_smart_19_8_policy(&mut r1, "smart", 1));
+        assert_eq!(r1.verdict, VerdictKind::Pass);
+        assert!(r1.reason.as_deref().unwrap_or("").contains("Master roll-off ~19.8 kHz"));
+
+        // Smart mode + unverified MD5 + 2 agreeing peers -> auto-imported
+        let mut r2 = base_report();
+        r2.md5_valid = None;
+        assert!(!apply_smart_19_8_policy(&mut r2, "smart", 1));
+        assert!(apply_smart_19_8_policy(&mut r2, "smart", 2));
+        assert_eq!(r2.verdict, VerdictKind::Pass);
+
+        // Strict mode pauses ~19.8kHz as Suspect even with MD5 OK
+        let mut r3 = base_report();
+        assert!(!apply_smart_19_8_policy(&mut r3, "strict", 3));
+        assert_eq!(r3.verdict, VerdictKind::Suspect);
     }
 }

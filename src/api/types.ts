@@ -388,8 +388,37 @@ export interface AppSettings {
   excluded_share_dirs: string[];
   local_only_folders: string[];
   launch_at_startup: boolean;
+  forensics_mode: 'smart' | 'strict';
+  fetch_lyrics_on_import: boolean;
   remote_public_url: string;
   remote_access_enabled: boolean;
+}
+
+export interface PlaylistTrackDiff {
+  index: number;
+  title: string;
+  artist_name: string;
+  album_title: string;
+  cover_url: string | null;
+  duration_ms: number;
+  track_number: number;
+  catalog_album_id: string | null;
+  catalog_track_id: string | null;
+  isrc: string | null;
+  preview_url: string | null;
+  local_track_id: number | null;
+  local_quality_tier: QualityTier | null;
+  local_codec: string | null;
+}
+
+export interface PlaylistImportResponse {
+  source: string;
+  playlist_name: string;
+  cover_url: string | null;
+  total_tracks: number;
+  owned_count: number;
+  missing_count: number;
+  tracks: PlaylistTrackDiff[];
 }
 
 export interface RemotePairingInfo {
@@ -411,6 +440,7 @@ export interface UpdaterCheckResponse {
 export interface AuditSummary {
   total_tracks: number;
   mp3_tracks: LocalTrack[];
+  lossy_tracks: LocalTrack[];
   wav_tracks: LocalTrack[];
   suspect_tracks: LocalTrack[];
   verified_hires_count: number;

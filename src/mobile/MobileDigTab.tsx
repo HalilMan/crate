@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { CloudOff, Disc3, Download, Loader2, Play, Search, SlidersHorizontal, X } from 'lucide-react';
+import { CloudOff, Disc3, Download, ListMusic, Loader2, Play, Search, SlidersHorizontal, X } from 'lucide-react';
 import { api } from '../api/client';
 import type { CatalogAlbumResult, CatalogTrackResult, DownloadJob, SoulseekCandidate } from '../api/types';
 import { usePlayerStore } from '../components/MiniPlayerBar';
+import { PlaylistImportModal } from '../components/PlaylistImportModal';
 import { QualityBadge } from '../components/QualityBadge';
 import { SegmentedControl } from '../components/SegmentedControl';
 import { mediaUrl, useConnectionStore } from '../state/connection';
@@ -38,6 +39,7 @@ export function MobileDigTab({
   const [mode, setMode] = useState<'catalog' | 'peers'>('catalog');
   const [input, setInput] = useState('');
   const [submitted, setSubmitted] = useState('');
+  const [playlistOpen, setPlaylistOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -166,18 +168,31 @@ export function MobileDigTab({
 
         <div className="flex items-center justify-between gap-2">
           {isOnline ? (
-            <SegmentedControl<'catalog' | 'peers'>
-              size="sm"
-              value={mode}
-              onChange={(next) => {
-                hapticTap();
-                setMode(next);
-              }}
-              options={[
-                { value: 'catalog', label: 'Catalog' },
-                { value: 'peers', label: 'Soulseek Peers' },
-              ]}
-            />
+            <>
+              <SegmentedControl<'catalog' | 'peers'>
+                size="sm"
+                value={mode}
+                onChange={(next) => {
+                  hapticTap();
+                  setMode(next);
+                }}
+                options={[
+                  { value: 'catalog', label: 'Catalog' },
+                  { value: 'peers', label: 'Soulseek Peers' },
+                ]}
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  hapticTap();
+                  setPlaylistOpen(true);
+                }}
+                className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-[#f3efe6]/[0.08] bg-[#151412] px-2.5 py-1.5 font-mono-spec text-[11px] uppercase text-[#f3efe6]"
+              >
+                <ListMusic className="h-3.5 w-3.5 text-[#5ea87a]" />
+                Playlist
+              </button>
+            </>
           ) : (
             <div className="inline-flex items-center gap-1.5 rounded-xl border border-[#d4a853]/30 bg-[#d4a853]/10 px-3 py-1.5 font-mono-spec text-[11px] uppercase text-[#d4a853]">
               <CloudOff className="h-3.5 w-3.5" /> Offline Catalog Mode
@@ -419,6 +434,8 @@ export function MobileDigTab({
           ))}
         </div>
       )}
+
+      <PlaylistImportModal open={playlistOpen} onClose={() => setPlaylistOpen(false)} />
     </div>
   );
 }

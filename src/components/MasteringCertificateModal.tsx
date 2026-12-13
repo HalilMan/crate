@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { create } from 'zustand';
-import { useQueryClient } from '@tanstack/react-query';
-import { Loader2, X } from 'lucide-react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { CheckCircle2, Loader2, X, ZoomIn } from 'lucide-react';
 import { api } from '../api/client';
 import type { ForensicsReport } from '../api/types';
+import { useDownloadsUiStore } from '../state/downloadsUi';
 import { MasterStampIcon, MasteringOscIcon } from './icons/CrateIcons';
 
 export interface CertificateTarget {
@@ -11,6 +12,7 @@ export interface CertificateTarget {
   artist?: string;
   album?: string;
   peerSource?: string | null;
+  approveJobId?: string | null;
   report: ForensicsReport;
 }
 
@@ -93,38 +95,103 @@ export const useCertificateModalStore = create<CertModalState>((set) => ({
 export function MasteringCertificateModal() {
   const qc = useQueryClient();
   const { target, loading, error, close } = useCertificateModalStore();
+  const pushToast = useDownloadsUiStore((s) => s.pushToast);
   const [closingNonce, setClosingNonce] = useState(0);
+  const [cutoffZoom, setCutoffZoom] = useState(false);
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+
+  useEffect(() => {
+    setHoverIdx(null);
+    setCutoffZoom(false);
+  }, [target]);
+
+  const approveMut = useMutation({
+    mutationFn: (jobId: string) => api.approveSuspectJob(jobId),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['downloads'] });
+      qc.invalidateQueries({ queryKey: ['library'] });
+      qc.invalidateQueries({ queryKey: ['catalog'] });
+      qc.invalidateQueries({ queryKey: ['missing'] });
+      qc.invalidateQueries({ queryKey: ['audit'] });
+      pushToast({
+        title: 'Suspect track approved & imported',
+        subtitle: target ? `${target.artist ? `${target.artist} — ` : ''}${target.title}` : undefined,
+      });
+      close();
+    },
+  });
 
   if (!target) return null;
 
   const { report } = target;
   const bins = report.spectrum_bins_db.length ? report.spectrum_bins_db : [-110];
   const width = 640;
-  const height = 220;
+  const height = 228;
   const padL = 42;
   const padB = 26;
-  const padT = 14;
-  const padR = 12;
+  const padT = 16;
+  const padR = 14;
   const plotW = width - padL - padR;
   const plotH = height - padT - padB;
+
+  const maxFreqHz = Math.max(1000, report.max_freq_hz || 22050);
+  const isHiResBand = maxFreqHz > 25000;
+  const viewMinHz = cutoffZoom ? (isHiResBand ? 16000 : 12000) : 0;
+  const viewMaxHz = cutoffZoom
+    ? Math.min(maxFreqHz, isHiResBand ? 48000 : 24000)
+    : maxFreqHz;
+  const spanHz = Math.max(1000, viewMaxHz - viewMinHz);
+
+  const startBin = Math.max(0, Math.floor((viewMinHz / maxFreqHz) * Math.max(0, bins.length - 1)));
+  const endBin = Math.min(
+    bins.length - 1,
+    Math.max(startBin + 1, Math.ceil((viewMaxHz / maxFreqHz) * Math.max(0, bins.length - 1))),
+  );
+  const viewBins = bins.slice(startBin, endBin + 1);
 
   const dbToY = (db: number) => {
     const clamped = Math.max(-110, Math.min(0, db));
     return padT + ((-clamped) / 110) * plotH;
   };
+  const freqToX = (hz: number) => padL + ((hz - viewMinHz) / spanHz) * plotW;
 
-  const points = bins
+  const points = viewBins
     .map((db, i) => {
-      const x = padL + (i / Math.max(1, bins.length - 1)) * plotW;
+      const freqHz = ((startBin + i) / Math.max(1, bins.length - 1)) * maxFreqHz;
+      const x = freqToX(Math.max(viewMinHz, Math.min(viewMaxHz, freqHz)));
       const y = dbToY(db);
       return `${x.toFixed(1)},${y.toFixed(1)}`;
     })
     .join(' ');
 
-  const areaPoints = `${padL},${padT + plotH} ${points} ${padL + plotW},${padT + plotH}`;
+  const areaPoints =
+    viewBins.length > 0
+      ? `${padL},${padT + plotH} ${points} ${padL + plotW},${padT + plotH}`
+      : '';
+
   const cutoffX =
-    report.detected_cutoff_hz && report.max_freq_hz > 0
-      ? padL + Math.min(1, report.detected_cutoff_hz / report.max_freq_hz) * plotW
+    report.detected_cutoff_hz &&
+    report.detected_cutoff_hz >= viewMinHz &&
+    report.detected_cutoff_hz <= viewMaxHz
+      ? freqToX(report.detected_cutoff_hz)
+      : null;
+
+  const refMarkers = [16000, 20000, 22050, ...(isHiResBand ? [24000, 44100] : [])].filter(
+    (hz) => hz > viewMinHz + 300 && hz < viewMaxHz - 300,
+  );
+
+  const hoverPoint =
+    hoverIdx !== null && hoverIdx >= 0 && hoverIdx < viewBins.length
+      ? (() => {
+          const freqHz = ((startBin + hoverIdx) / Math.max(1, bins.length - 1)) * maxFreqHz;
+          const db = viewBins[hoverIdx];
+          return {
+            freqHz,
+            db,
+            x: freqToX(Math.max(viewMinHz, Math.min(viewMaxHz, freqHz))),
+            y: dbToY(db),
+          };
+        })()
       : null;
 
   const isHiRes =
@@ -174,6 +241,21 @@ export function MasteringCertificateModal() {
           </div>
 
           <div className="flex items-center gap-2">
+            {target.approveJobId && !loading && (
+              <button
+                type="button"
+                onClick={() => approveMut.mutate(target.approveJobId!)}
+                disabled={approveMut.isPending}
+                className="crate-press inline-flex items-center gap-1.5 rounded-lg bg-[#5ea87a] px-3 py-1 font-mono-spec text-[11px] font-medium uppercase text-[#0e0d0c] hover:bg-[#6ebb8b] disabled:opacity-50"
+              >
+                {approveMut.isPending ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                )}
+                Approve &amp; Import
+              </button>
+            )}
             <span
               className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono-spec text-[11px] font-medium uppercase ${verdictAccent}`}
             >
@@ -258,7 +340,56 @@ export function MasteringCertificateModal() {
             )}
 
             <div className="mt-4 overflow-hidden rounded-xl border border-[#f3efe6]/[0.08] bg-[#0e0d0c] p-2.5">
-              <svg viewBox={`0 0 ${width} ${height}`} className="w-full">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCutoffZoom(false);
+                      setHoverIdx(null);
+                    }}
+                    className={`rounded-md px-2 py-0.5 font-mono-spec text-[11px] uppercase ${
+                      !cutoffZoom
+                        ? 'bg-[#24211e] text-[#f3efe6]'
+                        : 'text-[#6e675e] hover:text-[#a8a095]'
+                    }`}
+                  >
+                    Full Band
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCutoffZoom(true);
+                      setHoverIdx(null);
+                    }}
+                    className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-mono-spec text-[11px] uppercase ${
+                      cutoffZoom
+                        ? 'bg-[#e8482c]/20 text-[#e8482c]'
+                        : 'text-[#6e675e] hover:text-[#a8a095]'
+                    }`}
+                  >
+                    <ZoomIn className="h-3 w-3" />
+                    {isHiResBand ? '16–48 kHz Band' : '12–24 kHz Band'}
+                  </button>
+                </div>
+                <span className="font-mono-spec text-[11px] tabular-nums text-[#a8a095]">
+                  {hoverPoint
+                    ? `${(hoverPoint.freqHz / 1000).toFixed(2)} kHz · ${hoverPoint.db.toFixed(1)} dBFS`
+                    : 'Hover curve to inspect frequency & floor'}
+                </span>
+              </div>
+              <svg
+                viewBox={`0 0 ${width} ${height}`}
+                className="w-full cursor-crosshair select-none"
+                onMouseMove={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  if (!rect.width || viewBins.length < 2) return;
+                  const svgX = ((e.clientX - rect.left) / rect.width) * width;
+                  const rel = Math.max(0, Math.min(1, (svgX - padL) / plotW));
+                  setHoverIdx(Math.round(rel * (viewBins.length - 1)));
+                }}
+                onMouseLeave={() => setHoverIdx(null)}
+              >
                 {[-20, -40, -60, -80, -100].map((db) => {
                   const y = dbToY(db);
                   return (
@@ -272,6 +403,32 @@ export function MasteringCertificateModal() {
                       />
                       <text x={4} y={y + 3} fill="#6e675e" fontSize="10" fontFamily="JetBrains Mono">
                         {db}dB
+                      </text>
+                    </g>
+                  );
+                })}
+                {refMarkers.map((hz) => {
+                  const rx = freqToX(hz);
+                  const label = hz === 22050 ? '22.05k' : `${(hz / 1000).toFixed(0)}k`;
+                  return (
+                    <g key={hz}>
+                      <line
+                        x1={rx}
+                        y1={padT}
+                        x2={rx}
+                        y2={padT + plotH}
+                        stroke="rgba(212,168,83,0.22)"
+                        strokeDasharray="2 3"
+                        strokeWidth="1"
+                      />
+                      <text
+                        x={rx + 3}
+                        y={padT + plotH - 6}
+                        fill="rgba(212,168,83,0.65)"
+                        fontSize="9"
+                        fontFamily="JetBrains Mono"
+                      >
+                        {label}
                       </text>
                     </g>
                   );
@@ -298,7 +455,7 @@ export function MasteringCertificateModal() {
                       strokeWidth="1.5"
                     />
                     <text
-                      x={Math.min(cutoffX + 4, width - 100)}
+                      x={Math.min(cutoffX + 4, width - 108)}
                       y={padT + 12}
                       fill="#e8482c"
                       fontSize="10"
@@ -308,9 +465,29 @@ export function MasteringCertificateModal() {
                     </text>
                   </g>
                 )}
+                {hoverPoint && (
+                  <g>
+                    <line
+                      x1={hoverPoint.x}
+                      y1={padT}
+                      x2={hoverPoint.x}
+                      y2={padT + plotH}
+                      stroke="rgba(243,239,230,0.45)"
+                      strokeWidth="1"
+                    />
+                    <circle
+                      cx={hoverPoint.x}
+                      cy={hoverPoint.y}
+                      r="4"
+                      fill="#e8482c"
+                      stroke="#f3efe6"
+                      strokeWidth="1.5"
+                    />
+                  </g>
+                )}
                 {[0, 0.25, 0.5, 0.75, 1].map((frac) => {
                   const x = padL + frac * plotW;
-                  const khz = ((report.max_freq_hz * frac) / 1000).toFixed(1);
+                  const khz = ((viewMinHz + spanHz * frac) / 1000).toFixed(1);
                   return (
                     <text
                       key={frac}

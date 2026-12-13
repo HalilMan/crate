@@ -14,6 +14,7 @@ import {
   ShelfIcon,
   TransferTapeIcon,
 } from './components/icons/CrateIcons';
+import { FirstRunWizardModal } from './components/FirstRunWizardModal';
 import { MasteringCertificateModal } from './components/MasteringCertificateModal';
 import { MiniPlayerBar } from './components/MiniPlayerBar';
 import { SegmentedControl } from './components/SegmentedControl';
@@ -673,6 +674,7 @@ function Shell() {
       <CandidatePickerModal />
       <MasteringCertificateModal />
       <SettingsModal />
+      <FirstRunWizardModal />
       <CommandPalette
         onOpenLocalAlbum={(id) => pushView({ tab: 'album_local', id })}
         onOpenLocalArtist={(id) => pushView({ tab: 'artist_local', id })}

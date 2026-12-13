@@ -151,24 +151,27 @@ mod tests {
         rolloff_gentle: bool,
     ) -> Vec<f32> {
         let n = (sr as f32 * secs) as usize;
-        let mut out = vec![0.0_f32; n];
-        // Dense harmonic comb every 250 Hz up to max_freq + subtle dither
-        let mut freq = 250.0_f32;
+        let mut out = vec![0.0_f64; n];
+        // Dense harmonic comb every 250 Hz up to max_freq (f64 phase avoids f32 quantization floor)
+        let mut freq = 250.0_f64;
         let mut k = 1u32;
-        while freq <= max_freq {
+        while freq <= max_freq as f64 {
             let weight = if rolloff_gentle {
                 (-((freq - 12000.0).max(0.0)) / 3200.0).exp()
             } else {
                 1.0
             };
             for (i, sample) in out.iter_mut().enumerate() {
-                let t = i as f32 / sr as f32;
-                *sample += amplitude * 0.04 * weight * (2.0 * PI * freq * t + k as f32).sin();
+                let t = i as f64 / sr as f64;
+                *sample += (amplitude as f64)
+                    * 0.04
+                    * weight
+                    * (2.0 * std::f64::consts::PI * freq * t + k as f64).sin();
             }
             freq += 250.0;
             k += 1;
         }
-        out
+        out.into_iter().map(|v| v as f32).collect()
     }
 
     #[test]
@@ -186,7 +189,11 @@ mod tests {
         // 3. Upsampled 44.1 -> 96kHz (energy stops at 21 kHz in 96kHz container) -> Fail
         let fake_hr = synth_multitone_plus_noise(96000, 2.0, 21_000.0, 0.5, false);
         let r_fhr = spectral::analyze_spectrum(&fake_hr, 96000, "flac");
-        assert!(matches!(r_fhr.verdict, spectral::SpectralVerdict::Fail(ref m) if m.contains("FAKE_HIRES_UPSAMPLE")));
+        assert!(
+            matches!(r_fhr.verdict, spectral::SpectralVerdict::Fail(ref m) if m.contains("FAKE_HIRES_UPSAMPLE")),
+            "expected FAKE_HIRES_UPSAMPLE, got {:?}",
+            r_fhr
+        );
 
         // 4. 128k MP3 transcode (stops at 15.2 kHz) -> Fail
         let fake_128 = synth_multitone_plus_noise(44100, 3.0, 15_200.0, 0.5, false);
@@ -202,6 +209,21 @@ mod tests {
         let acoustic = synth_multitone_plus_noise(44100, 3.0, 21_500.0, 0.5, true);
         let r_ac = spectral::analyze_spectrum(&acoustic, 44100, "flac");
         assert_eq!(r_ac.verdict, spectral::SpectralVerdict::Pass);
+
+        // 7. Dark bass-heavy mix (~ -54 dBFS air above 16 kHz, not dead digital silence) -> Pass
+        let base = synth_multitone_plus_noise(44100, 3.0, 15_200.0, 0.5, false);
+        let mut dark = base.clone();
+        // Add subtle top-end air (~ -54 dB relative to 250..15k comb) across 17k..21.5k
+        let mut hf = 17_000.0_f32;
+        while hf <= 21_500.0 {
+            for (i, sample) in dark.iter_mut().enumerate() {
+                let t = i as f32 / 44100.0;
+                *sample += 0.00018 * (2.0 * PI * hf * t).sin();
+            }
+            hf += 350.0;
+        }
+        let r_dark = spectral::analyze_spectrum(&dark, 44100, "flac");
+        assert_eq!(r_dark.verdict, spectral::SpectralVerdict::Pass);
     }
 
     #[test]

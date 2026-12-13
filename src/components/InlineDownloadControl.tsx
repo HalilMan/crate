@@ -64,6 +64,21 @@ export function InlineTrackAction({
     onSuccess: () => qc.invalidateQueries({ queryKey: ['downloads'] }),
   });
 
+  const approveMut = useMutation({
+    mutationFn: (id: string) => api.approveSuspectJob(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['downloads'] });
+      qc.invalidateQueries({ queryKey: ['library'] });
+      qc.invalidateQueries({ queryKey: ['catalog'] });
+      qc.invalidateQueries({ queryKey: ['missing'] });
+      qc.invalidateQueries({ queryKey: ['audit'] });
+      pushToast({ title: 'Approved & imported', tone: 'success' });
+    },
+    onError: (err) => {
+      pushToast({ title: 'Approval failed', subtitle: (err as Error).message, tone: 'error' });
+    },
+  });
+
   const hasActiveJob = job && job.status !== 'completed' && job.status !== 'failed';
 
   if (owned && !hasActiveJob && !optimisticQueued) {
@@ -226,6 +241,7 @@ export function InlineTrackAction({
                 artist: job.target_artist,
                 album: job.target_album,
                 peerSource: job.chosen_peer,
+                approveJobId: job.id,
                 report,
               });
             } else {
@@ -237,11 +253,22 @@ export function InlineTrackAction({
               ? 'border-[#d98a36]/35 bg-[#d98a36]/12 text-[#d98a36] hover:bg-[#d98a36]/20'
               : 'border-[#e8482c]/35 bg-[#e8482c]/12 text-[#e8482c] hover:bg-[#e8482c]/20'
           }`}
-          title={job.error_msg ?? 'Click to pick Soulseek source'}
+          title={job.error_msg ?? 'Click to inspect certificate or pick source'}
         >
           <SlidersHorizontal className="h-3 w-3" />
           {isWarn ? 'Suspect · Cert' : 'Pick Source'}
         </button>
+        {isWarn && (
+          <button
+            onClick={() => approveMut.mutate(job.id)}
+            disabled={approveMut.isPending}
+            className="crate-press inline-flex items-center gap-1 rounded-lg border border-[#5ea87a]/35 bg-[#5ea87a]/15 px-2.5 py-1 font-mono-spec text-[11px] font-medium uppercase text-[#5ea87a] hover:bg-[#5ea87a] hover:text-[#0e0d0c] disabled:opacity-40"
+            title="Approve & import verified audio into your library"
+          >
+            <Check className="h-3 w-3" />
+            {approveMut.isPending ? 'Importing…' : 'Approve'}
+          </button>
+        )}
         {job.status === 'failed' && (
           <button
             onClick={() => retryMut.mutate(job.id)}

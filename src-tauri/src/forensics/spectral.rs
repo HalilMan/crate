@@ -155,9 +155,15 @@ pub fn analyze_spectrum(mono_samples: &[f32], sample_rate: u32, codec: &str) -> 
     // Helper: detect brickwall cliff around [band_lo, band_hi] using true band-averaged power
     // Guards against acoustic false positives by requiring BOTH:
     //  1) Active energy below the cutoff (> -65 dBFS)
-    //  2) Sharp steep drop (>= 24 dB across a narrow transition)
-    //  3) Flat dead digital floor above cutoff (<= -78 dBFS)
-    let check_cliff = |below_lo: f32, below_hi: f32, above_lo: f32, above_hi: f32| -> Option<(f32, f32)> {
+    //  2) Sharp steep drop (>= min_drop_db across the transition)
+    //  3) Flat dead digital floor above cutoff (<= max_above_db)
+    let check_cliff = |below_lo: f32,
+                       below_hi: f32,
+                       above_lo: f32,
+                       above_hi: f32,
+                       max_above_db: f32,
+                       min_drop_db: f32|
+     -> Option<(f32, f32)> {
         if above_lo >= nyquist - 250.0 {
             return None;
         }
@@ -168,7 +174,7 @@ pub fn analyze_spectrum(mono_samples: &[f32], sample_rate: u32, codec: &str) -> 
         let lvl_below = band_power_db(&avg_power[b0..b1], ref_power);
         let lvl_above = band_power_db(&avg_power[a0..a1], ref_power);
         let drop = lvl_below - lvl_above;
-        if lvl_below > -65.0 && lvl_above <= -48.0 && drop >= 26.0 {
+        if lvl_below > -65.0 && lvl_above <= max_above_db && drop >= min_drop_db {
             Some((drop, lvl_above))
         } else {
             None
@@ -177,7 +183,9 @@ pub fn analyze_spectrum(mono_samples: &[f32], sample_rate: u32, codec: &str) -> 
 
     // 1. Fake Hi-Res (96kHz / 192kHz / 88.2kHz container with CD-level cutoff at ~22-24kHz)
     if sample_rate > 48_000 {
-        if let Some((drop, floor)) = check_cliff(18_000.0, 21_200.0, 24_800.0, nyquist - 1000.0) {
+        if let Some((drop, floor)) =
+            check_cliff(18_000.0, 21_200.0, 24_800.0, nyquist - 1000.0, -68.0, 26.0)
+        {
             return SpectralAnalysis {
                 verdict: SpectralVerdict::Fail(
                     "FAKE_HIRES_UPSAMPLE: Container is >48kHz, but spectrum brickwalls at ~22-24kHz".to_string(),
@@ -191,8 +199,10 @@ pub fn analyze_spectrum(mono_samples: &[f32], sample_rate: u32, codec: &str) -> 
         }
     }
 
-    // 2. Fake Lossless (128kbps MP3 transcode ~16kHz brickwall)
-    if let Some((drop, floor)) = check_cliff(13_500.0, 15_400.0, 16_800.0, 21_500.0) {
+    // 2. Fake Lossless (128kbps MP3 transcode ~16kHz brickwall with true dead digital floor <= -72 dBFS)
+    if let Some((drop, floor)) =
+        check_cliff(13_500.0, 15_400.0, 16_800.0, 21_500.0, -72.0, 30.0)
+    {
         return SpectralAnalysis {
             verdict: SpectralVerdict::Fail(
                 "FAKE_LOSSLESS_TRANSCODE: Sharp ~16kHz brickwall (likely 128k MP3 transcode)".to_string(),
@@ -206,8 +216,10 @@ pub fn analyze_spectrum(mono_samples: &[f32], sample_rate: u32, codec: &str) -> 
     }
 
     // 3. Suspect ~19.8kHz cutoff (possible 320k transcode OR underground/rap master built from lossy beat)
-    // Return Suspect instead of hard Fail on <=48kHz FLACs so users can review/approve with 1 click
-    if let Some((drop, floor)) = check_cliff(17_200.0, 19_000.0, 20_700.0, 22_000.0) {
+    // Return Suspect instead of hard Fail on <=48kHz FLACs so Smart mode or 1-click approve can handle it
+    if let Some((drop, floor)) =
+        check_cliff(17_200.0, 19_000.0, 20_700.0, 22_000.0, -62.0, 26.0)
+    {
         return SpectralAnalysis {
             verdict: SpectralVerdict::Suspect(
                 "SUSPECT_19_8KHZ_CUTOFF: Sharp ~19.8kHz cutoff (possible 320k transcode or lossy-beat master — review or approve)".to_string(),

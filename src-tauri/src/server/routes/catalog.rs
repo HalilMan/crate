@@ -1,8 +1,22 @@
+use crate::catalog::playlist::{import_playlist_from_url, PlaylistImportResponse};
 use crate::catalog::{CatalogAlbumDetail, CatalogArtistDetail, CatalogSearchResponse};
 use crate::server::state::{ApiError, AppState};
 use axum::extract::{Path, Query, State};
 use axum::Json;
 use serde::Deserialize;
+
+#[derive(Deserialize)]
+pub struct ImportPlaylistBody {
+    pub url: String,
+}
+
+pub async fn import_playlist(
+    State(st): State<AppState>,
+    Json(body): Json<ImportPlaylistBody>,
+) -> Result<Json<PlaylistImportResponse>, ApiError> {
+    let res = import_playlist_from_url(&st.catalog, &body.url).await?;
+    Ok(Json(res))
+}
 
 #[derive(Deserialize)]
 pub struct SearchQuery {

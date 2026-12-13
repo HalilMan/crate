@@ -280,6 +280,10 @@ pub fn build_router(state: AppState) -> Router {
             "/api/v1/catalog/album/{provider}/{id}",
             get(routes::catalog::get_catalog_album),
         )
+        .route(
+            "/api/v1/catalog/import-playlist",
+            post(routes::catalog::import_playlist),
+        )
         // Missing
         .route("/api/v1/missing/scan", post(routes::missing::scan_missing))
         .route("/api/v1/missing/summary", get(routes::missing::get_missing_summary))
@@ -290,6 +294,10 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/v1/downloads/{id}", delete(routes::downloads::delete_job))
         .route("/api/v1/downloads/{id}/retry", post(routes::downloads::retry_job))
         .route("/api/v1/downloads/{id}/approve", post(routes::downloads::approve_suspect_job))
+        .route(
+            "/api/v1/downloads/approve-all-suspect",
+            post(routes::downloads::approve_all_suspect_jobs),
+        )
         .route(
             "/api/v1/downloads/{id}/trash-and-repick",
             post(routes::downloads::trash_and_repick_job),

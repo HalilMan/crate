@@ -83,6 +83,8 @@ export function SettingsModal() {
   const [allowLossy, setAllowLossy] = useState(true);
   const [preferHires, setPreferHires] = useState(true);
   const [manualSource, setManualSource] = useState(false);
+  const [forensicsMode, setForensicsMode] = useState<'smart' | 'strict'>('smart');
+  const [fetchLyricsOnImport, setFetchLyricsOnImport] = useState(true);
   const [launchAtStartup, setLaunchAtStartup] = useState(false);
   const [remotePublicUrl, setRemotePublicUrl] = useState('');
   const [remoteAccessEnabled, setRemoteAccessEnabled] = useState(true);
@@ -100,6 +102,8 @@ export function SettingsModal() {
     setAllowLossy(settings.allow_lossy_fallback);
     setPreferHires(settings.prefer_hires_24bit);
     setManualSource(settings.manual_source_selection);
+    setForensicsMode(settings.forensics_mode === 'strict' ? 'strict' : 'smart');
+    setFetchLyricsOnImport(settings.fetch_lyrics_on_import ?? true);
     setLaunchAtStartup(settings.launch_at_startup);
     setRemotePublicUrl(settings.remote_public_url);
     setRemoteAccessEnabled(settings.remote_access_enabled);
@@ -158,6 +162,8 @@ export function SettingsModal() {
         allow_lossy_fallback: allowLossy,
         prefer_hires_24bit: preferHires,
         manual_source_selection: manualSource,
+        forensics_mode: forensicsMode,
+        fetch_lyrics_on_import: fetchLyricsOnImport,
       }),
     onSuccess: () => {
       setPassword('');
@@ -535,6 +541,37 @@ export function SettingsModal() {
                   />
                   Ask me which peer to download (Pick Source instead of auto-picking fastest peer)
                 </label>
+                <label className="flex items-center gap-2.5">
+                  <input
+                    type="checkbox"
+                    checked={fetchLyricsOnImport}
+                    onChange={(e) => setFetchLyricsOnImport(e.target.checked)}
+                    className="h-4 w-4 accent-[#e8482c]"
+                  />
+                  Auto-fetch synced .lrc lyrics via LRCLIB on import (never overwrites existing .lrc / .elrc)
+                </label>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#f3efe6]/[0.08] bg-[#1b1917] p-3.5">
+                <div>
+                  <p className="font-mono-spec text-[12px] uppercase text-[#f3efe6]">
+                    Forensics Policy (~19.8 kHz Cutoff)
+                  </p>
+                  <p className="mt-0.5 text-[12px] text-[#a8a095]">
+                    {forensicsMode === 'smart'
+                      ? 'Smart: Auto-import verified FLACs with ~19.8 kHz roll-off (MD5 valid or swarm consensus); still blocks 128k fakes & padded 24-bit.'
+                      : 'Strict: Pause ~19.8 kHz cutoffs as Suspect for manual 1-click review.'}
+                  </p>
+                </div>
+                <SegmentedControl<'smart' | 'strict'>
+                  size="sm"
+                  value={forensicsMode}
+                  onChange={setForensicsMode}
+                  options={[
+                    { value: 'smart', label: 'Smart (Recommended)' },
+                    { value: 'strict', label: 'Strict' },
+                  ]}
+                />
               </div>
 
               <div className="flex items-center gap-3">

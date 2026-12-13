@@ -1,6 +1,7 @@
 use crate::config::{generate_hex_key, save_config, PublicSettings};
 use crate::db::LocalTrack;
 use crate::forensics::audit_audio_file;
+use crate::library::scanner::scan_library;
 use crate::server::is_direct_local_request;
 use crate::server::state::{ApiError, AppState};
 use axum::extract::{ConnectInfo, FromRequestParts, Path, Query, State};
@@ -17,6 +18,7 @@ use std::path::PathBuf;
 pub struct AuditSummary {
     pub total_tracks: i64,
     pub mp3_tracks: Vec<LocalTrack>,
+    pub lossy_tracks: Vec<LocalTrack>,
     pub wav_tracks: Vec<LocalTrack>,
     pub suspect_tracks: Vec<LocalTrack>,
     pub verified_hires_count: i64,
@@ -85,12 +87,18 @@ pub async fn get_audit_summary(State(st): State<AppState>) -> Result<Json<AuditS
                 [],
                 |r| r.get(0),
             )?;
-            let mp3_tracks = query_tracks(conn, "t.codec = 'mp3'")?;
-            let wav_tracks = query_tracks(conn, "t.codec = 'wav'")?;
+            let mp3_tracks = query_tracks(conn, "LOWER(t.codec) = 'mp3'")?;
+            let lossy_tracks = query_tracks(
+                conn,
+                "(LOWER(t.codec) IN ('mp3', 'aac', 'ogg', 'opus', 'wma')
+                  OR (LOWER(t.codec) = 'm4a' AND t.bit_depth IS NULL AND COALESCE(t.bitrate_kbps, 0) < 500))",
+            )?;
+            let wav_tracks = query_tracks(conn, "LOWER(t.codec) = 'wav'")?;
             let suspect_tracks = query_tracks(conn, "t.quality_tier = 'suspect'")?;
             Ok(AuditSummary {
                 total_tracks,
                 mp3_tracks,
+                lossy_tracks,
                 wav_tracks,
                 suspect_tracks,
                 verified_hires_count,
@@ -191,6 +199,7 @@ pub async fn get_settings(State(st): State<AppState>) -> Json<PublicSettings> {
 
 #[derive(Deserialize)]
 pub struct UpdateSettingsBody {
+    pub library_path: Option<String>,
     pub soulseek_username: Option<String>,
     pub soulseek_password: Option<String>,
     pub listen_port: Option<u16>,
@@ -198,6 +207,8 @@ pub struct UpdateSettingsBody {
     pub allow_lossy_fallback: Option<bool>,
     pub prefer_hires_24bit: Option<bool>,
     pub manual_source_selection: Option<bool>,
+    pub forensics_mode: Option<String>,
+    pub fetch_lyrics_on_import: Option<bool>,
     pub launch_at_startup: Option<bool>,
     pub remote_public_url: Option<String>,
     pub remote_access_enabled: Option<bool>,
@@ -209,8 +220,17 @@ pub async fn update_settings(
 ) -> Result<Json<PublicSettings>, ApiError> {
     let mut needs_slskd_restart = false;
     let mut launch_changed: Option<bool> = None;
+    let mut lib_path_changed = false;
     let updated = {
         let mut cfg = st.cfg.write().unwrap();
+        if let Some(lp) = body.library_path {
+            let trimmed = lp.trim().to_string();
+            if !trimmed.is_empty() && cfg.library_path != trimmed {
+                cfg.library_path = trimmed;
+                lib_path_changed = true;
+                needs_slskd_restart = true;
+            }
+        }
         if let Some(u) = body.soulseek_username {
             if cfg.soulseek_username != u {
                 cfg.soulseek_username = u;
@@ -244,6 +264,17 @@ pub async fn update_settings(
         if let Some(ms) = body.manual_source_selection {
             cfg.manual_source_selection = ms;
         }
+        if let Some(fm) = body.forensics_mode {
+            let norm = if fm.eq_ignore_ascii_case("strict") {
+                "strict"
+            } else {
+                "smart"
+            };
+            cfg.forensics_mode = norm.to_string();
+        }
+        if let Some(fl) = body.fetch_lyrics_on_import {
+            cfg.fetch_lyrics_on_import = fl;
+        }
         if let Some(la) = body.launch_at_startup {
             if cfg.launch_at_startup != la {
                 cfg.launch_at_startup = la;
@@ -259,6 +290,15 @@ pub async fn update_settings(
         save_config(&cfg)?;
         cfg.clone()
     };
+
+    if lib_path_changed {
+        let db = st.db.clone();
+        let cfg_scan = updated.clone();
+        let ev = st.events.clone();
+        tokio::spawn(async move {
+            let _ = scan_library(db, cfg_scan, ev).await;
+        });
+    }
 
     if let Some(enable) = launch_changed {
         use tauri_plugin_autostart::ManagerExt;

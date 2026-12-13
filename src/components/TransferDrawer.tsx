@@ -3,6 +3,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   FolderOpen,
   Layers,
   Loader2,
@@ -175,6 +177,21 @@ export function TransferDrawer({ open, onClose }: { open: boolean; onClose: () =
       qc.invalidateQueries({ queryKey: ['catalog'] });
     },
   });
+  const approveAllSuspectMut = useMutation({
+    mutationFn: api.approveAllSuspectJobs,
+    onSuccess: (res) => {
+      qc.invalidateQueries({ queryKey: ['downloads'] });
+      qc.invalidateQueries({ queryKey: ['library'] });
+      qc.invalidateQueries({ queryKey: ['catalog'] });
+      qc.invalidateQueries({ queryKey: ['missing'] });
+      qc.invalidateQueries({ queryKey: ['audit'] });
+      pushToast({
+        title: `Approved ${res.approved} suspect file${res.approved === 1 ? '' : 's'}`,
+        subtitle: res.failed.length > 0 ? `${res.failed.length} failed to import` : 'Imported into your Crate library',
+      });
+    },
+    onError: (err) => setActionError((err as Error).message),
+  });
   const trashRepickMut = useMutation({
     mutationFn: api.trashAndRepickJob,
     onSuccess: (updatedJob) => {
@@ -199,16 +216,20 @@ export function TransferDrawer({ open, onClose }: { open: boolean; onClose: () =
     onSuccess: () => qc.invalidateQueries({ queryKey: ['downloads'] }),
   });
 
+  const [collapsedAlbums, setCollapsedAlbums] = useState<Record<string, boolean>>({});
+
   const counts = useMemo(() => {
     let active = 0;
     let needs = 0;
     let done = 0;
+    let suspect = 0;
     for (const j of jobs) {
       if (isActiveJob(j)) active++;
       else if (isNeedsActionJob(j)) needs++;
       else if (j.status === 'completed') done++;
+      if (j.status === 'needs_review') suspect++;
     }
-    return { all: jobs.length, active, needs, done };
+    return { all: jobs.length, active, needs, done, suspect };
   }, [jobs]);
 
   const visibleJobs = useMemo(() => {
@@ -253,20 +274,72 @@ export function TransferDrawer({ open, onClose }: { open: boolean; onClose: () =
 
   const groupedJobs = useMemo(() => {
     if (!tapeDeckGroupByAlbum) return null;
-    const map = new Map<string, { label: string; artist: string; album: string; items: DownloadJob[] }>();
+    const map = new Map<
+      string,
+      {
+        label: string;
+        artist: string;
+        album: string;
+        coverUrl: string | null;
+        items: DownloadJob[];
+        completedCount: number;
+        activeCount: number;
+        failedCount: number;
+        suspectCount: number;
+        totalSpeedBps: number;
+        avgProgress: number;
+        retryIds: string[];
+        suspectIds: string[];
+        cancellableIds: string[];
+      }
+    >();
     for (const j of visibleJobs) {
       const key = `${j.target_artist.trim().toLowerCase()}::${j.target_album.trim().toLowerCase()}`;
       let entry = map.get(key);
       if (!entry) {
         entry = {
-          label: `${j.target_artist} — ${j.target_album || 'Singles'}`,
+          label: `${j.target_album || 'Singles'} — ${j.target_artist}`,
           artist: j.target_artist,
           album: j.target_album,
+          coverUrl: j.cover_url ?? null,
           items: [],
+          completedCount: 0,
+          activeCount: 0,
+          failedCount: 0,
+          suspectCount: 0,
+          totalSpeedBps: 0,
+          avgProgress: 0,
+          retryIds: [],
+          suspectIds: [],
+          cancellableIds: [],
         };
         map.set(key, entry);
       }
+      if (!entry.coverUrl && j.cover_url) entry.coverUrl = j.cover_url;
       entry.items.push(j);
+      if (j.status === 'completed') entry.completedCount++;
+      if (isActiveJob(j)) {
+        entry.activeCount++;
+        entry.totalSpeedBps += j.speed_bps || 0;
+      }
+      if (j.status === 'failed' || j.status === 'awaiting_selection') {
+        entry.failedCount++;
+        entry.retryIds.push(j.id);
+      }
+      if (j.status === 'needs_review') {
+        entry.suspectCount++;
+        entry.suspectIds.push(j.id);
+      }
+      if (j.status !== 'completed') {
+        entry.cancellableIds.push(j.id);
+      }
+    }
+    for (const entry of map.values()) {
+      const sumProg = entry.items.reduce(
+        (acc, it) => acc + (it.status === 'completed' ? 1 : it.progress || 0),
+        0,
+      );
+      entry.avgProgress = entry.items.length > 0 ? sumProg / entry.items.length : 0;
     }
     return Array.from(map.entries());
   }, [visibleJobs, tapeDeckGroupByAlbum]);
@@ -781,6 +854,21 @@ export function TransferDrawer({ open, onClose }: { open: boolean; onClose: () =
             />
 
             <div className="flex items-center gap-1 border-l border-[#f3efe6]/[0.08] pl-2">
+              {counts.suspect > 0 && (
+                <button
+                  type="button"
+                  onClick={() => approveAllSuspectMut.mutate()}
+                  disabled={approveAllSuspectMut.isPending}
+                  className="crate-press inline-flex items-center gap-1 rounded-lg bg-[#5ea87a]/15 border border-[#5ea87a]/35 px-2 py-1 font-mono-spec text-[11.5px] uppercase text-[#5ea87a] hover:bg-[#5ea87a]/25 disabled:opacity-50"
+                >
+                  {approveAllSuspectMut.isPending ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : (
+                    <CheckCircle2 className="h-3 w-3" />
+                  )}
+                  Approve All Suspect ({counts.suspect})
+                </button>
+              )}
               {counts.needs > 0 && (
                 <button
                   type="button"
@@ -866,17 +954,123 @@ export function TransferDrawer({ open, onClose }: { open: boolean; onClose: () =
             </div>
           ) : groupedJobs ? (
             <div className="divide-y divide-[#f3efe6]/[0.08]">
-              {groupedJobs.map(([key, grp]) => (
-                <div key={key}>
-                  <div className="sticky top-0 z-10 flex items-center justify-between border-b border-[#f3efe6]/[0.06] bg-[#1b1917]/95 px-4 py-1.5 font-mono-spec text-[12px] text-[#a8a095] backdrop-blur-sm">
-                    <span className="truncate text-[#f3efe6]">{grp.label}</span>
-                    <span>{grp.items.length} TRK</span>
+              {groupedJobs.map(([key, grp]) => {
+                const isCollapsed = !!collapsedAlbums[key];
+                const pct = Math.round(grp.avgProgress * 100);
+                return (
+                  <div key={key}>
+                    <div className="sticky top-0 z-10 flex flex-wrap items-center gap-3 border-b border-[#f3efe6]/[0.06] bg-[#1b1917]/95 px-4 py-2 text-[12px] backdrop-blur-sm">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCollapsedAlbums((prev) => ({ ...prev, [key]: !prev[key] }))
+                        }
+                        className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+                      >
+                        {isCollapsed ? (
+                          <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#6e675e]" />
+                        ) : (
+                          <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#6e675e]" />
+                        )}
+                        {grp.coverUrl ? (
+                          <img
+                            src={grp.coverUrl}
+                            alt=""
+                            className="h-7 w-7 shrink-0 rounded object-cover"
+                          />
+                        ) : (
+                          <div className="h-7 w-7 shrink-0 rounded border border-[#f3efe6]/[0.08] bg-[#151412]" />
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <span className="truncate font-medium text-[#f3efe6]">
+                              {grp.album || 'Singles'}
+                            </span>
+                            <span className="truncate text-[#a8a095]">· {grp.artist}</span>
+                          </div>
+                          <div className="mt-1 flex items-center gap-2">
+                            <div className="h-1 w-28 overflow-hidden rounded-full bg-[#f3efe6]/[0.08]">
+                              <div
+                                className={`h-full rounded-full transition-all duration-150 ${
+                                  grp.completedCount === grp.items.length
+                                    ? 'bg-[#5ea87a]'
+                                    : 'bg-[#e8482c]'
+                                }`}
+                                style={{ width: `${Math.max(4, pct)}%` }}
+                              />
+                            </div>
+                            <span className="font-mono-spec text-[11px] text-[#a8a095]">
+                              {grp.completedCount}/{grp.items.length}
+                            </span>
+                            {grp.totalSpeedBps > 0 && (
+                              <span className="font-mono-spec text-[11px] text-[#5ea87a]">
+                                {formatSpeed(grp.totalSpeedBps)}
+                              </span>
+                            )}
+                            {grp.suspectCount > 0 && (
+                              <span className="rounded bg-[#d98a36]/15 px-1.5 py-0.5 font-mono-spec text-[10px] uppercase text-[#d98a36]">
+                                {grp.suspectCount} suspect
+                              </span>
+                            )}
+                            {grp.failedCount > 0 && (
+                              <span className="rounded bg-[#e8482c]/15 px-1.5 py-0.5 font-mono-spec text-[10px] uppercase text-[#e8482c]">
+                                {grp.failedCount} failed
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </button>
+
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        {grp.suspectIds.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await Promise.all(grp.suspectIds.map((id) => api.approveSuspectJob(id)));
+                              qc.invalidateQueries({ queryKey: ['downloads'] });
+                              qc.invalidateQueries({ queryKey: ['library'] });
+                              qc.invalidateQueries({ queryKey: ['missing'] });
+                              qc.invalidateQueries({ queryKey: ['audit'] });
+                            }}
+                            className="crate-press rounded-lg border border-[#5ea87a]/35 bg-[#5ea87a]/15 px-2 py-1 font-mono-spec text-[11px] uppercase text-[#5ea87a] hover:bg-[#5ea87a]/25"
+                          >
+                            Approve ({grp.suspectIds.length})
+                          </button>
+                        )}
+                        {grp.retryIds.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await Promise.all(grp.retryIds.map((id) => api.retryJob(id)));
+                              qc.invalidateQueries({ queryKey: ['downloads'] });
+                            }}
+                            className="crate-press rounded-lg border border-[#f3efe6]/[0.08] bg-[#151412] px-2 py-1 font-mono-spec text-[11px] uppercase text-[#f3efe6] hover:bg-[#24211e]"
+                          >
+                            Retry ({grp.retryIds.length})
+                          </button>
+                        )}
+                        {grp.cancellableIds.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await Promise.all(grp.cancellableIds.map((id) => api.cancelJob(id)));
+                              qc.invalidateQueries({ queryKey: ['downloads'] });
+                            }}
+                            className="crate-press rounded-lg px-2 py-1 font-mono-spec text-[11px] uppercase text-[#a8a095] hover:bg-[#24211e] hover:text-[#e8482c]"
+                          >
+                            Cancel
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    {!isCollapsed && (
+                      <div className="divide-y divide-[#f3efe6]/[0.06]">
+                        {grp.items.map(renderJobRow)}
+                      </div>
+                    )}
                   </div>
-                  <div className="divide-y divide-[#f3efe6]/[0.06]">
-                    {grp.items.map(renderJobRow)}
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           ) : (
             <div className="divide-y divide-[#f3efe6]/[0.06]">{visibleJobs.map(renderJobRow)}</div>

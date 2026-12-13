@@ -5,6 +5,7 @@ import {
   ArrowUpCircle,
   Bell,
   Check,
+  CheckCircle2,
   CheckSquare,
   ClipboardCopy,
   Disc3,
@@ -175,6 +176,27 @@ export function ShelfPage({
       qc.invalidateQueries({ queryKey: ['library'] });
     },
   });
+
+  const approveAllSuspectMut = useMutation({
+    mutationFn: api.approveAllSuspectJobs,
+    onSuccess: (res) => {
+      qc.invalidateQueries({ queryKey: ['downloads'] });
+      qc.invalidateQueries({ queryKey: ['library'] });
+      qc.invalidateQueries({ queryKey: ['catalog'] });
+      qc.invalidateQueries({ queryKey: ['missing'] });
+      qc.invalidateQueries({ queryKey: ['audit'] });
+      pushToast({
+        title: `Approved ${res.approved} suspect file${res.approved === 1 ? '' : 's'}`,
+        subtitle: res.failed.length > 0 ? `${res.failed.length} failed to import` : 'Imported into your library',
+      });
+    },
+  });
+
+  const suspectJobCount = useMemo(
+    () => jobs.filter((j) => j.status === 'needs_review').length,
+    [jobs],
+  );
+  const lossyTracks = auditData?.lossy_tracks ?? auditData?.mp3_tracks ?? [];
 
   const incompleteArtistNames = useMemo(() => {
     const s = new Set<string>();
@@ -495,6 +517,21 @@ export function ShelfPage({
               Incomplete albums &amp; followed-artist releases cross-referenced with Noctis album pairing.
             </p>
             <div className="flex flex-wrap items-center gap-2">
+              {suspectJobCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => approveAllSuspectMut.mutate()}
+                  disabled={approveAllSuspectMut.isPending}
+                  className="crate-press inline-flex items-center gap-2 rounded-xl border border-[#5ea87a]/35 bg-[#5ea87a]/15 px-3.5 py-2 font-mono-spec text-[12px] uppercase text-[#5ea87a] hover:bg-[#5ea87a]/25 disabled:opacity-50"
+                >
+                  {approveAllSuspectMut.isPending ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                  )}
+                  Approve All Suspect ({suspectJobCount})
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => scanMissingMut.mutate()}
@@ -770,10 +807,10 @@ export function ShelfPage({
                 </div>
                 <div className="rounded-xl border border-[#f3efe6]/[0.08] bg-[#151412] p-4">
                   <p className="font-mono-spec text-[12px] uppercase text-[#6e675e]">
-                    Upgradeable MP3
+                    Upgradeable Lossy
                   </p>
                   <p className="mt-1 font-mono-spec text-[20px] font-medium text-[#d98a36]">
-                    {auditData.mp3_tracks.length}
+                    {lossyTracks.length}
                   </p>
                 </div>
                 <div className="rounded-xl border border-[#f3efe6]/[0.08] bg-[#151412] p-4">
@@ -875,28 +912,28 @@ export function ShelfPage({
               <section className="space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="font-mono-spec text-[12px] uppercase tracking-wider text-[#a8a095]">
-                    Lossy MP3 Files Eligible for Lossless Upgrade ({auditData.mp3_tracks.length})
+                    Lossy Upgrade Hunt ({lossyTracks.length})
                   </h2>
-                  {auditData.mp3_tracks.length > 0 && (
+                  {lossyTracks.length > 0 && (
                     <button
                       type="button"
                       onClick={() =>
                         enqueueMut.mutate({
-                          items: auditData.mp3_tracks.map((tr) => toUpgradeInput(tr)),
-                          toastTitle: `Queued ${auditData.mp3_tracks.length} lossless upgrades`,
-                          toastSubtitle: 'Replacing MP3s via DSP-verified Soulseek hunt',
+                          items: lossyTracks.map((tr) => toUpgradeInput(tr)),
+                          toastTitle: `Queued ${lossyTracks.length} lossless upgrades`,
+                          toastSubtitle: 'Hunting verified lossless replacements via Soulseek',
                         })
                       }
                       disabled={enqueueMut.isPending}
                       className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-[#f3efe6]/[0.08] bg-[#151412] px-3 py-1.5 font-mono-spec text-[12px] uppercase text-[#f3efe6] hover:bg-[#1b1917] disabled:opacity-50"
                     >
                       <ArrowUpCircle className="h-3.5 w-3.5 text-[#e8482c]" />
-                      Upgrade All MP3s
+                      Hunt Lossless Upgrades ({lossyTracks.length})
                     </button>
                   )}
                 </div>
                 <div className="max-h-96 divide-y divide-[#f3efe6]/[0.06] overflow-y-auto rounded-2xl border border-[#f3efe6]/[0.08] bg-[#151412]">
-                  {auditData.mp3_tracks.map((tr) => {
+                  {lossyTracks.map((tr) => {
                     const job = findJobForTrack(jobs, {
                       replaceLocalTrackId: tr.id,
                       artist: tr.artist_name,
@@ -929,7 +966,7 @@ export function ShelfPage({
                         <InlineTrackAction
                           job={job}
                           optimisticQueued={!!optimisticKeys[tKey]}
-                          idleLabel="Upgrade"
+                          idleLabel="Upgrade to Lossless"
                           onDownload={() =>
                             enqueueMut.mutate({
                               items: [

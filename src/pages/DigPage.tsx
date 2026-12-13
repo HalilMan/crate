@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { AlertTriangle, Disc3, Loader2, Play, Search } from 'lucide-react';
+import { AlertTriangle, Disc3, ListMusic, Loader2, Play, Search } from 'lucide-react';
 import { api } from '../api/client';
 import { mediaUrl } from '../state/connection';
 import type {
@@ -15,6 +15,7 @@ import { DigIcon } from '../components/icons/CrateIcons';
 import { InlineAlbumAction, InlineTrackAction } from '../components/InlineDownloadControl';
 import { usePlayerStore } from '../components/MiniPlayerBar';
 import { QualityBadge } from '../components/QualityBadge';
+import { PlaylistImportModal } from '../components/PlaylistImportModal';
 import { SegmentedControl } from '../components/SegmentedControl';
 import {
   albumOptimisticKey,
@@ -182,6 +183,7 @@ export function DigPage({
 
   const isBusy = sourceMode === 'catalog' ? catalogFetching : peerSearchMut.isPending;
   const gridClass = gridColsForCardSize(cardSize);
+  const [playlistOpen, setPlaylistOpen] = useState(false);
 
   return (
     <div className="space-y-6">
@@ -193,14 +195,24 @@ export function DigPage({
           </p>
         </div>
 
-        <SegmentedControl<'catalog' | 'peers'>
-          value={sourceMode}
-          onChange={setSourceMode}
-          options={[
-            { value: 'catalog', label: 'Catalog' },
-            { value: 'peers', label: 'Soulseek Peers' },
-          ]}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setPlaylistOpen(true)}
+            className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-[#f3efe6]/[0.08] bg-[#151412] px-3 py-1.5 font-mono-spec text-[11.5px] uppercase text-[#f3efe6] hover:bg-[#1b1917]"
+          >
+            <ListMusic className="h-3.5 w-3.5 text-[#5ea87a]" />
+            Import Playlist
+          </button>
+          <SegmentedControl<'catalog' | 'peers'>
+            value={sourceMode}
+            onChange={setSourceMode}
+            options={[
+              { value: 'catalog', label: 'Catalog' },
+              { value: 'peers', label: 'Soulseek Peers' },
+            ]}
+          />
+        </div>
       </div>
 
       <form onSubmit={submit} className="flex gap-2">
@@ -541,6 +553,8 @@ export function DigPage({
           )}
         </>
       )}
+
+      <PlaylistImportModal open={playlistOpen} onClose={() => setPlaylistOpen(false)} />
     </div>
   );
 }

@@ -1,4 +1,4 @@
-use crate::missing::diff::normalize_title;
+use crate::missing::diff::{normalize_title, transliterate_latin};
 
 fn push_unique_query(queries: &mut Vec<String>, candidate: String) {
     let trimmed = candidate.trim().to_string();
@@ -125,8 +125,9 @@ pub fn build_album_pack_queries(artist: &str, album: &str) -> Vec<(String, bool)
 }
 
 pub fn sanitize_soulseek_query(q: &str) -> String {
-    let mut out = String::with_capacity(q.len());
-    for ch in q.chars() {
+    let translit = transliterate_latin(q);
+    let mut out = String::with_capacity(translit.len());
+    for ch in translit.chars() {
         match ch {
             '\'' | '’' | '`' | '"' | '“' | '”' => {}
             ',' | '?' | '!' | ';' | ':' | '(' | ')' | '[' | ']' => out.push(' '),

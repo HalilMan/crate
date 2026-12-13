@@ -18,9 +18,27 @@ fn noise_regex() -> &'static Regex {
     })
 }
 
+pub fn transliterate_latin(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        match ch {
+            'Ø' | 'ø' => out.push('o'),
+            'Ł' | 'ł' => out.push('l'),
+            'Đ' | 'đ' | 'Ð' | 'ð' => out.push('d'),
+            'Æ' | 'æ' => out.push_str("ae"),
+            'Œ' | 'œ' => out.push_str("oe"),
+            'ß' => out.push_str("ss"),
+            'Þ' | 'þ' => out.push_str("th"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
 pub fn normalize_title(s: &str) -> String {
     let stripped = noise_regex().replace_all(s, " ");
-    let nfkd: String = stripped
+    let translit = transliterate_latin(&stripped);
+    let nfkd: String = translit
         .nfkd()
         .filter(|c| !unicode_normalization::char::is_combining_mark(*c))
         .collect();
@@ -725,6 +743,98 @@ pub async fn compute_missing_scan(
     Ok(resp)
 }
 
+pub fn prune_imported_track_from_summary(
+    resp: &mut MissingScanResponse,
+    catalog_track_id: Option<&str>,
+    catalog_album_id: Option<&str>,
+    artist: &str,
+    album: &str,
+    track: &str,
+) -> bool {
+    let norm_artist = normalize_title(artist);
+    let norm_album = normalize_title(album);
+    let norm_track = normalize_title(track);
+    let mut changed = false;
+
+    for g in &mut resp.groups {
+        let before = g.tracks.len();
+        g.tracks.retain(|t| {
+            if let Some(ct_id) = catalog_track_id {
+                if t.catalog_track_id == ct_id {
+                    return false;
+                }
+            }
+            let same_album = catalog_album_id
+                .map(|ca| t.catalog_album_id == ca || g.catalog_album_id == ca)
+                .unwrap_or(false)
+                || (!norm_album.is_empty() && normalize_title(&t.album_title) == norm_album);
+            let same_artist = !norm_artist.is_empty() && normalize_title(&t.artist_name) == norm_artist;
+            let same_track = !norm_track.is_empty() && is_likely_same_title(&t.title, track);
+            !(same_track && (same_album || same_artist))
+        });
+        let removed = before.saturating_sub(g.tracks.len()) as i64;
+        if removed > 0 {
+            changed = true;
+            g.owned_count = (g.owned_count + removed).min(g.total_count);
+        }
+    }
+
+    if changed {
+        resp.groups.retain(|g| !g.tracks.is_empty());
+        resp.total_missing_tracks = resp.groups.iter().map(|g| g.tracks.len()).sum();
+    }
+    changed
+}
+
+pub async fn remove_imported_track_from_missing_cache(
+    db: &crate::db::Database,
+    catalog_track_id: Option<&str>,
+    catalog_album_id: Option<&str>,
+    artist: &str,
+    album: &str,
+    track: &str,
+) {
+    let ct_id = catalog_track_id.map(str::to_string);
+    let ca_id = catalog_album_id.map(str::to_string);
+    let artist = artist.to_string();
+    let album = album.to_string();
+    let track = track.to_string();
+
+    let _ = db
+        .run(move |conn| {
+            let cached: Option<String> = conn
+                .query_row(
+                    "SELECT payload_json FROM catalog_cache WHERE cache_key = ?1",
+                    params![MISSING_SCAN_CACHE_KEY],
+                    |r| r.get(0),
+                )
+                .ok();
+            let Some(raw) = cached else {
+                return Ok(());
+            };
+            let Ok(mut resp) = serde_json::from_str::<MissingScanResponse>(&raw) else {
+                return Ok(());
+            };
+            if prune_imported_track_from_summary(
+                &mut resp,
+                ct_id.as_deref(),
+                ca_id.as_deref(),
+                &artist,
+                &album,
+                &track,
+            ) {
+                if let Ok(updated_json) = serde_json::to_string(&resp) {
+                    conn.execute(
+                        "UPDATE catalog_cache SET payload_json = ?2 WHERE cache_key = ?1",
+                        params![MISSING_SCAN_CACHE_KEY, updated_json],
+                    )?;
+                }
+            }
+            Ok(())
+        })
+        .await;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -838,5 +948,96 @@ mod tests {
         assert_eq!(ov1, 7);
         assert!((ratio1 - 1.0).abs() < f64::EPSILON);
         assert!(sc1 > 150.0);
+    }
+
+    #[test]
+    fn transliterates_stylized_latin_characters_in_normalize_title() {
+        assert_eq!(normalize_title("XØXØ"), "xoxo");
+        assert_eq!(normalize_title("ØWAYYY"), "owayyy");
+        assert_eq!(normalize_title("Sølange"), "solange");
+        assert_eq!(normalize_title("THE RESURRECTIØN"), "the resurrection");
+        assert_eq!(normalize_title("Łódź Æther Œuvre Straße Đuro"), "lodz aether oeuvre strasse duro");
+    }
+
+    #[test]
+    fn pruning_imported_track_updates_missing_summary_and_drops_empty_groups() {
+        let mut resp = MissingScanResponse {
+            total_missing_tracks: 2,
+            groups: vec![
+                MissingAlbumGroup {
+                    catalog_album_id: "alb1".to_string(),
+                    artist_name: "Artist A".to_string(),
+                    album_title: "Album One".to_string(),
+                    release_type: "album".to_string(),
+                    release_date: None,
+                    cover_url: None,
+                    owned_count: 9,
+                    total_count: 10,
+                    reason: "incomplete_album".to_string(),
+                    local_album_id: Some(1),
+                    auto_fill: true,
+                    tracks: vec![MissingTrackItem {
+                        catalog_track_id: "t1".to_string(),
+                        catalog_album_id: "alb1".to_string(),
+                        artist_name: "Artist A".to_string(),
+                        album_title: "Album One".to_string(),
+                        release_type: "album".to_string(),
+                        cover_url: None,
+                        title: "Missing Song".to_string(),
+                        track_number: 10,
+                        disc_number: 1,
+                        duration_ms: 180_000,
+                        isrc: None,
+                        preview_url: None,
+                        reason: "incomplete_album".to_string(),
+                        local_album_id: Some(1),
+                        replace_local_track_id: None,
+                    }],
+                },
+                MissingAlbumGroup {
+                    catalog_album_id: "alb2".to_string(),
+                    artist_name: "Artist B".to_string(),
+                    album_title: "Album Two".to_string(),
+                    release_type: "album".to_string(),
+                    release_date: None,
+                    cover_url: None,
+                    owned_count: 4,
+                    total_count: 5,
+                    reason: "incomplete_album".to_string(),
+                    local_album_id: Some(2),
+                    auto_fill: false,
+                    tracks: vec![MissingTrackItem {
+                        catalog_track_id: "t2".to_string(),
+                        catalog_album_id: "alb2".to_string(),
+                        artist_name: "Artist B".to_string(),
+                        album_title: "Album Two".to_string(),
+                        release_type: "album".to_string(),
+                        cover_url: None,
+                        title: "Another Song".to_string(),
+                        track_number: 5,
+                        disc_number: 1,
+                        duration_ms: 200_000,
+                        isrc: None,
+                        preview_url: None,
+                        reason: "incomplete_album".to_string(),
+                        local_album_id: Some(2),
+                        replace_local_track_id: None,
+                    }],
+                },
+            ],
+        };
+
+        let changed = prune_imported_track_from_summary(
+            &mut resp,
+            Some("t1"),
+            Some("alb1"),
+            "Artist A",
+            "Album One",
+            "Missing Song",
+        );
+        assert!(changed);
+        assert_eq!(resp.total_missing_tracks, 1);
+        assert_eq!(resp.groups.len(), 1);
+        assert_eq!(resp.groups[0].catalog_album_id, "alb2");
     }
 }

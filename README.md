@@ -1,40 +1,81 @@
-# Music Manager
+# Crate
 
-A lightweight **Noctis-compatible Music Library Manager & Smart Soulseek Downloader** built with **Tauri v2 (Rust)**, **Axum**, **SQLite (WAL + FTS5)**, **`lofty`**, **`symphonia` + `rustfft`**, **React + TypeScript + Tailwind v4**, and a managed **`slskd`** sidecar.
+**The Crate-Digger's Desk & Mastering Bench.**  
+A fast, local-first Hi-Fi music library manager, DSP spectral mastering auditor, missing-track finder, and smart Soulseek downloader for **Windows 11** and **Android** — designed for lossless collections (including Noctis / Caddy setups).
 
-## Launching the App
+Download the latest installers from **[GitHub Releases](https://github.com/HalilMan/crate/releases/latest)**.
 
-- **Desktop (with System Tray):** Double-click [`Launch Music Manager.bat`](./Launch%20Music%20Manager.bat) or run `app\music-manager.exe`.
-  - Closing the window minimizes to the Windows System Tray so `slskd` and the Caddy mobile UI keep running.
-- **Headless Server Mode:** Run `app\music-manager.exe --headless` to run the local API/UI + `slskd` + watchers without a desktop window.
+---
 
-## First-Time Setup
+## Key Features
 
-1. Open **Settings** in the app, enter your Soulseek username & password, and click **Save & Apply** (credentials are stored locally in `%APPDATA%\music-manager\config.toml`, never in source control).
-2. Close Nicotine+ while `slskd` is active (Soulseek allows one session per account). Use **Pause for Nicotine+** in Settings or the System Tray whenever you want to switch back temporarily.
-3. Optional but recommended for 2× faster Soulseek speeds: forward TCP port `50300` on your router (or leave UPnP enabled).
+- **DSP Mastering Bench & Interactive Spectrogram**
+  - Decodes FLAC, WAV, ALAC (`.m4a`), AIFF, and Ogg/Vorbis locally with `symphonia` and inspects frequency spectra with `rustfft`.
+  - Detects zero-padded 24-bit containers (`FAKE_24BIT_ZEROPADDED`), upsampled Hi-Res containers (`FAKE_HIRES_UPSAMPLE`), dead-floor 128k MP3 transcodes (`FAKE_LOSSLESS_TRANSCODE`), and verifies FLAC MD5 signatures.
+  - **Smart vs. Strict Forensics Policy:** Smart mode auto-accepts verified 16-bit/44.1 kHz masters with a ~19.8 kHz roll-off when MD5-valid or confirmed across multiple peers, while Strict pauses them for 1-click inspection.
+  - Interactive **Mastering Certificate Modal** with frequency/dBFS hover crosshair and cutoff-band zoom (`12–24 kHz` / `16–48 kHz`).
+- **Quality-Qualified Fastest-Speed Soulseek Hunting**
+  - Progressive AND-query relaxation (`{artist} {track}` → `{distinctive_artist} {track}` → `{track}` → `{artist} {album}`), automatic Latin diacritic/character transliteration (`Ø → O`, `Ł → L`, `Æ → AE`, `ß → SS`), and strict tier-sorted failover across healthy free-slot peers.
+  - **Whole-Album Complete Pack:** Matches multi-track album downloads to a single fast peer directory for consistent mastering and bit depth.
+  - **Post-Download Identity Gate:** Verifies embedded tags before importing so mislabeled peer files never overwrite your library.
+  - **Real UPnP Port Mapping:** Automatically maps your Soulseek TCP listen port via IGD UPnP when enabled.
+- **Shelf, Wanted Queue & Noctis Paired Albums**
+  - Indexes your collection in SQLite (WAL + FTS5) without touching or moving existing folders.
+  - Cross-references missing tracks across **Noctis Paired Albums** (deluxe / bonus tracks / continuation / EP-to-album links), edition overlap scoring, and 1-click **Missing Diagnostics** export.
+  - **Lossy Upgrade Hunt** in Mastering Lab upgrades legacy lossy files (`MP3`, `AAC`, lossy `M4A`, `OGG`, `OPUS`, `WMA`) to DSP-verified lossless while moving the old copy to `.trash/` and preserving `.lrc`/`.elrc`.
+- **Playlist Importer & Auto-Lyrics**
+  - Paste a public **Spotify**, **Apple Music**, or **Deezer** playlist URL in **Dig** to diff against your shelf and queue missing tracks in one click.
+  - Automatically fetches synced `.lrc` lyrics from **LRCLIB** after import (never overwriting existing `.lrc`/`.elrc` files).
+- **Windows 11 Desktop + Android Companion**
+  - Native Windows NSIS installer with System Tray mode, single-instance wake-up, optional silent startup (`--minimized`), and signed in-app auto-updates (`latest.json`).
+  - Signed Android companion APK (`com.roblo.crate`) featuring QR pairing over Caddy, offline catalog queue when your PC is asleep, live Tape Deck controls, haptics, and update notifications.
 
-## Caddy Reverse Proxy (Mobile Access)
+---
 
-The embedded Axum server listens strictly on `127.0.0.1:48120` (WebSockets enabled). Add to your `Caddyfile`:
+## Architecture
 
-```caddyfile
-music-mgr.your-domain.example {
-    reverse_proxy 127.0.0.1:48120
-}
-```
+- **Core / Desktop:** Rust (`Tauri v2`), `Axum` + WebSockets, `SQLite` (`rusqlite` WAL + FTS5), `lofty`, `symphonia` + `rustfft`, managed `slskd` sidecar (`igd-next` UPnP + Windows Job Object lifecycle).
+- **Frontend & Mobile:** React 19, TypeScript, Tailwind CSS v4, TanStack Query, Zustand, Capacitor 7 (Android).
 
-## Development & Rebuild
+---
+
+## Installation
+
+### Windows 11 Desktop
+1. Download `Crate_<version>_x64-setup.exe` from the [Latest Release](https://github.com/HalilMan/crate/releases/latest).
+2. Run the installer and follow the **First-Run Setup** wizard to choose your music folder and enter your Soulseek account credentials.
+3. Subsequent releases appear automatically inside Crate with 1-click **Install & Restart**.
+
+> Note: Soulseek permits one active session per account. Use **Pause for Nicotine+** in Settings or the System Tray whenever switching back to Nicotine+.
+
+### Android Companion (via Caddy Reverse Proxy)
+1. Download `Crate-<version>-android.apk` from the [Latest Release](https://github.com/HalilMan/crate/releases/latest) onto your phone.
+2. Expose Crate's local server (`127.0.0.1:48120`) over HTTPS with Caddy:
+   ```caddyfile
+   crate.your-domain.example {
+       reverse_proxy 127.0.0.1:48120
+   }
+   ```
+   Loopback requests from localhost bypass auth; any proxied remote request requires Crate's bearer token.
+3. On desktop Crate, open **Settings → Phone & Remote**, enter your Caddy URL, and scan the QR code from the Android app.
+
+---
+
+## Local Development
 
 ```powershell
+# Frontend typecheck & production bundle
 pnpm install
 pnpm typecheck
 pnpm build
 
-$env:Path = "$env:USERPROFILE\.cargo\bin;C:\Users\roblo\scoop\apps\gcc\current\bin;$env:Path"
-Set-Location .\src-tauri
+# Backend Rust tests & Tauri release build
+cd src-tauri
 cargo test
 cargo build --release
 ```
 
-Copy `C:\Users\roblo\AppData\Local\music-manager-target\release\music-manager.exe` into `app\music-manager.exe` (alongside `app\WebView2Loader.dll`).
+To build installers locally:
+```powershell
+pnpm tauri build --bundles nsis
+```

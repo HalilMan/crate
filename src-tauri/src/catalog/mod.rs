@@ -1,6 +1,7 @@
 pub mod deezer;
 pub mod itunes;
 pub mod musicbrainz;
+pub mod playlist;
 
 use crate::db::Database;
 use crate::library::pairs::load_all_album_pairs;

@@ -1,8 +1,10 @@
 use crate::config::{slskd_bin_path, trash_dir};
 use crate::db::DownloadJob;
 use crate::forensics::ForensicsReport;
+use crate::importer::lyrics::fetch_and_save_lyrics_if_missing;
 use crate::importer::tagger::{tag_and_import_file, ImportMetadata};
 use crate::library::scanner::scan_library;
+use crate::missing::diff::remove_imported_track_from_missing_cache;
 use crate::server::state::{ApiError, AppState};
 use crate::soulseek::client::SlskdClient;
 use crate::soulseek::daemon::SlskdStatus;
@@ -515,12 +517,11 @@ pub async fn select_job_candidate(
     Ok(Json(updated).into_response())
 }
 
-pub async fn approve_suspect_job(
-    State(st): State<AppState>,
-    Path(id): Path<String>,
-) -> Result<Json<serde_json::Value>, ApiError> {
-    let job = load_job_by_id(&st.db, &id).await?;
-
+async fn import_single_suspect_job(
+    st: &AppState,
+    cfg: &crate::config::AppConfig,
+    job: &DownloadJob,
+) -> anyhow::Result<PathBuf> {
     let staging = job
         .staging_path
         .as_deref()
@@ -531,9 +532,8 @@ pub async fn approve_suspect_job(
             .as_deref()
             .ok_or_else(|| anyhow::anyhow!("Forensics report missing"))?,
     )?;
-    let cfg = st.cfg.read().unwrap().clone();
     let imported_dest = tag_and_import_file(
-        &cfg,
+        cfg,
         &st.db,
         &staging,
         ImportMetadata {
@@ -550,9 +550,25 @@ pub async fn approve_suspect_job(
     )
     .await?;
 
+    if cfg.fetch_lyrics_on_import {
+        let _ = fetch_and_save_lyrics_if_missing(
+            &imported_dest,
+            &job.target_artist,
+            &job.target_track,
+            &job.target_album,
+            job.target_duration_ms,
+        )
+        .await;
+    }
+
     let imported_path_str = imported_dest.to_string_lossy().to_string();
     let now = Utc::now().timestamp();
-    let id_for_db = id.clone();
+    let id_for_db = job.id.clone();
+    let peer = job.chosen_peer.clone();
+    let rpath = job.chosen_remote_path.clone();
+    let art = job.target_artist.clone();
+    let alb = job.target_album.clone();
+    let trk = job.target_track.clone();
     st.db
         .run(move |conn| {
             conn.execute(
@@ -562,25 +578,77 @@ pub async fn approve_suspect_job(
             conn.execute(
                 "INSERT INTO import_history (job_id, imported_path, source_peer, source_remote_path, target_artist, target_album, target_track, imported_at)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-                params![
-                    id_for_db,
-                    imported_path_str,
-                    job.chosen_peer,
-                    job.chosen_remote_path,
-                    job.target_artist,
-                    job.target_album,
-                    job.target_track,
-                    now
-                ],
+                params![id_for_db, imported_path_str, peer, rpath, art, alb, trk, now],
             )?;
             Ok(())
         })
         .await?;
+
+    remove_imported_track_from_missing_cache(
+        &st.db,
+        job.catalog_track_id.as_deref(),
+        job.catalog_album_id.as_deref(),
+        &job.target_artist,
+        &job.target_album,
+        &job.target_track,
+    )
+    .await;
+
+    Ok(imported_dest)
+}
+
+pub async fn approve_suspect_job(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let job = load_job_by_id(&st.db, &id).await?;
+    let cfg = st.cfg.read().unwrap().clone();
+    import_single_suspect_job(&st, &cfg, &job).await?;
     let _ = scan_library(st.db.clone(), cfg, st.events.clone()).await;
     let _ = st
         .events
         .send(serde_json::json!({ "type": "import_complete", "data": { "id": id } }));
     Ok(Json(serde_json::json!({ "ok": true })))
+}
+
+pub async fn approve_all_suspect_jobs(
+    State(st): State<AppState>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let jobs: Vec<DownloadJob> = st
+        .db
+        .run(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT id, target_artist, target_album, target_track, target_track_number, target_disc_number,
+                        target_duration_ms, target_isrc, catalog_album_id, catalog_track_id, cover_url,
+                        replace_local_track_id, quality_ceiling_json, status, progress, speed_bps,
+                        chosen_peer, chosen_remote_path, staging_path, forensics_json, candidates_json,
+                        attempts, error_msg, imported_path, explicit_pick, created_at, updated_at
+                 FROM download_jobs WHERE status = 'needs_review'
+                 ORDER BY updated_at ASC",
+            )?;
+            let rows = stmt.query_map([], row_to_download_job)?;
+            Ok(rows.flatten().collect::<Vec<_>>())
+        })
+        .await?;
+
+    let cfg = st.cfg.read().unwrap().clone();
+    let mut approved = 0usize;
+    let mut errors: Vec<String> = Vec::new();
+    for job in jobs {
+        match import_single_suspect_job(&st, &cfg, &job).await {
+            Ok(_) => approved += 1,
+            Err(e) => errors.push(format!("{}: {}", job.target_track, e)),
+        }
+    }
+
+    if approved > 0 {
+        let _ = scan_library(st.db.clone(), cfg, st.events.clone()).await;
+        let _ = st
+            .events
+            .send(serde_json::json!({ "type": "import_complete", "data": { "approved": approved } }));
+    }
+
+    Ok(Json(serde_json::json!({ "approved": approved, "failed": errors })))
 }
 
 pub async fn trash_and_repick_job(

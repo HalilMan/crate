@@ -21,6 +21,7 @@ import type {
   LocalTrack,
   MissingDiagnosticsResponse,
   MissingScanResponse,
+  PlaylistImportResponse,
   RemotePairingInfo,
   SlskdStatus,
   SoulseekSearchResponse,
@@ -176,6 +177,11 @@ export const api = {
     apiFetch<CatalogAlbumDetail>(
       `/api/v1/catalog/album/${encodeURIComponent(provider)}/${encodeURIComponent(id)}${localAlbumId ? `?local_album_id=${localAlbumId}` : ''}`,
     ),
+  importPlaylist: (url: string) =>
+    apiFetch<PlaylistImportResponse>('/api/v1/catalog/import-playlist', {
+      method: 'POST',
+      body: JSON.stringify({ url }),
+    }),
 
   // Missing
   scanMissing: (forceRefresh = false) =>
@@ -197,6 +203,10 @@ export const api = {
     apiFetch<{ retried: number }>('/api/v1/downloads/retry-failed', { method: 'POST' }),
   approveSuspectJob: (id: string) =>
     apiFetch<DownloadJob>(`/api/v1/downloads/${encodeURIComponent(id)}/approve`, { method: 'POST' }),
+  approveAllSuspectJobs: () =>
+    apiFetch<{ approved: number; failed: string[] }>('/api/v1/downloads/approve-all-suspect', {
+      method: 'POST',
+    }),
   trashAndRepickJob: (id: string) =>
     apiFetch<DownloadJob>(`/api/v1/downloads/${encodeURIComponent(id)}/trash-and-repick`, {
       method: 'POST',
