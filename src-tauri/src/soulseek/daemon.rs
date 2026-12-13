@@ -1,0 +1,576 @@
+use crate::config::{
+    slskd_bin_path, slskd_config_dir, slskd_staging_complete_dir, slskd_staging_incomplete_dir,
+    AppConfig,
+};
+use anyhow::{Context, Result};
+use igd_next::{search_gateway, Gateway, PortMappingProtocol, SearchOptions};
+use serde::Serialize;
+use std::io::{Read, Write};
+use std::net::{IpAddr, SocketAddr, TcpStream, UdpSocket};
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
+
+#[cfg(windows)]
+mod win_job {
+    use std::ffi::c_void;
+    use std::mem::size_of;
+    use std::os::windows::io::AsRawHandle;
+    use std::process::Child;
+
+    #[repr(C)]
+    #[derive(Default)]
+    pub struct JobObjectBasicLimitInformation {
+        pub per_process_user_time_limit: i64,
+        pub per_job_user_time_limit: i64,
+        pub limit_flags: u32,
+        pub minimum_working_set_size: usize,
+        pub maximum_working_set_size: usize,
+        pub active_process_limit: u32,
+        pub affinity: usize,
+        pub priority_class: u32,
+        pub scheduling_class: u32,
+    }
+
+    #[repr(C)]
+    #[derive(Default)]
+    pub struct IoCounters {
+        pub read_operation_count: u64,
+        pub write_operation_count: u64,
+        pub other_operation_count: u64,
+        pub read_transfer_count: u64,
+        pub write_transfer_count: u64,
+        pub other_transfer_count: u64,
+    }
+
+    #[repr(C)]
+    #[derive(Default)]
+    pub struct JobObjectExtendedLimitInformation {
+        pub basic_limit_information: JobObjectBasicLimitInformation,
+        pub io_info: IoCounters,
+        pub process_memory_limit: usize,
+        pub job_memory_limit: usize,
+        pub peak_process_memory_used: usize,
+        pub peak_job_memory_used: usize,
+    }
+
+    const JOB_OBJECT_EXTENDED_LIMIT_INFORMATION: i32 = 9;
+    const JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE: u32 = 0x0000_2000;
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn CreateJobObjectW(
+            lp_job_attributes: *const c_void,
+            lp_name: *const u16,
+        ) -> *mut c_void;
+        fn SetInformationJobObject(
+            h_job: *mut c_void,
+            job_object_information_class: i32,
+            lp_job_object_information: *const c_void,
+            cb_job_object_information_length: u32,
+        ) -> i32;
+        fn AssignProcessToJobObject(h_job: *mut c_void, h_process: *mut c_void) -> i32;
+        fn CloseHandle(h_object: *mut c_void) -> i32;
+    }
+
+    pub struct KillOnCloseJob(isize);
+
+    unsafe impl Send for KillOnCloseJob {}
+    unsafe impl Sync for KillOnCloseJob {}
+
+    impl KillOnCloseJob {
+        pub fn new() -> Option<Self> {
+            unsafe {
+                let handle = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+                if handle.is_null() {
+                    return None;
+                }
+                let mut info = JobObjectExtendedLimitInformation::default();
+                info.basic_limit_information.limit_flags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+                let ok = SetInformationJobObject(
+                    handle,
+                    JOB_OBJECT_EXTENDED_LIMIT_INFORMATION,
+                    &info as *const _ as *const c_void,
+                    size_of::<JobObjectExtendedLimitInformation>() as u32,
+                );
+                if ok == 0 {
+                    CloseHandle(handle);
+                    return None;
+                }
+                Some(Self(handle as isize))
+            }
+        }
+
+        pub fn assign_child(&self, child: &Child) {
+            unsafe {
+                let proc_handle = child.as_raw_handle() as *mut c_void;
+                let _ = AssignProcessToJobObject(self.0 as *mut c_void, proc_handle);
+            }
+        }
+    }
+
+    impl Drop for KillOnCloseJob {
+        fn drop(&mut self) {
+            if self.0 != 0 {
+                unsafe {
+                    CloseHandle(self.0 as *mut c_void);
+                }
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProbeOutcome {
+    Healthy,
+    PortBusyWrongAuthOrUnhealthy,
+    NotListening,
+}
+
+pub fn probe_slskd_http(port: u16, api_key: &str) -> ProbeOutcome {
+    let addr: SocketAddr = ([127, 0, 0, 1], port).into();
+    let Ok(mut stream) = TcpStream::connect_timeout(&addr, Duration::from_millis(1200)) else {
+        return ProbeOutcome::NotListening;
+    };
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(1500)));
+    let _ = stream.set_write_timeout(Some(Duration::from_millis(1200)));
+
+    let req = format!(
+        "GET /api/v0/application HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nX-API-Key: {}\r\nConnection: close\r\n\r\n",
+        port, api_key
+    );
+    if stream.write_all(req.as_bytes()).is_err() {
+        return ProbeOutcome::PortBusyWrongAuthOrUnhealthy;
+    }
+    let mut buf = [0u8; 256];
+    let n = stream.read(&mut buf).unwrap_or(0);
+    if n == 0 {
+        return ProbeOutcome::PortBusyWrongAuthOrUnhealthy;
+    }
+    let head = String::from_utf8_lossy(&buf[..n]);
+    if head.starts_with("HTTP/1.1 200") || head.starts_with("HTTP/1.0 200") {
+        ProbeOutcome::Healthy
+    } else {
+        ProbeOutcome::PortBusyWrongAuthOrUnhealthy
+    }
+}
+
+fn kill_stale_slskd_processes() {
+    #[cfg(windows)]
+    {
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        let _ = Command::new("taskkill")
+            .args(["/F", "/IM", "slskd.exe"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SlskdStatus {
+    pub installed: bool,
+    pub running: bool,
+    pub paused_by_user: bool,
+    pub connected: bool,
+    pub logged_in: bool,
+    pub username_configured: bool,
+    pub listen_port: u16,
+    pub upnp_enabled: bool,
+    pub upnp_mapped: bool,
+    pub upnp_error: Option<String>,
+    pub shared_directories: Vec<String>,
+    pub error: Option<String>,
+}
+
+#[derive(Default)]
+struct UpnpState {
+    mapped: bool,
+    mapped_port: Option<u16>,
+    gateway: Option<Gateway>,
+    error: Option<String>,
+    active_gen: u64,
+}
+
+fn detect_local_ip_for(gateway_addr: SocketAddr) -> Result<IpAddr> {
+    let sock = UdpSocket::bind("0.0.0.0:0").context("bind local UDP socket")?;
+    sock.connect(gateway_addr)
+        .context("route probe to UPnP gateway")?;
+    Ok(sock.local_addr()?.ip())
+}
+
+fn try_map_upnp_port(port: u16) -> Result<Gateway> {
+    let opts = SearchOptions {
+        timeout: Some(Duration::from_secs(3)),
+        ..Default::default()
+    };
+    let gateway = search_gateway(opts).map_err(|e| anyhow::anyhow!("UPnP gateway not found: {}", e))?;
+    let local_ip = detect_local_ip_for(gateway.addr)?;
+    let local_addr = SocketAddr::new(local_ip, port);
+
+    if let Err(first_err) = gateway.add_port(PortMappingProtocol::TCP, port, local_addr, 3600, "Crate Soulseek") {
+        // Fallback to permanent lease (0) for routers that reject finite lease durations
+        gateway
+            .add_port(PortMappingProtocol::TCP, port, local_addr, 0, "Crate Soulseek")
+            .map_err(|e| anyhow::anyhow!("{} (retry lease=0: {})", first_err, e))?;
+    }
+    Ok(gateway)
+}
+
+pub struct SlskdManager {
+    child: Mutex<Option<Child>>,
+    paused_by_user: Mutex<bool>,
+    adopted_external: Mutex<bool>,
+    last_error: Mutex<Option<String>>,
+    upnp_state: Arc<Mutex<UpnpState>>,
+    #[cfg(windows)]
+    job_object: Option<win_job::KillOnCloseJob>,
+}
+
+impl SlskdManager {
+    pub fn new() -> Arc<Self> {
+        Arc::new(Self {
+            child: Mutex::new(None),
+            paused_by_user: Mutex::new(false),
+            adopted_external: Mutex::new(false),
+            last_error: Mutex::new(None),
+            upnp_state: Arc::new(Mutex::new(UpnpState::default())),
+            #[cfg(windows)]
+            job_object: win_job::KillOnCloseJob::new(),
+        })
+    }
+
+    pub fn upnp_status(&self) -> (bool, Option<String>) {
+        let g = self.upnp_state.lock().unwrap();
+        (g.mapped, g.error.clone())
+    }
+
+    fn clear_upnp_mapping(&self) {
+        let (gw, port) = {
+            let mut st = self.upnp_state.lock().unwrap();
+            st.active_gen = st.active_gen.wrapping_add(1);
+            st.mapped = false;
+            st.error = None;
+            (st.gateway.take(), st.mapped_port.take())
+        };
+        if let (Some(gateway), Some(p)) = (gw, port) {
+            let _ = gateway.remove_port(PortMappingProtocol::TCP, p);
+        }
+    }
+
+    fn ensure_upnp_mapping(&self, cfg: &AppConfig) {
+        if !cfg.upnp_enabled {
+            self.clear_upnp_mapping();
+            return;
+        }
+        let port = cfg.listen_port;
+        let state_arc = self.upnp_state.clone();
+        let my_gen = {
+            let mut st = state_arc.lock().unwrap();
+            if st.mapped && st.mapped_port == Some(port) {
+                return;
+            }
+            let prev = st.gateway.take().zip(st.mapped_port.take());
+            st.active_gen = st.active_gen.wrapping_add(1);
+            let gen = st.active_gen;
+            st.mapped = false;
+            st.error = None;
+            drop(st);
+            if let Some((gw, p)) = prev {
+                let _ = gw.remove_port(PortMappingProtocol::TCP, p);
+            }
+            gen
+        };
+
+        std::thread::spawn(move || {
+            match try_map_upnp_port(port) {
+                Ok(gw) => {
+                    tracing::info!("UPnP mapped TCP port {} on gateway {}", port, gw.addr);
+                    {
+                        let mut st = state_arc.lock().unwrap();
+                        if st.active_gen != my_gen {
+                            let _ = gw.remove_port(PortMappingProtocol::TCP, port);
+                            return;
+                        }
+                        st.mapped = true;
+                        st.mapped_port = Some(port);
+                        st.gateway = Some(gw);
+                        st.error = None;
+                    }
+                    // Renew UPnP lease every 25 minutes while this mapping remains active
+                    loop {
+                        std::thread::sleep(Duration::from_secs(25 * 60));
+                        let still_mine = {
+                            let st = state_arc.lock().unwrap();
+                            st.active_gen == my_gen
+                        };
+                        if !still_mine {
+                            break;
+                        }
+                        if let Ok(renewed_gw) = try_map_upnp_port(port) {
+                            let mut st = state_arc.lock().unwrap();
+                            if st.active_gen != my_gen {
+                                let _ = renewed_gw.remove_port(PortMappingProtocol::TCP, port);
+                                break;
+                            }
+                            st.mapped = true;
+                            st.gateway = Some(renewed_gw);
+                            st.error = None;
+                        }
+                    }
+                }
+                Err(e) => {
+                    tracing::warn!("UPnP mapping failed for port {}: {}", port, e);
+                    let mut st = state_arc.lock().unwrap();
+                    if st.active_gen == my_gen {
+                        st.mapped = false;
+                        st.error = Some(e.to_string());
+                    }
+                }
+            }
+        });
+    }
+
+    pub fn is_paused(&self) -> bool {
+        *self.paused_by_user.lock().unwrap()
+    }
+
+    pub fn write_slskd_yml(&self, cfg: &AppConfig) -> Result<PathBuf> {
+        let cfg_dir = slskd_config_dir();
+        std::fs::create_dir_all(&cfg_dir)?;
+        let dl_dir = slskd_staging_complete_dir();
+        let inc_dir = slskd_staging_incomplete_dir();
+        std::fs::create_dir_all(&dl_dir)?;
+        std::fs::create_dir_all(&inc_dir)?;
+
+        let lib = cfg.library_path.replace('\\', "\\\\");
+        let mut share_lines = vec![format!("    - \"{}\"", lib)];
+        for ex in &cfg.excluded_share_dirs {
+            let clean = ex.trim_start_matches(['\\', '/']);
+            let full = format!("{}\\{}", cfg.library_path.trim_end_matches('\\'), clean)
+                .replace('\\', "\\\\");
+            share_lines.push(format!("    - \"!{}\"", full));
+        }
+
+        let yaml = format!(
+            r#"remote_configuration: false
+directories:
+  downloads: "{dl}"
+  incomplete: "{inc}"
+shares:
+  directories:
+{shares}
+  filters:
+    - \.ini$
+    - \.db$
+web:
+  port: {web_port}
+  ip_address: 127.0.0.1
+  authentication:
+    disabled: false
+    api_keys:
+      music_manager:
+        key: "{api_key}"
+        cidr: 127.0.0.1/32,::1/128
+        role: administrator
+soulseek:
+  username: "{slsk_user}"
+  password: "{slsk_pass}"
+  listen_port: {listen_port}
+  connection:
+    upnp: {upnp}
+filters:
+  search:
+    request:
+      - "^.{{1,2}}$"
+retention:
+  search: 30
+  transfers:
+    download:
+      succeeded: 60
+      errored: 1440
+      cancelled: 15
+"#,
+            dl = dl_dir.to_string_lossy().replace('\\', "\\\\"),
+            inc = inc_dir.to_string_lossy().replace('\\', "\\\\"),
+            shares = share_lines.join("\n"),
+            web_port = cfg.slskd_port,
+            api_key = cfg.slskd_api_key,
+            slsk_user = cfg.soulseek_username.replace('"', "\\\""),
+            slsk_pass = cfg.soulseek_password.replace('"', "\\\""),
+            listen_port = cfg.listen_port,
+            upnp = cfg.upnp_enabled,
+        );
+
+        let yml_path = cfg_dir.join("slskd.yml");
+        std::fs::write(&yml_path, yaml).context("write slskd.yml")?;
+        Ok(yml_path)
+    }
+
+    pub fn start_if_ready(&self, cfg: &AppConfig) -> Result<()> {
+        if self.is_paused() {
+            return Ok(());
+        }
+        let bin = slskd_bin_path();
+        if !bin.exists() {
+            *self.last_error.lock().unwrap() = Some(format!(
+                "slskd.exe not found at {}",
+                bin.to_string_lossy()
+            ));
+            return Ok(());
+        }
+        if cfg.soulseek_username.trim().is_empty() || cfg.soulseek_password.is_empty() {
+            *self.last_error.lock().unwrap() =
+                Some("Add Soulseek username & password in Settings to go online".to_string());
+            return Ok(());
+        }
+
+        let mut guard = self.child.lock().unwrap();
+        if let Some(ch) = guard.as_mut() {
+            if ch.try_wait().ok().flatten().is_none() {
+                self.ensure_upnp_mapping(cfg);
+                return Ok(());
+            }
+        }
+
+        // Verify whether an orphaned slskd.exe is bound on cfg.slskd_port with up-to-date staging config
+        let expected_dl = slskd_staging_complete_dir().to_string_lossy().to_string();
+        let existing_yml_matches_staging = std::fs::read_to_string(slskd_config_dir().join("slskd.yml"))
+            .map(|s| s.contains(&expected_dl.replace('\\', "\\\\")) || s.contains(&expected_dl))
+            .unwrap_or(false);
+
+        match probe_slskd_http(cfg.slskd_port, &cfg.slskd_api_key) {
+            ProbeOutcome::Healthy if existing_yml_matches_staging => {
+                *self.adopted_external.lock().unwrap() = true;
+                *self.last_error.lock().unwrap() = None;
+                self.ensure_upnp_mapping(cfg);
+                tracing::info!("Adopted existing healthy slskd instance on port {}", cfg.slskd_port);
+                return Ok(());
+            }
+            ProbeOutcome::Healthy => {
+                tracing::info!("Existing slskd instance uses legacy .incoming staging; restarting onto %APPDATA% staging");
+                kill_stale_slskd_processes();
+                std::thread::sleep(Duration::from_millis(400));
+            }
+            ProbeOutcome::PortBusyWrongAuthOrUnhealthy => {
+                tracing::warn!("Stale/unhealthy process on slskd port {}; terminating stale slskd.exe", cfg.slskd_port);
+                kill_stale_slskd_processes();
+                std::thread::sleep(Duration::from_millis(400));
+            }
+            ProbeOutcome::NotListening => {}
+        }
+
+        let yml = self.write_slskd_yml(cfg)?;
+        self.ensure_upnp_mapping(cfg);
+        let app_dir = slskd_config_dir();
+
+        let mut cmd = Command::new(&bin);
+        cmd.arg("--app-dir")
+            .arg(&app_dir)
+            .arg("--config")
+            .arg(&yml)
+            .arg("--no-logo")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+
+        #[cfg(windows)]
+        {
+            const CREATE_NO_WINDOW: u32 = 0x08000000;
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+
+        match cmd.spawn() {
+            Ok(child) => {
+                #[cfg(windows)]
+                if let Some(ref job) = self.job_object {
+                    job.assign_child(&child);
+                }
+                *guard = Some(child);
+                *self.adopted_external.lock().unwrap() = false;
+                *self.last_error.lock().unwrap() = None;
+            }
+            Err(e) => {
+                *self.last_error.lock().unwrap() = Some(format!("Failed to start slskd: {}", e));
+            }
+        }
+        Ok(())
+    }
+
+    pub fn stop(&self) {
+        self.clear_upnp_mapping();
+        let mut guard = self.child.lock().unwrap();
+        if let Some(mut ch) = guard.take() {
+            let _ = ch.kill();
+            let _ = ch.wait();
+        }
+        let mut adopted = self.adopted_external.lock().unwrap();
+        if *adopted {
+            kill_stale_slskd_processes();
+            *adopted = false;
+        }
+    }
+
+    pub fn pause(&self) {
+        *self.paused_by_user.lock().unwrap() = true;
+        self.stop();
+    }
+
+    pub fn resume(&self, cfg: &AppConfig) -> Result<()> {
+        *self.paused_by_user.lock().unwrap() = false;
+        self.start_if_ready(cfg)
+    }
+
+    pub fn restart(&self, cfg: &AppConfig) -> Result<()> {
+        self.stop();
+        self.start_if_ready(cfg)
+    }
+
+    pub fn is_process_running(&self) -> bool {
+        let mut guard = self.child.lock().unwrap();
+        if let Some(ch) = guard.as_mut() {
+            ch.try_wait().ok().flatten().is_none()
+        } else {
+            *self.adopted_external.lock().unwrap()
+        }
+    }
+
+    pub fn last_error(&self) -> Option<String> {
+        self.last_error.lock().unwrap().clone()
+    }
+}
+
+impl Drop for SlskdManager {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_job_object_struct_size_and_creation_valid() {
+        assert_eq!(
+            std::mem::size_of::<win_job::JobObjectExtendedLimitInformation>(),
+            144
+        );
+        assert!(win_job::KillOnCloseJob::new().is_some());
+    }
+
+    #[test]
+    fn probe_reports_not_listening_on_unbound_port() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        drop(listener);
+        assert_eq!(probe_slskd_http(port, "test"), ProbeOutcome::NotListening);
+    }
+}

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="112" fill="#151412" />
+  <rect x="16" y="16" width="480" height="480" rx="96" stroke="#f3efe6" stroke-opacity="0.1" stroke-width="4" />
+  <!-- Vinyl record peeking from crate sleeve -->
+  <circle cx="316" cy="204" r="118" fill="#0e0d0c" stroke="#f3efe6" stroke-opacity="0.24" stroke-width="6" />
+  <circle cx="316" cy="204" r="88" stroke="#f3efe6" stroke-opacity="0.09" stroke-width="3" />
+  <circle cx="316" cy="204" r="40" fill="#e8482c" />
+  <circle cx="316" cy="204" r="12" fill="#151412" />
+  <!-- Vinyl sleeve -->
+  <rect x="92" y="138" width="212" height="212" rx="14" fill="#1b1917" stroke="#f3efe6" stroke-width="10" />
+  <line x1="128" y1="184" x2="262" y2="184" stroke="#f3efe6" stroke-opacity="0.45" stroke-width="10" stroke-linecap="round" />
+  <line x1="128" y1="214" x2="218" y2="214" stroke="#e8482c" stroke-width="10" stroke-linecap="round" />
+  <!-- Front crate frame -->
+  <path d="M84 268h344v112c0 22-18 40-40 40H124c-22 0-40-18-40-40V268Z" fill="#151412" stroke="#f3efe6" stroke-width="12" stroke-linejoin="round" />
+  <rect x="208" y="318" width="96" height="22" rx="11" fill="#e8482c" />
+</svg>

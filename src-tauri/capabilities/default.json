@@ -1,0 +1,11 @@
+{
+  "$schema": "https://schema.tauri.app/schema/2/capability.json",
+  "identifier": "default",
+  "description": "Default capabilities for Music Manager main window",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "core:window:default",
+    "core:tray:default"
+  ]
+}

@@ -1,0 +1,500 @@
+use crate::config::AppConfig;
+use crate::db::Database;
+use anyhow::Result;
+use chrono::Utc;
+use lofty::config::ParseOptions;
+use lofty::file::{AudioFile, TaggedFileExt};
+use lofty::probe::Probe;
+use lofty::tag::Accessor;
+use rayon::prelude::*;
+use rusqlite::params;
+use serde::Serialize;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
+use tokio::sync::broadcast;
+use walkdir::WalkDir;
+
+const AUDIO_EXTS: &[&str] = &["flac", "mp3", "wav", "m4a", "alac", "aac", "ogg", "opus", "aiff"];
+const SKIP_TOP_DIRS: &[&str] = &[".incoming", ".trash", "Downloads"];
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ScanProgressEvent {
+    pub scanned: usize,
+    pub total_estimate: usize,
+    pub current_folder: String,
+}
+
+#[derive(Debug, Clone)]
+struct ExtractedTrack {
+    artist_folder: String,
+    album_folder_path: String,
+    album_folder_name: String,
+    file_path: String,
+    filename: String,
+    mtime: i64,
+    file_size: i64,
+    codec: String,
+    bit_depth: Option<i64>,
+    sample_rate: Option<i64>,
+    bitrate_kbps: Option<i64>,
+    duration_ms: Option<i64>,
+    title: String,
+    album_title: String,
+    artist_display: String,
+    track_number: Option<i64>,
+    disc_number: Option<i64>,
+    isrc: Option<String>,
+    release_year: Option<i64>,
+    quality_tier: String,
+}
+
+fn is_audio_file(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .map(|e| AUDIO_EXTS.contains(&e.to_ascii_lowercase().as_str()))
+        .unwrap_or(false)
+}
+
+fn should_skip_entry(entry: &walkdir::DirEntry, root: &Path) -> bool {
+    if !entry.file_type().is_dir() {
+        return false;
+    }
+    if let Ok(rel) = entry.path().strip_prefix(root) {
+        if let Some(first) = rel.components().next() {
+            let name = first.as_os_str().to_string_lossy();
+            if name.starts_with('.') || SKIP_TOP_DIRS.iter().any(|s| s.eq_ignore_ascii_case(&name)) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn extract_track_readonly(root: &Path, path: &Path) -> Option<ExtractedTrack> {
+    let meta = std::fs::metadata(path).ok()?;
+    let mtime = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    let file_size = meta.len() as i64;
+    let filename = path.file_name()?.to_string_lossy().to_string();
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+
+    let rel = path.strip_prefix(root).ok()?;
+    let comps: Vec<String> = rel
+        .components()
+        .map(|c| c.as_os_str().to_string_lossy().to_string())
+        .collect();
+    let artist_folder = comps.first().cloned().unwrap_or_else(|| "Unknown Artist".to_string());
+    let album_dir = path.parent().unwrap_or(root);
+    let album_folder_path = album_dir.to_string_lossy().to_string();
+    let album_folder_name = if comps.len() >= 3 {
+        comps[1].clone()
+    } else {
+        "Singles".to_string()
+    };
+
+    let mut codec = ext.clone();
+    let mut bit_depth = None;
+    let mut sample_rate = None;
+    let mut bitrate_kbps = None;
+    let mut duration_ms = None;
+    let mut title = path
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_else(|| filename.clone());
+    let mut album_title = album_folder_name.clone();
+    let mut artist_display = artist_folder.clone();
+    let mut track_number = parse_leading_track_num(&filename);
+    let mut disc_number = None;
+    let mut isrc = None;
+    let mut release_year = None;
+
+    if let Ok(probe) = Probe::open(path) {
+        let opts = ParseOptions::new().read_cover_art(false);
+        if let Ok(tagged) = probe.options(opts).read() {
+            let props = tagged.properties();
+            duration_ms = Some(props.duration().as_millis() as i64);
+            sample_rate = props.sample_rate().map(|v| v as i64);
+            bit_depth = props.bit_depth().map(|v| v as i64);
+            bitrate_kbps = props.audio_bitrate().map(|v| v as i64);
+
+            let ft_str = format!("{:?}", tagged.file_type()).to_ascii_lowercase();
+            if !ft_str.is_empty() && ext.is_empty() {
+                codec = ft_str;
+            }
+
+            if let Some(tag) = tagged.primary_tag().or_else(|| tagged.first_tag()) {
+                if let Some(t) = tag.title() {
+                    if !t.trim().is_empty() {
+                        title = t.trim().to_string();
+                    }
+                }
+                if let Some(a) = tag.album() {
+                    if !a.trim().is_empty() {
+                        album_title = a.trim().to_string();
+                    }
+                }
+                if let Some(ar) = tag
+                    .get_string(&lofty::tag::ItemKey::AlbumArtist)
+                    .map(str::to_string)
+                    .or_else(|| tag.artist().map(|c| c.to_string()))
+                {
+                    if !ar.trim().is_empty() && !artist_folder.eq_ignore_ascii_case("Various Artists") {
+                        artist_display = artist_folder.clone();
+                    }
+                }
+                if let Some(tn) = tag.track() {
+                    track_number = Some(tn as i64);
+                }
+                if let Some(dn) = tag.disk() {
+                    disc_number = Some(dn as i64);
+                }
+                if let Some(y) = tag.year() {
+                    release_year = Some(y as i64);
+                }
+                if let Some(code) = tag.get_string(&lofty::tag::ItemKey::Isrc) {
+                    isrc = Some(code.trim().to_string());
+                }
+            }
+        }
+    }
+
+    let quality_tier = if codec == "mp3" || codec == "aac" || codec == "ogg" || codec == "opus" {
+        "lossy_upgradeable".to_string()
+    } else {
+        "unverified".to_string()
+    };
+
+    Some(ExtractedTrack {
+        artist_folder,
+        album_folder_path,
+        album_folder_name,
+        file_path: path.to_string_lossy().to_string(),
+        filename,
+        mtime,
+        file_size,
+        codec,
+        bit_depth,
+        sample_rate,
+        bitrate_kbps,
+        duration_ms,
+        title,
+        album_title,
+        artist_display,
+        track_number,
+        disc_number,
+        isrc,
+        release_year,
+        quality_tier,
+    })
+}
+
+fn parse_leading_track_num(filename: &str) -> Option<i64> {
+    let prefix: String = filename.chars().take_while(|c| c.is_ascii_digit()).collect();
+    if prefix.is_empty() {
+        None
+    } else {
+        prefix.parse::<i64>().ok()
+    }
+}
+
+fn find_artist_banner(artist_dir: &Path) -> Option<String> {
+    for name in ["banner.jpeg", "banner.jpg", "banner.png", "folder.jpg", "artist.jpg"] {
+        let p = artist_dir.join(name);
+        if p.exists() {
+            return Some(p.to_string_lossy().to_string());
+        }
+    }
+    None
+}
+
+fn find_album_cover(album_dir: &Path) -> Option<String> {
+    for name in ["cover.jpg", "cover.jpeg", "cover.png", "folder.jpg", "folder.png"] {
+        let p = album_dir.join(name);
+        if p.exists() {
+            return Some(p.to_string_lossy().to_string());
+        }
+    }
+    None
+}
+
+pub async fn scan_library(
+    db: Database,
+    cfg: AppConfig,
+    events: broadcast::Sender<serde_json::Value>,
+) -> Result<usize> {
+    let _ = events.send(serde_json::json!({ "type": "scan_started", "data": {} }));
+    let root = PathBuf::from(&cfg.library_path);
+    let local_only_set: HashSet<String> = cfg
+        .local_only_folders
+        .iter()
+        .map(|s| s.to_ascii_lowercase())
+        .collect();
+
+    let audio_paths: Vec<PathBuf> = tokio::task::spawn_blocking({
+        let root = root.clone();
+        move || {
+            let mut list = Vec::new();
+            if !root.exists() {
+                return list;
+            }
+            let walker = WalkDir::new(&root)
+                .into_iter()
+                .filter_entry(|e| !should_skip_entry(e, &root));
+            for entry in walker.flatten() {
+                if entry.file_type().is_file() && is_audio_file(entry.path()) {
+                    list.push(entry.into_path());
+                }
+            }
+            list
+        }
+    })
+    .await?;
+
+    let total_estimate = audio_paths.len();
+    let _ = events.send(serde_json::json!({
+        "type": "scan_progress",
+        "data": ScanProgressEvent {
+            scanned: 0,
+            total_estimate,
+            current_folder: "Reading tags...".to_string(),
+        }
+    }));
+
+    let extracted: Vec<ExtractedTrack> = tokio::task::spawn_blocking({
+        let root = root.clone();
+        move || {
+            audio_paths
+                .par_iter()
+                .filter_map(|p| extract_track_readonly(&root, p))
+                .collect()
+        }
+    })
+    .await?;
+
+    let count = extracted.len();
+    let now = Utc::now().timestamp();
+
+    db.run(move |conn| {
+        let tx = conn.transaction()?;
+
+        let mut artist_ids: HashMap<String, i64> = HashMap::new();
+        let mut album_ids: HashMap<String, i64> = HashMap::new();
+        let mut seen_paths: HashSet<String> = HashSet::with_capacity(extracted.len());
+
+        // Preserve existing artist flags & catalog bindings
+        let mut existing_artists: HashMap<String, (i64, bool, bool)> = HashMap::new();
+        {
+            let mut stmt = tx.prepare(
+                "SELECT id, folder_name, track_discography, is_local_only FROM local_artists",
+            )?;
+            let rows = stmt.query_map([], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, i64>(2)? != 0,
+                    r.get::<_, i64>(3)? != 0,
+                ))
+            })?;
+            for row in rows.flatten() {
+                existing_artists.insert(row.1.clone(), (row.0, row.2, row.3));
+            }
+        }
+
+        // Preserve existing track audit_json and quality_tier if mtime+size unchanged
+        let mut existing_tracks: HashMap<String, (i64, i64, String, Option<String>)> = HashMap::new();
+        {
+            let mut stmt = tx.prepare(
+                "SELECT file_path, mtime, file_size, quality_tier, audit_json FROM local_tracks",
+            )?;
+            let rows = stmt.query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, i64>(1)?,
+                    r.get::<_, i64>(2)?,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, Option<String>>(4)?,
+                ))
+            })?;
+            for row in rows.flatten() {
+                existing_tracks.insert(row.0, (row.1, row.2, row.3, row.4));
+            }
+        }
+
+        for tr in &extracted {
+            seen_paths.insert(tr.file_path.clone());
+
+            let artist_id = if let Some(&id) = artist_ids.get(&tr.artist_folder) {
+                id
+            } else {
+                let banner = find_artist_banner(&root.join(&tr.artist_folder));
+                let default_local_only = local_only_set.contains(&tr.artist_folder.to_ascii_lowercase());
+                let (track_disc, local_only) = existing_artists
+                    .get(&tr.artist_folder)
+                    .map(|(_, td, lo)| (*td, *lo))
+                    .unwrap_or((false, default_local_only));
+
+                tx.execute(
+                    "INSERT INTO local_artists (folder_name, display_name, banner_path, track_discography, is_local_only, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                     ON CONFLICT(folder_name) DO UPDATE SET
+                        banner_path = COALESCE(excluded.banner_path, local_artists.banner_path),
+                        updated_at = excluded.updated_at",
+                    params![
+                        tr.artist_folder,
+                        tr.artist_display,
+                        banner,
+                        if track_disc { 1 } else { 0 },
+                        if local_only { 1 } else { 0 },
+                        now
+                    ],
+                )?;
+                let id: i64 = tx.query_row(
+                    "SELECT id FROM local_artists WHERE folder_name = ?1",
+                    params![tr.artist_folder],
+                    |r| r.get(0),
+                )?;
+                artist_ids.insert(tr.artist_folder.clone(), id);
+                id
+            };
+
+            let album_id = if let Some(&id) = album_ids.get(&tr.album_folder_path) {
+                id
+            } else {
+                let cover = find_album_cover(Path::new(&tr.album_folder_path));
+                tx.execute(
+                    "INSERT INTO local_albums (artist_id, folder_path, title, release_year, cover_path, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                     ON CONFLICT(folder_path) DO UPDATE SET
+                        title = excluded.title,
+                        cover_path = COALESCE(excluded.cover_path, local_albums.cover_path),
+                        release_year = COALESCE(local_albums.release_year, excluded.release_year),
+                        updated_at = excluded.updated_at",
+                    params![
+                        artist_id,
+                        tr.album_folder_path,
+                        tr.album_title,
+                        tr.release_year,
+                        cover,
+                        now
+                    ],
+                )?;
+                let id: i64 = tx.query_row(
+                    "SELECT id FROM local_albums WHERE folder_path = ?1",
+                    params![tr.album_folder_path],
+                    |r| r.get(0),
+                )?;
+                album_ids.insert(tr.album_folder_path.clone(), id);
+                id
+            };
+
+            let (quality_tier, audit_json) = match existing_tracks.get(&tr.file_path) {
+                Some((old_m, old_s, old_tier, old_audit))
+                    if *old_m == tr.mtime && *old_s == tr.file_size =>
+                {
+                    (old_tier.clone(), old_audit.clone())
+                }
+                _ => (tr.quality_tier.clone(), None),
+            };
+
+            tx.execute(
+                "INSERT INTO local_tracks (
+                    album_id, artist_id, file_path, filename, mtime, file_size,
+                    codec, bit_depth, sample_rate, bitrate_kbps, duration_ms,
+                    title, track_number, disc_number, isrc, quality_tier, audit_json, updated_at
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)
+                 ON CONFLICT(file_path) DO UPDATE SET
+                    album_id = excluded.album_id,
+                    artist_id = excluded.artist_id,
+                    filename = excluded.filename,
+                    mtime = excluded.mtime,
+                    file_size = excluded.file_size,
+                    codec = excluded.codec,
+                    bit_depth = excluded.bit_depth,
+                    sample_rate = excluded.sample_rate,
+                    bitrate_kbps = excluded.bitrate_kbps,
+                    duration_ms = excluded.duration_ms,
+                    title = excluded.title,
+                    track_number = excluded.track_number,
+                    disc_number = excluded.disc_number,
+                    isrc = excluded.isrc,
+                    quality_tier = excluded.quality_tier,
+                    audit_json = excluded.audit_json,
+                    updated_at = excluded.updated_at",
+                params![
+                    album_id,
+                    artist_id,
+                    tr.file_path,
+                    tr.filename,
+                    tr.mtime,
+                    tr.file_size,
+                    tr.codec,
+                    tr.bit_depth,
+                    tr.sample_rate,
+                    tr.bitrate_kbps,
+                    tr.duration_ms,
+                    tr.title,
+                    tr.track_number,
+                    tr.disc_number,
+                    tr.isrc,
+                    quality_tier,
+                    audit_json,
+                    now
+                ],
+            )?;
+        }
+
+        // Remove DB rows for files that no longer exist on disk
+        for old_path in existing_tracks.keys() {
+            if !seen_paths.contains(old_path) {
+                tx.execute("DELETE FROM local_tracks WHERE file_path = ?1", params![old_path])?;
+            }
+        }
+
+        tx.execute(
+            "DELETE FROM local_albums WHERE id NOT IN (SELECT DISTINCT album_id FROM local_tracks)",
+            [],
+        )?;
+        tx.execute(
+            "DELETE FROM local_artists WHERE id NOT IN (SELECT DISTINCT artist_id FROM local_tracks)",
+            [],
+        )?;
+
+        tx.execute(
+            "UPDATE local_albums SET owned_tracks = (
+                SELECT COUNT(*) FROM local_tracks WHERE local_tracks.album_id = local_albums.id
+            )",
+            [],
+        )?;
+
+        // Rebuild FTS5 index cleanly
+        tx.execute("DELETE FROM tracks_fts", [])?;
+        tx.execute(
+            "INSERT INTO tracks_fts (title, artist, album, track_id)
+             SELECT t.title, ar.display_name, al.title, t.id
+             FROM local_tracks t
+             JOIN local_artists ar ON ar.id = t.artist_id
+             JOIN local_albums al ON al.id = t.album_id",
+            [],
+        )?;
+
+        tx.commit()?;
+        Ok(())
+    })
+    .await?;
+
+    let _ = events.send(serde_json::json!({
+        "type": "scan_complete",
+        "data": { "tracks": count }
+    }));
+
+    Ok(count)
+}

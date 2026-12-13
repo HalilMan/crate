@@ -1,0 +1,58 @@
+[package]
+name = "music-manager"
+version = "1.0.1"
+description = "Crate — Hi-Fi Music Library & Smart Soulseek Downloader"
+authors = ["roblo"]
+edition = "2021"
+default-run = "Crate"
+
+[[bin]]
+name = "Crate"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri-plugin-single-instance = "2"
+tauri-plugin-autostart = "2"
+tauri-plugin-updater = "2"
+tokio = { version = "1", features = ["full"] }
+axum = { version = "0.8", features = ["ws", "macros"] }
+tower-http = { version = "0.6", features = ["fs", "cors"] }
+rust-embed = "8"
+mime_guess = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+anyhow = "1"
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+dirs = "6"
+chrono = { version = "0.4", features = ["serde"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+
+rusqlite = { version = "0.32", features = ["bundled"] }
+
+lofty = "0.22"
+symphonia = { version = "0.5", features = ["flac", "mp3", "aac", "alac", "aiff", "vorbis", "isomp4", "wav", "ogg", "pcm"] }
+rustfft = "6"
+md-5 = "0.10"
+rayon = "1"
+walkdir = "2"
+notify = "8"
+unicode-normalization = "0.1"
+regex = "1"
+
+reqwest = { version = "0.12", features = ["json", "stream"] }
+governor = "0.8"
+nucleo-matcher = "0.3"
+urlencoding = "2"
+rand = "0.8"
+futures-util = "0.3"
+igd-next = "0.16"
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }

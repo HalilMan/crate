@@ -1,0 +1,1762 @@
+use crate::config::{incoming_dir, slskd_staging_complete_dir, AppConfig};
+use crate::db::{Database, DownloadJob};
+use crate::forensics::identity::{read_embedded_identity, verify_embedded_identity, IdentityVerdict};
+use crate::forensics::{audit_audio_file, VerdictKind};
+use crate::importer::tagger::{tag_and_import_file, ImportMetadata};
+use crate::library::scanner::scan_library;
+use crate::soulseek::client::{SharedSearchLimiter, SlskdClient, SlskdSearchResponse};
+use crate::soulseek::daemon::SlskdManager;
+use crate::soulseek::query::{
+    build_album_pack_queries, build_deduped_search_queries, sanitize_soulseek_query,
+};
+use crate::soulseek::ranker::{
+    rank_search_responses, truncate_candidates_preserving_artist, PeerReputation, RankedCandidate,
+};
+use chrono::Utc;
+use rusqlite::params;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, RwLock};
+use std::time::{Duration, Instant};
+use tokio::sync::broadcast;
+
+#[derive(Debug, Clone)]
+pub struct AlbumPackAssignment {
+    pub username: String,
+    #[allow(dead_code)]
+    pub directory: String,
+    pub matched_jobs: HashMap<String, RankedCandidate>,
+    pub quality_tier: u8,
+    pub peer_fake_count: i64,
+    pub has_free_slot: bool,
+    pub queue_length: i64,
+    pub upload_speed_bps: i64,
+    #[allow(dead_code)]
+    pub ceiling_label: String,
+}
+
+pub async fn recover_orphaned_jobs_on_startup(
+    db: &Database,
+    events: &broadcast::Sender<serde_json::Value>,
+) {
+    let now = Utc::now().timestamp();
+    let recovered_ids: Vec<String> = db
+        .run(move |conn| {
+            let mut stmt = conn.prepare(
+                "SELECT id FROM download_jobs
+                 WHERE status IN ('verifying', 'downloading', 'searching', 'importing')",
+            )?;
+            let ids: Vec<String> = stmt
+                .query_map([], |r| r.get::<_, String>(0))?
+                .flatten()
+                .collect();
+
+            if !ids.is_empty() {
+                conn.execute(
+                    "UPDATE download_jobs
+                     SET status = 'failed',
+                         progress = 0.0,
+                         speed_bps = 0,
+                         error_msg = 'Interrupted by restart — click Retry',
+                         updated_at = ?1
+                     WHERE status IN ('verifying', 'downloading', 'searching', 'importing')",
+                    params![now],
+                )?;
+            }
+
+            // Clear any legacy .opus chosen_remote_path so retries pick supported codecs
+            conn.execute(
+                "UPDATE download_jobs
+                 SET chosen_peer = NULL,
+                     chosen_remote_path = NULL,
+                     explicit_pick = 0,
+                     updated_at = ?1
+                 WHERE LOWER(COALESCE(chosen_remote_path, '')) LIKE '%.opus'
+                   AND status NOT IN ('completed')",
+                params![now],
+            )?;
+
+            Ok(ids)
+        })
+        .await
+        .unwrap_or_default();
+
+    if !recovered_ids.is_empty() {
+        tracing::warn!(
+            "Recovered {} orphaned in-flight download job(s) from previous session",
+            recovered_ids.len()
+        );
+        let _ = events.send(serde_json::json!({
+            "type": "job_updated",
+            "data": { "recovered": recovered_ids.len() }
+        }));
+    }
+}
+
+async fn mark_non_terminal_jobs_failed(
+    db: &Database,
+    events: &broadcast::Sender<serde_json::Value>,
+    job_ids: &[String],
+    reason: &str,
+) {
+    let ids = job_ids.to_vec();
+    let msg = reason.to_string();
+    let now = Utc::now().timestamp();
+    let _ = db
+        .run(move |conn| {
+            for id in ids {
+                conn.execute(
+                    "UPDATE download_jobs
+                     SET status = 'failed',
+                         progress = 0.0,
+                         speed_bps = 0,
+                         error_msg = ?2,
+                         updated_at = ?3
+                     WHERE id = ?1
+                       AND status NOT IN ('completed', 'failed', 'needs_review', 'awaiting_selection')",
+                    params![id, msg, now],
+                )?;
+            }
+            Ok(())
+        })
+        .await;
+    let _ = events.send(serde_json::json!({
+        "type": "job_updated",
+        "data": { "error": reason }
+    }));
+}
+
+pub fn spawn_download_orchestrator(
+    db: Database,
+    cfg: Arc<RwLock<AppConfig>>,
+    slskd_mgr: Arc<SlskdManager>,
+    search_limiter: SharedSearchLimiter,
+    events: broadcast::Sender<serde_json::Value>,
+) {
+    tokio::spawn(async move {
+        recover_orphaned_jobs_on_startup(&db, &events).await;
+
+        loop {
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            if slskd_mgr.is_paused() {
+                continue;
+            }
+            let cfg_snap = cfg.read().unwrap().clone();
+            if cfg_snap.soulseek_username.is_empty() || cfg_snap.soulseek_password.is_empty() {
+                continue;
+            }
+
+            let batch = fetch_next_queued_batch(&db).await;
+            if batch.is_empty() {
+                continue;
+            }
+
+            if batch.len() >= 2 && !cfg_snap.manual_source_selection {
+                let batch_ids: Vec<String> = batch.iter().map(|j| j.id.clone()).collect();
+                if let Err(e) = process_album_batch(
+                    &db,
+                    &cfg_snap,
+                    &search_limiter,
+                    &events,
+                    batch,
+                )
+                .await
+                {
+                    let msg = format!("Album batch error: {}", e);
+                    tracing::error!("{}", msg);
+                    mark_non_terminal_jobs_failed(&db, &events, &batch_ids, &msg).await;
+                }
+            } else {
+                for job in batch {
+                    let jid = job.id.clone();
+                    if let Err(e) =
+                        process_single_job(&db, &cfg_snap, &search_limiter, &events, job).await
+                    {
+                        let msg = format!("Download job error: {}", e);
+                        tracing::error!("Job {} failed: {}", jid, msg);
+                        mark_non_terminal_jobs_failed(&db, &events, &[jid], &msg).await;
+                    }
+                }
+            }
+        }
+    });
+}
+
+fn row_to_job(r: &rusqlite::Row<'_>) -> rusqlite::Result<DownloadJob> {
+    Ok(DownloadJob {
+        id: r.get(0)?,
+        target_artist: r.get(1)?,
+        target_album: r.get(2)?,
+        target_track: r.get(3)?,
+        target_track_number: r.get(4)?,
+        target_disc_number: r.get(5)?,
+        target_duration_ms: r.get(6)?,
+        target_isrc: r.get(7)?,
+        catalog_album_id: r.get(8)?,
+        catalog_track_id: r.get(9)?,
+        cover_url: r.get(10)?,
+        replace_local_track_id: r.get(11)?,
+        quality_ceiling_json: r.get(12)?,
+        status: r.get(13)?,
+        progress: r.get(14)?,
+        speed_bps: r.get(15)?,
+        chosen_peer: r.get(16)?,
+        chosen_remote_path: r.get(17)?,
+        staging_path: r.get(18)?,
+        forensics_json: r.get(19)?,
+        candidates_json: r.get(20)?,
+        attempts: r.get(21)?,
+        error_msg: r.get(22)?,
+        imported_path: r.get(23)?,
+        explicit_pick: r.get::<_, i64>(24).unwrap_or(0) != 0,
+        created_at: r.get(25)?,
+        updated_at: r.get(26)?,
+    })
+}
+
+async fn fetch_next_queued_batch(db: &Database) -> Vec<DownloadJob> {
+    db.run(|conn| {
+        let mut stmt = conn.prepare(
+            "SELECT id, target_artist, target_album, target_track, target_track_number, target_disc_number,
+                    target_duration_ms, target_isrc, catalog_album_id, catalog_track_id, cover_url,
+                    replace_local_track_id, quality_ceiling_json, status, progress, speed_bps,
+                    chosen_peer, chosen_remote_path, staging_path, forensics_json, candidates_json,
+                    attempts, error_msg, imported_path, explicit_pick, created_at, updated_at
+             FROM download_jobs
+             WHERE status = 'queued'
+             ORDER BY created_at ASC
+             LIMIT 1",
+        )?;
+        let first = stmt.query_map([], row_to_job)?.next().and_then(|r| r.ok());
+        let Some(first_job) = first else {
+            return Ok(vec![]);
+        };
+        if first_job.chosen_peer.is_some()
+            || first_job.explicit_pick
+            || first_job.target_album.trim().is_empty()
+            || first_job.target_artist.eq_ignore_ascii_case("Soulseek Direct")
+        {
+            return Ok(vec![first_job]);
+        }
+
+        let mut st_all = conn.prepare(
+            "SELECT id, target_artist, target_album, target_track, target_track_number, target_disc_number,
+                    target_duration_ms, target_isrc, catalog_album_id, catalog_track_id, cover_url,
+                    replace_local_track_id, quality_ceiling_json, status, progress, speed_bps,
+                    chosen_peer, chosen_remote_path, staging_path, forensics_json, candidates_json,
+                    attempts, error_msg, imported_path, explicit_pick, created_at, updated_at
+             FROM download_jobs
+             WHERE status = 'queued'
+               AND chosen_peer IS NULL
+               AND explicit_pick = 0
+               AND LOWER(TRIM(target_artist)) = LOWER(TRIM(?1))
+               AND LOWER(TRIM(target_album)) = LOWER(TRIM(?2))
+             ORDER BY COALESCE(target_disc_number, 1) ASC, COALESCE(target_track_number, 999) ASC, created_at ASC
+             LIMIT 50",
+        )?;
+        let rows = st_all.query_map(
+            params![first_job.target_artist, first_job.target_album],
+            row_to_job,
+        )?;
+        let list: Vec<DownloadJob> = rows.flatten().collect();
+        if list.is_empty() {
+            Ok(vec![first_job])
+        } else {
+            Ok(list)
+        }
+    })
+    .await
+    .unwrap_or_default()
+}
+
+async fn update_job_status(
+    db: &Database,
+    events: &broadcast::Sender<serde_json::Value>,
+    job_id: &str,
+    status: &str,
+    progress: f64,
+    speed_bps: i64,
+    peer: Option<&str>,
+    remote_path: Option<&str>,
+    error_msg: Option<&str>,
+) {
+    let id = job_id.to_string();
+    let st = status.to_string();
+    let p = peer.map(|s| s.to_string());
+    let rp = remote_path.map(|s| s.to_string());
+    let err = error_msg.map(|s| s.to_string());
+    let now = Utc::now().timestamp();
+
+    let _ = db
+        .run(move |conn| {
+            conn.execute(
+                "UPDATE download_jobs
+                 SET status = ?2, progress = ?3, speed_bps = ?4,
+                     chosen_peer = COALESCE(?5, chosen_peer),
+                     chosen_remote_path = COALESCE(?6, chosen_remote_path),
+                     error_msg = ?7, updated_at = ?8
+                 WHERE id = ?1",
+                params![id, st, progress, speed_bps, p, rp, err, now],
+            )?;
+            Ok(())
+        })
+        .await;
+
+    let _ = events.send(serde_json::json!({
+        "type": "transfer_update",
+        "data": {
+            "id": job_id,
+            "status": status,
+            "progress": progress,
+            "speed_bps": speed_bps,
+            "chosen_peer": peer,
+            "error_msg": error_msg
+        }
+    }));
+}
+
+pub async fn load_reputations(db: &Database) -> HashMap<String, PeerReputation> {
+    db.run(|conn| {
+        let mut map = HashMap::new();
+        let mut st = conn.prepare(
+            "SELECT username, avg_speed_bps, completed_count, stall_count, fake_count, reject_count, cooldown_until
+             FROM peer_reputation",
+        )?;
+        let rows = st.query_map([], |r| {
+            Ok(PeerReputation {
+                username: r.get(0)?,
+                avg_speed_bps: r.get(1)?,
+                completed_count: r.get(2)?,
+                stall_count: r.get(3)?,
+                fake_count: r.get(4)?,
+                reject_count: r.get(5)?,
+                cooldown_until: r.get(6)?,
+            })
+        })?;
+        for rep in rows.flatten() {
+            map.insert(rep.username.clone(), rep);
+        }
+        Ok(map)
+    })
+    .await
+    .unwrap_or_default()
+}
+
+pub const PEER_COOLDOWN_SECS: i64 = 30 * 60;
+
+async fn record_peer_outcome(
+    db: &Database,
+    username: &str,
+    speed_bps: i64,
+    fake: bool,
+    stall: bool,
+    rejected: bool,
+) {
+    let user = username.to_string();
+    let now = Utc::now().timestamp();
+    let cooldown_until = if rejected || fake {
+        now + PEER_COOLDOWN_SECS
+    } else {
+        0
+    };
+    let success = !fake && !stall && !rejected;
+    let _ = db
+        .run(move |conn| {
+            conn.execute(
+                "INSERT INTO peer_reputation (username, avg_speed_bps, completed_count, stall_count, fake_count, reject_count, cooldown_until, last_seen)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                 ON CONFLICT(username) DO UPDATE SET
+                    avg_speed_bps = CASE WHEN excluded.avg_speed_bps > 0 THEN (peer_reputation.avg_speed_bps + excluded.avg_speed_bps)/2 ELSE peer_reputation.avg_speed_bps END,
+                    completed_count = peer_reputation.completed_count + excluded.completed_count,
+                    stall_count = peer_reputation.stall_count + excluded.stall_count,
+                    fake_count = peer_reputation.fake_count + excluded.fake_count,
+                    reject_count = peer_reputation.reject_count + excluded.reject_count,
+                    cooldown_until = CASE
+                        WHEN excluded.completed_count > 0 THEN 0
+                        WHEN excluded.cooldown_until > peer_reputation.cooldown_until THEN excluded.cooldown_until
+                        ELSE peer_reputation.cooldown_until
+                    END,
+                    last_seen = excluded.last_seen",
+                params![
+                    user,
+                    speed_bps,
+                    if success { 1 } else { 0 },
+                    if stall { 1 } else { 0 },
+                    if fake { 1 } else { 0 },
+                    if rejected { 1 } else { 0 },
+                    cooldown_until,
+                    now
+                ],
+            )?;
+            Ok(())
+        })
+        .await;
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TransferPollOutcome {
+    InProgress,
+    Succeeded,
+    Failed,
+}
+
+pub fn classify_transfer_state(state: &str) -> TransferPollOutcome {
+    let lower = state.to_ascii_lowercase();
+    if lower.contains("succeeded") {
+        return TransferPollOutcome::Succeeded;
+    }
+    if lower.contains("errored")
+        || lower.contains("rejected")
+        || lower.contains("cancelled")
+        || lower.contains("canceled")
+        || lower.contains("aborted")
+        || lower.contains("timedout")
+        || lower.contains("failed")
+        || (lower.contains("completed") && !lower.contains("succeeded"))
+    {
+        return TransferPollOutcome::Failed;
+    }
+    TransferPollOutcome::InProgress
+}
+
+async fn save_job_candidates(
+    db: &Database,
+    job_id: &str,
+    candidates: &[RankedCandidate],
+    ceiling_label: &str,
+) {
+    let candidates_json = serde_json::to_string(candidates).ok();
+    let ceiling_json = serde_json::to_string(&serde_json::json!({ "label": ceiling_label })).ok();
+    let now = Utc::now().timestamp();
+    let id = job_id.to_string();
+    let _ = db
+        .run(move |conn| {
+            conn.execute(
+                "UPDATE download_jobs SET candidates_json = ?2, quality_ceiling_json = ?3, updated_at = ?4 WHERE id = ?1",
+                params![id, candidates_json, ceiling_json, now],
+            )?;
+            Ok(())
+        })
+        .await;
+}
+
+pub async fn search_candidates_for_job(
+    db: &Database,
+    cfg: &AppConfig,
+    limiter: &SharedSearchLimiter,
+    job: &DownloadJob,
+    custom_query: Option<&str>,
+) -> anyhow::Result<(String, String, Vec<RankedCandidate>)> {
+    let client = SlskdClient::with_limiter(cfg.slskd_port, cfg.slskd_api_key.clone(), limiter.clone());
+    let reps = load_reputations(db).await;
+
+    let custom = custom_query.map(|s| s.trim()).filter(|s| !s.is_empty());
+    let queries: Vec<String> = if let Some(q) = custom {
+        let sanitized = sanitize_soulseek_query(q);
+        if !sanitized.is_empty() && !sanitized.eq_ignore_ascii_case(q) {
+            // Try sanitized first so hostile punctuation like "Pz' First Date" immediately returns results
+            vec![sanitized, q.to_string()]
+        } else {
+            vec![q.to_string()]
+        }
+    } else {
+        build_deduped_search_queries(&job.target_artist, &job.target_album, &job.target_track)
+    };
+
+    let mut all_responses: Vec<SlskdSearchResponse> = Vec::new();
+    let mut query_used = queries.first().cloned().unwrap_or_default();
+    let mut best_rank = None;
+
+    for (idx, q) in queries.into_iter().enumerate() {
+        query_used = q.clone();
+        // Stage 0 keeps slskd filterResponses=true for focus; broader relaxation stages pass filterResponses=false
+        let filter_responses = idx == 0 && custom.is_none();
+        if let Ok(resps) = client
+            .search_and_wait_opts(&q, Duration::from_secs(15), 15, filter_responses)
+            .await
+        {
+            if custom.is_some() && resps.is_empty() && idx == 0 {
+                // Continue to next query if any
+            }
+            all_responses.extend(resps);
+            let ranked = rank_search_responses(
+                &all_responses,
+                if custom.is_some() {
+                    None
+                } else {
+                    Some(&job.target_artist)
+                },
+                if custom.is_some() {
+                    None
+                } else {
+                    Some(&job.target_track)
+                },
+                if custom.is_some() || job.target_album.is_empty() {
+                    None
+                } else {
+                    Some(&job.target_album)
+                },
+                if custom.is_some() {
+                    None
+                } else {
+                    job.target_duration_ms
+                },
+                cfg.prefer_hires_24bit,
+                cfg.allow_lossy_fallback,
+                &reps,
+            );
+            let strong_count = ranked
+                .candidates
+                .iter()
+                .filter(|c| {
+                    if custom.is_some() {
+                        !c.is_fallback_match && c.quality_tier <= 2 && !c.peer_on_cooldown
+                    } else {
+                        is_auto_download_eligible(c, &job.target_artist)
+                    }
+                })
+                .count();
+            best_rank = Some(ranked);
+            if strong_count >= 5 {
+                break;
+            }
+        }
+    }
+
+    let (ceiling_label, mut candidates) = match best_rank {
+        Some(r) => (r.swarm_ceiling_label, r.candidates),
+        None => ("No matching peers".to_string(), vec![]),
+    };
+
+    truncate_candidates_preserving_artist(&mut candidates, 60);
+
+    save_job_candidates(db, &job.id, &candidates, &ceiling_label).await;
+
+    Ok((query_used, ceiling_label, candidates))
+}
+
+pub fn is_auto_download_eligible(cand: &RankedCandidate, target_artist: &str) -> bool {
+    if target_artist.eq_ignore_ascii_case("Soulseek Direct") {
+        return !cand.peer_on_cooldown;
+    }
+    !cand.is_fallback_match
+        && cand.artist_match
+        && cand.title_similarity >= 0.60
+        && cand.quality_tier <= 2
+        && !cand.peer_on_cooldown
+}
+
+pub fn filter_auto_download_candidates(
+    candidates: &[RankedCandidate],
+    target_artist: &str,
+) -> Vec<RankedCandidate> {
+    candidates
+        .iter()
+        .filter(|c| is_auto_download_eligible(c, target_artist))
+        .cloned()
+        .collect()
+}
+
+pub fn select_best_album_pack_peers(
+    jobs: &[DownloadJob],
+    responses: &[SlskdSearchResponse],
+    prefer_hires_24bit: bool,
+    allow_lossy_fallback: bool,
+    reputations: &HashMap<String, PeerReputation>,
+) -> (Vec<AlbumPackAssignment>, HashMap<String, (String, Vec<RankedCandidate>)>) {
+    let mut per_job_ranked: HashMap<String, (String, Vec<RankedCandidate>)> = HashMap::new();
+    // (username, directory) -> job_id -> best candidate in that folder
+    struct FolderAcc {
+        matched_jobs: HashMap<String, RankedCandidate>,
+        worst_tier: u8,
+        fake_count: i64,
+        has_free_slot: bool,
+        queue_length: i64,
+        upload_speed_bps: i64,
+        ceiling_label: String,
+    }
+    let mut packs: HashMap<(String, String), FolderAcc> = HashMap::new();
+
+    for job in jobs {
+        let ranked = rank_search_responses(
+            responses,
+            Some(&job.target_artist),
+            Some(&job.target_track),
+            if job.target_album.is_empty() {
+                None
+            } else {
+                Some(&job.target_album)
+            },
+            job.target_duration_ms,
+            prefer_hires_24bit,
+            allow_lossy_fallback,
+            reputations,
+        );
+
+        for cand in &ranked.candidates {
+            if !is_auto_download_eligible(cand, &job.target_artist) {
+                continue;
+            }
+            let key = (cand.username.clone(), cand.directory.clone());
+            let entry = packs.entry(key).or_insert_with(|| FolderAcc {
+                matched_jobs: HashMap::new(),
+                worst_tier: cand.quality_tier,
+                fake_count: cand.peer_fake_count,
+                has_free_slot: cand.has_free_slot,
+                queue_length: cand.queue_length,
+                upload_speed_bps: cand.upload_speed_bps,
+                ceiling_label: ranked.swarm_ceiling_label.clone(),
+            });
+            match entry.matched_jobs.get(&job.id) {
+                Some(existing) if existing.quality_tier <= cand.quality_tier => {}
+                _ => {
+                    entry.worst_tier = entry.worst_tier.max(cand.quality_tier);
+                    entry.matched_jobs.insert(job.id.clone(), cand.clone());
+                }
+            }
+        }
+
+        let mut cands = ranked.candidates;
+        if cands.len() > 30 {
+            cands.truncate(30);
+        }
+        per_job_ranked.insert(job.id.clone(), (ranked.swarm_ceiling_label, cands));
+    }
+
+    let mut assignments: Vec<AlbumPackAssignment> = packs
+        .into_iter()
+        .filter(|(_, acc)| acc.matched_jobs.len() >= 2)
+        .map(|((username, directory), acc)| AlbumPackAssignment {
+            username,
+            directory,
+            matched_jobs: acc.matched_jobs,
+            quality_tier: acc.worst_tier,
+            peer_fake_count: acc.fake_count,
+            has_free_slot: acc.has_free_slot,
+            queue_length: acc.queue_length,
+            upload_speed_bps: acc.upload_speed_bps,
+            ceiling_label: acc.ceiling_label,
+        })
+        .collect();
+
+    assignments.sort_by(|a, b| {
+        (a.peer_fake_count > 0)
+            .cmp(&(b.peer_fake_count > 0))
+            .then_with(|| a.quality_tier.cmp(&b.quality_tier))
+            .then_with(|| b.matched_jobs.len().cmp(&a.matched_jobs.len()))
+            .then_with(|| b.has_free_slot.cmp(&a.has_free_slot))
+            .then_with(|| {
+                if a.has_free_slot {
+                    b.upload_speed_bps.cmp(&a.upload_speed_bps)
+                } else {
+                    a.queue_length
+                        .cmp(&b.queue_length)
+                        .then_with(|| b.upload_speed_bps.cmp(&a.upload_speed_bps))
+                }
+            })
+    });
+
+    (assignments, per_job_ranked)
+}
+
+async fn process_album_batch(
+    db: &Database,
+    cfg: &AppConfig,
+    limiter: &SharedSearchLimiter,
+    events: &broadcast::Sender<serde_json::Value>,
+    jobs: Vec<DownloadJob>,
+) -> anyhow::Result<()> {
+    let client = SlskdClient::with_limiter(cfg.slskd_port, cfg.slskd_api_key.clone(), limiter.clone());
+    let reps = load_reputations(db).await;
+
+    for j in &jobs {
+        update_job_status(db, events, &j.id, "searching", 0.0, 0, None, None, None).await;
+    }
+
+    let artist = &jobs[0].target_artist;
+    let album = &jobs[0].target_album;
+    let queries = build_album_pack_queries(artist, album);
+
+    let mut all_responses: Vec<SlskdSearchResponse> = Vec::new();
+    for (q, filter_responses) in queries {
+        if let Ok(resps) = client
+            .search_and_wait_opts(&q, Duration::from_secs(15), 20, filter_responses)
+            .await
+        {
+            all_responses.extend(resps);
+            let (packs, _) = select_best_album_pack_peers(
+                &jobs,
+                &all_responses,
+                cfg.prefer_hires_24bit,
+                cfg.allow_lossy_fallback,
+                &reps,
+            );
+            if let Some(best) = packs.first() {
+                let coverage_ok = best.matched_jobs.len() * 5 >= jobs.len() * 4;
+                if best.peer_fake_count == 0
+                    && best.quality_tier <= 1
+                    && best.has_free_slot
+                    && coverage_ok
+                {
+                    break;
+                }
+            }
+        }
+    }
+
+    let (packs, mut per_job_ranked) = select_best_album_pack_peers(
+        &jobs,
+        &all_responses,
+        cfg.prefer_hires_24bit,
+        cfg.allow_lossy_fallback,
+        &reps,
+    );
+
+    let best_pack = packs.into_iter().next();
+    let mut bad_pack_peers: HashSet<String> = HashSet::new();
+
+    for job in jobs {
+        let mut cands = Vec::new();
+        let mut ceiling_label = "No matching peers".to_string();
+
+        if let Some((lbl, list)) = per_job_ranked.remove(&job.id) {
+            ceiling_label = lbl;
+            cands = list;
+        }
+
+        if let Some(pack) = &best_pack {
+            if !bad_pack_peers.contains(&pack.username) {
+                if let Some(pack_cand) = pack.matched_jobs.get(&job.id) {
+                    cands.retain(|c| !(c.username == pack_cand.username && c.filename == pack_cand.filename));
+                    cands.insert(0, pack_cand.clone());
+                }
+            }
+        }
+
+        truncate_candidates_preserving_artist(&mut cands, 60);
+
+        if !cands.is_empty() {
+            save_job_candidates(db, &job.id, &cands, &ceiling_label).await;
+            let mut strong = filter_auto_download_candidates(&cands, &job.target_artist);
+            strong.retain(|c| !bad_pack_peers.contains(&c.username));
+            if !strong.is_empty() {
+                let failed_peer =
+                    execute_job_with_candidates(db, cfg, events, &client, &job, strong, false)
+                        .await?;
+                if let Some(fp) = failed_peer {
+                    bad_pack_peers.insert(fp);
+                }
+            } else {
+                // Fall back to per-track progressive search if album-pack query only yielded fallbacks
+                let jid = job.id.clone();
+                if let Err(e) = process_single_job(db, cfg, limiter, events, job).await {
+                    let msg = format!("Fallback job error: {}", e);
+                    tracing::error!("Job {} failed: {}", jid, msg);
+                    mark_non_terminal_jobs_failed(db, events, &[jid], &msg).await;
+                }
+            }
+        } else {
+            // Fall back to standard individual progressive track search for tracks absent from album packs
+            let jid = job.id.clone();
+            if let Err(e) = process_single_job(db, cfg, limiter, events, job).await {
+                let msg = format!("Fallback job error: {}", e);
+                tracing::error!("Job {} failed: {}", jid, msg);
+                mark_non_terminal_jobs_failed(db, events, &[jid], &msg).await;
+            }
+        }
+    }
+
+    Ok(())
+}
+
+async fn process_single_job(
+    db: &Database,
+    cfg: &AppConfig,
+    limiter: &SharedSearchLimiter,
+    events: &broadcast::Sender<serde_json::Value>,
+    job: DownloadJob,
+) -> anyhow::Result<()> {
+    let client = SlskdClient::with_limiter(cfg.slskd_port, cfg.slskd_api_key.clone(), limiter.clone());
+
+    let saved_candidates: Vec<RankedCandidate> = job
+        .candidates_json
+        .as_deref()
+        .and_then(|s| serde_json::from_str::<Vec<RankedCandidate>>(s).ok())
+        .unwrap_or_default();
+
+    let explicit_pick = job.explicit_pick;
+    let mut candidates: Vec<RankedCandidate> = if let (Some(p), Some(rp)) =
+        (job.chosen_peer.as_deref(), job.chosen_remote_path.as_deref())
+    {
+        let mut picked_first: Vec<RankedCandidate> = if let Some(found) = saved_candidates
+            .iter()
+            .find(|c| c.username == p && c.filename == rp)
+            .cloned()
+        {
+            vec![found]
+        } else {
+            vec![RankedCandidate {
+                username: p.to_string(),
+                filename: rp.to_string(),
+                directory: String::new(),
+                size: 0,
+                codec: rp.rsplit('.').next().unwrap_or("flac").to_ascii_lowercase(),
+                bit_depth: None,
+                sample_rate: None,
+                bitrate_kbps: None,
+                duration_sec: job.target_duration_ms.map(|m| m / 1000),
+                has_free_slot: true,
+                queue_length: 0,
+                upload_speed_bps: 0,
+                score: 100.0,
+                is_outlier_suspect: false,
+                is_lossy: false,
+                title_similarity: 1.0,
+                duration_diff_sec: Some(0),
+                is_fallback_match: false,
+                quality_tier: 0,
+                peer_fake_count: 0,
+                artist_match: true,
+                peer_reject_count: 0,
+                peer_on_cooldown: false,
+                peer_unreliable: false,
+            }]
+        };
+        if !explicit_pick {
+            // Keep remaining auto-downloadable candidates alive behind Next Peer so failover works
+            for c in &saved_candidates {
+                if !(c.username == p && c.filename == rp)
+                    && is_auto_download_eligible(c, &job.target_artist)
+                {
+                    picked_first.push(c.clone());
+                }
+            }
+        }
+        picked_first
+    } else {
+        vec![]
+    };
+
+    if candidates.is_empty() {
+        update_job_status(db, events, &job.id, "searching", 0.0, 0, None, None, None).await;
+        let (_q, _ceil, found) = search_candidates_for_job(db, cfg, limiter, &job, None).await?;
+        candidates = found;
+
+        if cfg.manual_source_selection && !candidates.is_empty() {
+            update_job_status(
+                db,
+                events,
+                &job.id,
+                "awaiting_selection",
+                0.0,
+                0,
+                None,
+                None,
+                None,
+            )
+            .await;
+            return Ok(());
+        }
+    }
+
+    if candidates.is_empty() {
+        update_job_status(
+            db,
+            events,
+            &job.id,
+            "failed",
+            0.0,
+            0,
+            None,
+            None,
+            Some("No matching Soulseek peers found — try Pick Source with a shorter query"),
+        )
+        .await;
+        return Ok(());
+    }
+
+    let exec_candidates = if explicit_pick {
+        candidates
+    } else {
+        let strong = filter_auto_download_candidates(&candidates, &job.target_artist);
+        if strong.is_empty() {
+            update_job_status(
+                db,
+                events,
+                &job.id,
+                "awaiting_selection",
+                0.0,
+                0,
+                None,
+                None,
+                Some("No verified artist match found — use Pick Source to inspect candidates"),
+            )
+            .await;
+            return Ok(());
+        }
+        strong
+    };
+
+    let _ = execute_job_with_candidates(db, cfg, events, &client, &job, exec_candidates, explicit_pick).await?;
+    Ok(())
+}
+
+/// Executes candidate failover + transfer + DSP forensics + import.
+/// Returns `Ok(Some(first_failed_peer))` if candidate[0] failed/was fake (so album pack can drop it).
+async fn execute_job_with_candidates(
+    db: &Database,
+    cfg: &AppConfig,
+    events: &broadcast::Sender<serde_json::Value>,
+    client: &SlskdClient,
+    job: &DownloadJob,
+    candidates: Vec<RankedCandidate>,
+    explicit_pick: bool,
+) -> anyhow::Result<Option<String>> {
+    let candidates = if explicit_pick {
+        candidates
+    } else {
+        filter_auto_download_candidates(&candidates, &job.target_artist)
+    };
+    if candidates.is_empty() {
+        update_job_status(
+            db,
+            events,
+            &job.id,
+            "awaiting_selection",
+            0.0,
+            0,
+            None,
+            None,
+            Some("No verified artist match found — use Pick Source to inspect candidates"),
+        )
+        .await;
+        return Ok(None);
+    }
+
+    let max_tries = if explicit_pick { 1 } else { candidates.len().min(10) };
+    let mut last_error: Option<String> = None;
+    let mut first_cand_failed_peer: Option<String> = None;
+
+    for idx in 0..max_tries {
+        let cand = candidates[idx].clone();
+        let has_more_candidates = idx + 1 < max_tries;
+        let has_later_free_slot = candidates[idx + 1..max_tries]
+            .iter()
+            .any(|c| c.has_free_slot && c.quality_tier <= 2);
+
+        update_job_status(
+            db,
+            events,
+            &job.id,
+            "downloading",
+            0.0,
+            0,
+            Some(&cand.username),
+            Some(&cand.filename),
+            None,
+        )
+        .await;
+
+        if let Err(e) = client
+            .enqueue_download(&cand.username, &cand.filename, cand.size)
+            .await
+        {
+            if idx == 0 {
+                first_cand_failed_peer = Some(cand.username.clone());
+            }
+            let msg = format!("Peer {} rejected: {}", cand.username, e);
+            last_error = Some(msg.clone());
+            record_peer_outcome(db, &cand.username, 0, false, false, true).await;
+            update_job_status(
+                db,
+                events,
+                &job.id,
+                if explicit_pick || !has_more_candidates {
+                    "failed"
+                } else {
+                    "searching"
+                },
+                0.0,
+                0,
+                Some(&cand.username),
+                Some(&cand.filename),
+                Some(&msg),
+            )
+            .await;
+            continue;
+        }
+
+        let started = Instant::now();
+        let mut last_progress_time = Instant::now();
+        let mut low_speed_since: Option<Instant> = None;
+        let mut last_bytes = 0i64;
+        let mut completed_ok = false;
+
+        loop {
+            tokio::time::sleep(Duration::from_millis(1500)).await;
+
+            // Abort immediately if user clicked Pick Source, Next Peer, or Cancel
+            let job_id_chk = job.id.clone();
+            let current_db_state: Option<(String, Option<String>, Option<String>)> = db
+                .run(move |conn| {
+                    let row = conn.query_row(
+                        "SELECT status, chosen_peer, chosen_remote_path FROM download_jobs WHERE id = ?1",
+                        params![job_id_chk],
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                    );
+                    Ok(row.ok())
+                })
+                .await
+                .unwrap_or(None);
+
+            let still_mine = match current_db_state {
+                Some((st, cp, crp)) => {
+                    st == "downloading"
+                        && cp.as_deref() == Some(cand.username.as_str())
+                        && crp.as_deref() == Some(cand.filename.as_str())
+                }
+                None => false,
+            };
+
+            let list = client.get_downloads().await.unwrap_or_default();
+            let mut matched_file = None;
+            for u in list {
+                if u.username == cand.username {
+                    for d in u.directories {
+                        for f in d.files {
+                            if f.filename == cand.filename {
+                                matched_file = Some(f);
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if !still_mine {
+                if let Some(tf) = matched_file {
+                    client.cancel_download(&cand.username, &tf.id).await;
+                }
+                return Ok(first_cand_failed_peer);
+            }
+
+            let Some(tf) = matched_file else {
+                if started.elapsed() > Duration::from_secs(30) {
+                    if idx == 0 {
+                        first_cand_failed_peer = Some(cand.username.clone());
+                    }
+                    let msg = format!("Peer {} transfer disappeared / timed out", cand.username);
+                    last_error = Some(msg.clone());
+                    record_peer_outcome(db, &cand.username, 0, false, false, true).await;
+                    if has_more_candidates && !explicit_pick {
+                        update_job_status(
+                            db,
+                            events,
+                            &job.id,
+                            "searching",
+                            0.0,
+                            0,
+                            Some(&cand.username),
+                            Some(&cand.filename),
+                            Some(&msg),
+                        )
+                        .await;
+                    }
+                    break;
+                }
+                continue;
+            };
+            let transfer_id = tf.id.clone();
+
+            let st_lower = tf.state.to_ascii_lowercase();
+            let speed = tf.average_speed as i64;
+            update_job_status(
+                db,
+                events,
+                &job.id,
+                "downloading",
+                tf.percent_complete,
+                speed,
+                Some(&cand.username),
+                Some(&cand.filename),
+                None,
+            )
+            .await;
+
+            match classify_transfer_state(&tf.state) {
+                TransferPollOutcome::Succeeded => {
+                    completed_ok = true;
+                    break;
+                }
+                TransferPollOutcome::Failed => {
+                    if idx == 0 {
+                        first_cand_failed_peer = Some(cand.username.clone());
+                    }
+                    let msg = format!("Peer {} failed ({})", cand.username, tf.state);
+                    last_error = Some(msg.clone());
+                    record_peer_outcome(db, &cand.username, 0, false, false, true).await;
+                    if has_more_candidates && !explicit_pick {
+                        update_job_status(
+                            db,
+                            events,
+                            &job.id,
+                            "searching",
+                            0.0,
+                            0,
+                            Some(&cand.username),
+                            Some(&cand.filename),
+                            Some(&msg),
+                        )
+                        .await;
+                    }
+                    break;
+                }
+                TransferPollOutcome::InProgress => {}
+            }
+
+            if tf.bytes_transferred > last_bytes {
+                last_bytes = tf.bytes_transferred;
+                last_progress_time = Instant::now();
+            }
+
+            let is_queued = st_lower.contains("queued");
+            if !is_queued && tf.bytes_transferred > 0 {
+                if speed < 20_480 {
+                    low_speed_since.get_or_insert_with(Instant::now);
+                } else {
+                    low_speed_since = None;
+                }
+            } else {
+                low_speed_since = None;
+            }
+
+            let queued_too_long_vs_free =
+                is_queued && has_later_free_slot && started.elapsed() > Duration::from_secs(45);
+            let queued_timeout = is_queued && started.elapsed() > Duration::from_secs(90);
+            let too_slow = low_speed_since
+                .map(|t| t.elapsed() > Duration::from_secs(30))
+                .unwrap_or(false);
+            let stalled_bytes =
+                tf.bytes_transferred > 0 && last_progress_time.elapsed() > Duration::from_secs(30);
+
+            if queued_too_long_vs_free || queued_timeout || too_slow || stalled_bytes {
+                if idx == 0 {
+                    first_cand_failed_peer = Some(cand.username.clone());
+                }
+                let reason = if queued_too_long_vs_free || queued_timeout {
+                    format!("Peer {} queued too long — switching peer", cand.username)
+                } else if too_slow {
+                    format!("Peer {} too slow (<20 KB/s) — switching peer", cand.username)
+                } else {
+                    format!("Peer {} stalled — switching peer", cand.username)
+                };
+                last_error = Some(reason.clone());
+                client.cancel_download(&cand.username, &transfer_id).await;
+                record_peer_outcome(db, &cand.username, speed, false, true, false).await;
+                if has_more_candidates && !explicit_pick {
+                    update_job_status(
+                        db,
+                        events,
+                        &job.id,
+                        "searching",
+                        0.0,
+                        0,
+                        Some(&cand.username),
+                        Some(&cand.filename),
+                        Some(&reason),
+                    )
+                    .await;
+                }
+                break;
+            }
+        }
+
+        if !completed_ok {
+            continue;
+        }
+
+        let staging_root = slskd_staging_complete_dir();
+        let legacy_root = incoming_dir(Path::new(&cfg.library_path)).join("slskd");
+        let local_dl_path = locate_downloaded_file(&staging_root, &cand.filename)
+            .or_else(|| locate_downloaded_file(&legacy_root, &cand.filename));
+        let Some(local_dl_path) = local_dl_path else {
+            if idx == 0 {
+                first_cand_failed_peer = Some(cand.username.clone());
+            }
+            last_error = Some(format!("Downloaded file from {} missing on disk", cand.username));
+            record_peer_outcome(db, &cand.username, 0, false, true, false).await;
+            continue;
+        };
+
+        update_job_status(
+            db,
+            events,
+            &job.id,
+            "verifying",
+            100.0,
+            0,
+            Some(&cand.username),
+            Some(&cand.filename),
+            None,
+        )
+        .await;
+
+        let path_for_dsp = local_dl_path.clone();
+        let report_res = tokio::time::timeout(
+            Duration::from_secs(20),
+            tokio::task::spawn_blocking(move || audit_audio_file(&path_for_dsp)),
+        )
+        .await;
+        let report = match report_res {
+            Ok(Ok(Ok(rep))) => rep,
+            Err(_elapsed) => {
+                let reason = format!(
+                    "DSP verification timed out after 20s for {} ({}) — switching peer",
+                    cand.username, cand.codec
+                );
+                tracing::warn!("{}", reason);
+                let _ = std::fs::remove_file(&local_dl_path);
+                if idx == 0 {
+                    first_cand_failed_peer = Some(cand.username.clone());
+                }
+                last_error = Some(reason.clone());
+                record_peer_outcome(db, &cand.username, 0, false, true, false).await;
+                if has_more_candidates && !explicit_pick {
+                    update_job_status(
+                        db,
+                        events,
+                        &job.id,
+                        "searching",
+                        0.0,
+                        0,
+                        Some(&cand.username),
+                        Some(&cand.filename),
+                        Some(&reason),
+                    )
+                    .await;
+                }
+                continue;
+            }
+            Ok(Ok(Err(e))) => {
+                let reason = format!("Unsupported/corrupt audio decode ({}): {}", cand.codec, e);
+                tracing::warn!("DSP audit failed for {} ({}): {}", cand.username, cand.filename, reason);
+                let _ = std::fs::remove_file(&local_dl_path);
+                if idx == 0 {
+                    first_cand_failed_peer = Some(cand.username.clone());
+                }
+                last_error = Some(reason.clone());
+                record_peer_outcome(db, &cand.username, 0, false, false, true).await;
+                if has_more_candidates && !explicit_pick {
+                    update_job_status(
+                        db,
+                        events,
+                        &job.id,
+                        "searching",
+                        0.0,
+                        0,
+                        Some(&cand.username),
+                        Some(&cand.filename),
+                        Some(&reason),
+                    )
+                    .await;
+                }
+                continue;
+            }
+            Ok(Err(e)) => {
+                let reason = format!("DSP worker error: {}", e);
+                let _ = std::fs::remove_file(&local_dl_path);
+                last_error = Some(reason);
+                continue;
+            }
+        };
+        let report_json = serde_json::to_string(&report).ok();
+
+        db.run({
+            let id = job.id.clone();
+            let rj = report_json.clone();
+            let sp = local_dl_path.to_string_lossy().to_string();
+            move |conn| {
+                conn.execute(
+                    "UPDATE download_jobs SET forensics_json = ?2, staging_path = ?3 WHERE id = ?1",
+                    params![id, rj, sp],
+                )?;
+                Ok(())
+            }
+        })
+        .await?;
+
+        match report.verdict {
+            VerdictKind::Fail => {
+                if idx == 0 {
+                    first_cand_failed_peer = Some(cand.username.clone());
+                }
+                let _ = std::fs::remove_file(&local_dl_path);
+                last_error = report.reason.clone();
+                record_peer_outcome(db, &cand.username, 0, true, false, false).await;
+                update_job_status(
+                    db,
+                    events,
+                    &job.id,
+                    "searching",
+                    0.0,
+                    0,
+                    Some(&cand.username),
+                    Some(&cand.filename),
+                    report.reason.as_deref(),
+                )
+                .await;
+                continue;
+            }
+            VerdictKind::Suspect => {
+                update_job_status(
+                    db,
+                    events,
+                    &job.id,
+                    "needs_review",
+                    100.0,
+                    0,
+                    Some(&cand.username),
+                    Some(&cand.filename),
+                    report.reason.as_deref(),
+                )
+                .await;
+                return Ok(first_cand_failed_peer);
+            }
+            VerdictKind::Pass => {}
+        }
+
+        // Post-download embedded tag identity gate (before tag_and_import_file overwrites tags)
+        if !explicit_pick {
+            let id_path = local_dl_path.clone();
+            let embedded =
+                tokio::task::spawn_blocking(move || read_embedded_identity(&id_path)).await?;
+            if let IdentityVerdict::Mismatch(reason) = verify_embedded_identity(
+                &embedded,
+                &job.target_artist,
+                &job.target_track,
+                job.target_isrc.as_deref(),
+            ) {
+                tracing::warn!(
+                    "{} (peer={}, remote={})",
+                    reason,
+                    cand.username,
+                    cand.filename
+                );
+                let _ = std::fs::remove_file(&local_dl_path);
+                if idx == 0 {
+                    first_cand_failed_peer = Some(cand.username.clone());
+                }
+                last_error = Some(reason.clone());
+                if has_more_candidates {
+                    update_job_status(
+                        db,
+                        events,
+                        &job.id,
+                        "searching",
+                        0.0,
+                        0,
+                        Some(&cand.username),
+                        Some(&cand.filename),
+                        Some(&reason),
+                    )
+                    .await;
+                }
+                continue;
+            }
+        }
+
+        update_job_status(
+            db,
+            events,
+            &job.id,
+            "importing",
+            100.0,
+            0,
+            Some(&cand.username),
+            Some(&cand.filename),
+            None,
+        )
+        .await;
+
+        let imported_dest = match tag_and_import_file(
+            cfg,
+            db,
+            &local_dl_path,
+            ImportMetadata {
+                artist: job.target_artist.clone(),
+                album: job.target_album.clone(),
+                title: job.target_track.clone(),
+                track_number: job.target_track_number.map(|n| n as u32),
+                disc_number: job.target_disc_number.map(|n| n as u32),
+                isrc: job.target_isrc.clone(),
+                cover_url: job.cover_url.clone(),
+                replace_local_track_id: job.replace_local_track_id,
+            },
+            &report,
+        )
+        .await
+        {
+            Ok(p) => p,
+            Err(e) => {
+                let reason = format!("Import failed: {}", e);
+                last_error = Some(reason.clone());
+                if has_more_candidates && !explicit_pick {
+                    continue;
+                }
+                break;
+            }
+        };
+
+        let imported_path_str = imported_dest.to_string_lossy().to_string();
+        let _ = db
+            .run({
+                let jid = job.id.clone();
+                let ip = imported_path_str.clone();
+                let sp = cand.username.clone();
+                let srp = cand.filename.clone();
+                let art = job.target_artist.clone();
+                let alb = job.target_album.clone();
+                let trk = job.target_track.clone();
+                let now = Utc::now().timestamp();
+                move |conn| {
+                    conn.execute(
+                        "UPDATE download_jobs SET imported_path = ?2, updated_at = ?3 WHERE id = ?1",
+                        params![jid, ip, now],
+                    )?;
+                    conn.execute(
+                        "INSERT INTO import_history (job_id, imported_path, source_peer, source_remote_path, target_artist, target_album, target_track, imported_at)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                        params![jid, ip, sp, srp, art, alb, trk, now],
+                    )?;
+                    Ok(())
+                }
+            })
+            .await;
+
+        record_peer_outcome(db, &cand.username, cand.upload_speed_bps, false, false, false).await;
+        update_job_status(
+            db,
+            events,
+            &job.id,
+            "completed",
+            100.0,
+            0,
+            Some(&cand.username),
+            Some(&cand.filename),
+            None,
+        )
+        .await;
+        let _ = scan_library(db.clone(), cfg.clone(), events.clone()).await;
+        let _ = events.send(serde_json::json!({ "type": "import_complete", "data": { "id": job.id } }));
+        return Ok(first_cand_failed_peer);
+    }
+
+    update_job_status(
+        db,
+        events,
+        &job.id,
+        "failed",
+        0.0,
+        0,
+        None,
+        None,
+        Some(
+            last_error
+                .as_deref()
+                .unwrap_or("All candidate peers failed transfer or DSP forensics"),
+        ),
+    )
+    .await;
+    Ok(first_cand_failed_peer)
+}
+
+fn locate_downloaded_file(dl_root: &Path, remote_path: &str) -> Option<PathBuf> {
+    let fname = remote_path.rsplit(['\\', '/']).next()?;
+    for entry in walkdir::WalkDir::new(dl_root).into_iter().flatten() {
+        if entry.file_type().is_file() {
+            if entry.file_name().to_string_lossy().eq_ignore_ascii_case(fname) {
+                return Some(entry.into_path());
+            }
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::soulseek::client::SlskdFileEntry;
+
+    fn mk_job(id: &str, track: &str, dur_sec: i64) -> DownloadJob {
+        DownloadJob {
+            id: id.to_string(),
+            target_artist: "Childish Gambino".to_string(),
+            target_album: "Awaken, My Love!".to_string(),
+            target_track: track.to_string(),
+            target_track_number: Some(1),
+            target_disc_number: Some(1),
+            target_duration_ms: Some(dur_sec * 1000),
+            target_isrc: None,
+            catalog_album_id: None,
+            catalog_track_id: None,
+            cover_url: None,
+            replace_local_track_id: None,
+            quality_ceiling_json: None,
+            status: "queued".to_string(),
+            progress: 0.0,
+            speed_bps: 0,
+            chosen_peer: None,
+            chosen_remote_path: None,
+            staging_path: None,
+            forensics_json: None,
+            candidates_json: None,
+            attempts: 0,
+            error_msg: None,
+            imported_path: None,
+            explicit_pick: false,
+            created_at: 0,
+            updated_at: 0,
+        }
+    }
+
+    #[test]
+    fn whole_album_single_peer_grouping_prefers_fastest_complete_pack_peer() {
+        let jobs = vec![
+            mk_job("j1", "Me and Your Mama", 379),
+            mk_job("j2", "Have Some Love", 158),
+            mk_job("j3", "Redbone", 326),
+        ];
+
+        let responses = vec![
+            // Peer holding only 1 track very fast
+            SlskdSearchResponse {
+                username: "single_track_fast".to_string(),
+                has_free_upload_slot: true,
+                queue_length: 0,
+                upload_speed: 25_000_000,
+                files: vec![SlskdFileEntry {
+                    filename: "Music\\Childish Gambino\\Awaken, My Love!\\01 - Me and Your Mama.flac".to_string(),
+                    size: 40_000_000,
+                    bit_rate: None,
+                    bit_depth: Some(24),
+                    sample_rate: Some(96000),
+                    length: Some(379),
+                    extension: Some("flac".to_string()),
+                    is_locked: false,
+                }],
+                locked_files: vec![],
+            },
+            // Complete pack peer with slower speed than single_track_fast, queued behind pack_fast_free
+            SlskdSearchResponse {
+                username: "pack_slow".to_string(),
+                has_free_upload_slot: true,
+                queue_length: 0,
+                upload_speed: 1_500_000,
+                files: vec![
+                    SlskdFileEntry {
+                        filename: "Music\\Childish Gambino\\Awaken, My Love!\\01 - Me and Your Mama.flac".to_string(),
+                        size: 40_000_000,
+                        bit_rate: None,
+                        bit_depth: Some(24),
+                        sample_rate: Some(96000),
+                        length: Some(379),
+                        extension: Some("flac".to_string()),
+                        is_locked: false,
+                    },
+                    SlskdFileEntry {
+                        filename: "Music\\Childish Gambino\\Awaken, My Love!\\02 - Have Some Love.flac".to_string(),
+                        size: 20_000_000,
+                        bit_rate: None,
+                        bit_depth: Some(24),
+                        sample_rate: Some(96000),
+                        length: Some(158),
+                        extension: Some("flac".to_string()),
+                        is_locked: false,
+                    },
+                    SlskdFileEntry {
+                        filename: "Music\\Childish Gambino\\Awaken, My Love!\\06 - Redbone.flac".to_string(),
+                        size: 35_000_000,
+                        bit_rate: None,
+                        bit_depth: Some(24),
+                        sample_rate: Some(96000),
+                        length: Some(326),
+                        extension: Some("flac".to_string()),
+                        is_locked: false,
+                    },
+                ],
+                locked_files: vec![],
+            },
+            // Fastest clean free-slot complete pack peer
+            SlskdSearchResponse {
+                username: "pack_fast_free".to_string(),
+                has_free_upload_slot: true,
+                queue_length: 0,
+                upload_speed: 13_500_000,
+                files: vec![
+                    SlskdFileEntry {
+                        filename: "Lossless\\Childish Gambino\\Awaken, My Love!\\01 - Me and Your Mama.flac".to_string(),
+                        size: 40_000_000,
+                        bit_rate: None,
+                        bit_depth: Some(24),
+                        sample_rate: Some(96000),
+                        length: Some(379),
+                        extension: Some("flac".to_string()),
+                        is_locked: false,
+                    },
+                    SlskdFileEntry {
+                        filename: "Lossless\\Childish Gambino\\Awaken, My Love!\\02 - Have Some Love.flac".to_string(),
+                        size: 20_000_000,
+                        bit_rate: None,
+                        bit_depth: Some(24),
+                        sample_rate: Some(96000),
+                        length: Some(158),
+                        extension: Some("flac".to_string()),
+                        is_locked: false,
+                    },
+                    SlskdFileEntry {
+                        filename: "Lossless\\Childish Gambino\\Awaken, My Love!\\06 - Redbone.flac".to_string(),
+                        size: 35_000_000,
+                        bit_rate: None,
+                        bit_depth: Some(24),
+                        sample_rate: Some(96000),
+                        length: Some(326),
+                        extension: Some("flac".to_string()),
+                        is_locked: false,
+                    },
+                ],
+                locked_files: vec![],
+            },
+        ];
+
+        let (packs, per_job) = select_best_album_pack_peers(&jobs, &responses, true, true, &HashMap::new());
+        assert_eq!(packs.len(), 2);
+        assert_eq!(packs[0].username, "pack_fast_free");
+        assert_eq!(packs[0].matched_jobs.len(), 3);
+        assert_eq!(packs[0].quality_tier, 0);
+        assert!(per_job.contains_key("j2"));
+    }
+
+    #[test]
+    fn auto_download_filter_blocks_pz_wrong_song_fallbacks() {
+        let pz_intercontinental = DownloadJob {
+            target_artist: "Pz'".to_string(),
+            target_album: "Intercontinental".to_string(),
+            ..mk_job("pz-intercontinental", "Intercontinental", 180)
+        };
+        let pz_first_date = DownloadJob {
+            target_artist: "Pz'".to_string(),
+            target_album: "First Date".to_string(),
+            ..mk_job("pz-first-date", "First Date", 171)
+        };
+
+        let responses = vec![
+            SlskdSearchResponse {
+                username: "luxury_peer".to_string(),
+                has_free_upload_slot: true,
+                queue_length: 0,
+                upload_speed: 6_000_000,
+                files: vec![SlskdFileEntry {
+                    filename: "music\\luxury elite\\Intercontinental (2014)\\12 - after dark.flac"
+                        .to_string(),
+                    size: 20_000_000,
+                    bit_rate: None,
+                    bit_depth: Some(16),
+                    sample_rate: Some(44100),
+                    length: Some(180),
+                    extension: Some("flac".to_string()),
+                    is_locked: false,
+                }],
+                locked_files: vec![],
+            },
+            SlskdSearchResponse {
+                username: "blink_peer".to_string(),
+                has_free_upload_slot: true,
+                queue_length: 0,
+                upload_speed: 12_000_000,
+                files: vec![SlskdFileEntry {
+                    filename: "Music\\blink-182\\Take Off Your Pants and Jacket\\1-03 - First Date.mp3"
+                        .to_string(),
+                    size: 7_500_000,
+                    bit_rate: Some(320),
+                    bit_depth: None,
+                    sample_rate: Some(44100),
+                    length: Some(171),
+                    extension: Some("mp3".to_string()),
+                    is_locked: false,
+                }],
+                locked_files: vec![],
+            },
+        ];
+
+        for job in [&pz_intercontinental, &pz_first_date] {
+            let ranked = rank_search_responses(
+                &responses,
+                Some(&job.target_artist),
+                Some(&job.target_track),
+                Some(&job.target_album),
+                job.target_duration_ms,
+                true,
+                true,
+                &HashMap::new(),
+            );
+            assert!(
+                !ranked.candidates.is_empty(),
+                "candidates should still be retained for manual Pick Source"
+            );
+            let auto_eligible = filter_auto_download_candidates(&ranked.candidates, &job.target_artist);
+            assert!(
+                auto_eligible.is_empty(),
+                "wrong-artist/wrong-song candidate must NEVER be auto-downloaded for {}",
+                job.target_track
+            );
+        }
+
+        let (packs, _) = select_best_album_pack_peers(
+            &[pz_intercontinental, pz_first_date],
+            &responses,
+            true,
+            true,
+            &HashMap::new(),
+        );
+        assert!(packs.is_empty());
+    }
+
+    #[test]
+    fn terminal_transfer_state_catches_completed_aborted_and_skips_cooled_down_peers() {
+        assert_eq!(classify_transfer_state("Completed, Succeeded"), TransferPollOutcome::Succeeded);
+        assert_eq!(classify_transfer_state("Completed, Aborted"), TransferPollOutcome::Failed);
+        assert_eq!(classify_transfer_state("Completed, Rejected"), TransferPollOutcome::Failed);
+        assert_eq!(classify_transfer_state("Completed, Errored"), TransferPollOutcome::Failed);
+        assert_eq!(classify_transfer_state("Aborted"), TransferPollOutcome::Failed);
+        assert_eq!(classify_transfer_state("InProgress"), TransferPollOutcome::InProgress);
+        assert_eq!(classify_transfer_state("Queued, Remotely"), TransferPollOutcome::InProgress);
+
+        let cooled_cand = RankedCandidate {
+            username: "paradox1977".to_string(),
+            filename: "Music\\Childish Gambino\\01 - Have Some Love.flac".to_string(),
+            directory: "Music\\Childish Gambino".to_string(),
+            size: 20_000_000,
+            codec: "flac".to_string(),
+            bit_depth: Some(16),
+            sample_rate: Some(44100),
+            bitrate_kbps: None,
+            duration_sec: Some(158),
+            has_free_slot: true,
+            queue_length: 0,
+            upload_speed_bps: 10_000_000,
+            score: 1000.0,
+            is_outlier_suspect: false,
+            is_lossy: false,
+            title_similarity: 1.0,
+            duration_diff_sec: Some(0),
+            is_fallback_match: false,
+            quality_tier: 0,
+            peer_fake_count: 0,
+            artist_match: true,
+            peer_reject_count: 1,
+            peer_on_cooldown: true,
+            peer_unreliable: false,
+        };
+        assert!(!is_auto_download_eligible(&cooled_cand, "Childish Gambino"));
+    }
+}

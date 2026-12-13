@@ -1,0 +1,26 @@
+node_modules/
+dist/
+release/
+app/
+*.keystore
+*.jks
+*.key
+*.key.pub
+*-pass.txt
+keystore.properties
+crate-android-signing.properties
+local.properties
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+.env
+.env.*
+config.toml
+Launch *.bat
+android/.gradle/
+android/build/
+android/app/build/
+src-tauri/target/
+src-tauri/.cargo/config.toml
