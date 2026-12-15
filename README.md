@@ -1,7 +1,7 @@
 # Crate
 
 **The Crate-Digger's Desk & Mastering Bench.**  
-A fast, local-first Hi-Fi music library manager, DSP spectral mastering auditor, missing-track finder, and smart Soulseek downloader for **Windows 11** and **Android** — designed for lossless collections (including Noctis / Caddy setups).
+A fast, local-first Hi-Fi music library manager, DSP spectral mastering auditor, missing-track finder, and smart Soulseek downloader for **Windows 11**, **Ubuntu / Linux**, and **Android** — designed for lossless collections (including Noctis / Caddy setups).
 
 Download the latest installers from **[GitHub Releases](https://github.com/HalilMan/crate/releases/latest)**.
 
@@ -31,15 +31,16 @@ Download the latest installers from **[GitHub Releases](https://github.com/Halil
   - Automatically fetches synced `.lrc` lyrics from **LRCLIB** after import (never overwriting existing `.lrc`/`.elrc` files).
 - **Independent Theme Engine & Typography Relief**
   - Choose between **Warm Charcoal**, **Pure OLED**, **Slate Graphite**, and **Studio Paper Light**, pick from 6 accent swatches or any custom hex, switch spec fonts (**IBM Plex Mono**, **Instrument Sans**, or **JetBrains Mono**), adjust UI density (`Comfortable` / `Compact`), and toggle sleeve-art ambient glow independently on PC and Android.
-- **Windows 11 Desktop + Android Companion**
-  - Native Windows NSIS installer with System Tray mode, single-instance wake-up, optional silent startup (`--minimized`), minimize-to-tray close behavior, desktop import notifications, Left-Rail Pro Settings (`Browse Folder…`, filename templates, peer cooldown unblocking), interactive Quick Tour & What's New, keyboard shortcuts (`/`, `Ctrl+K`, `Space`, `T`, `Esc`), and non-intrusive signed in-app auto-updates (`latest.json`).
+- **Windows 11 & Ubuntu / Linux Desktop + Android Companion**
+  - Native Windows NSIS installer and Linux `.deb` / `.AppImage` packages with System Tray mode, single-instance wake-up, optional silent startup (`--minimized`), minimize-to-tray close behavior, desktop import notifications, Left-Rail Pro Settings (`Browse Folder…`, filename templates, peer cooldown unblocking), interactive Quick Tour & What's New, keyboard shortcuts (`/`, `Ctrl+K`, `Space`, `T`, `Esc`), and non-intrusive signed in-app auto-updates (`latest.json`).
+  - **Linux Polish:** Automatic `slskd` binary download (`linux-x64` / `linux-arm64`), `PR_SET_PDEATHSIG` lifecycle cleanup, XDG config/cache paths, `dbus-send` / `xdg-open` file manager reveal, `.desktop` dock grouping (`StartupWMClass=Crate`), and WebKitGTK 4.1 NVIDIA/Wayland DMABUF fallback.
   - Signed Android companion APK (`com.roblo.crate`) featuring QR pairing over Caddy, drag-to-dismiss bottom sheets, horizontal Deck swipe actions, offline Shelf browsing cache, offline catalog queue when your PC is asleep, live Tape Deck controls, haptics, and update notifications.
 
 ---
 
 ## Architecture
 
-- **Core / Desktop:** Rust (`Tauri v2`), `Axum` + WebSockets, `SQLite` (`rusqlite` WAL + FTS5), `lofty`, `symphonia` + `rustfft`, managed `slskd` sidecar (`igd-next` UPnP + Windows Job Object lifecycle).
+- **Core / Desktop:** Rust (`Tauri v2`), `Axum` + WebSockets, `SQLite` (`rusqlite` WAL + FTS5), `lofty`, `symphonia` + `rustfft`, managed `slskd` sidecar (`igd-next` UPnP + Windows Job Object / Linux `PR_SET_PDEATHSIG` lifecycle).
 - **Frontend & Mobile:** React 19, TypeScript, Tailwind CSS v4, TanStack Query, Zustand, Capacitor 7 (Android).
 
 ---
@@ -52,6 +53,19 @@ Download the latest installers from **[GitHub Releases](https://github.com/Halil
 3. Subsequent releases appear automatically inside Crate with 1-click **Install & Restart**.
 
 > Note: Soulseek permits one active session per account. Use **Pause for Nicotine+** in Settings or the System Tray whenever switching back to Nicotine+.
+
+### Ubuntu / Linux Desktop
+1. Download `Crate_<version>_amd64.deb` or `Crate_<version>_amd64.AppImage` from the [Latest Release](https://github.com/HalilMan/crate/releases/latest).
+2. Install the `.deb` package:
+   ```bash
+   sudo apt install ./Crate_<version>_amd64.deb
+   ```
+   Or make the AppImage executable and run it:
+   ```bash
+   chmod +x Crate_<version>_amd64.AppImage
+   ./Crate_<version>_amd64.AppImage
+   ```
+3. On first launch, Crate automatically downloads the matching `slskd` Linux binary (`x86_64` or `aarch64`) into `~/.config/music-manager/bin/`.
 
 ### Android Companion (via Caddy Reverse Proxy)
 1. Download `Crate-<version>-android.apk` from the [Latest Release](https://github.com/HalilMan/crate/releases/latest) onto your phone.
@@ -82,5 +96,9 @@ cargo build --release
 
 To build installers locally:
 ```powershell
+# Windows
 pnpm tauri build --bundles nsis
+
+# Linux (.deb & .AppImage)
+pnpm tauri build --bundles deb,appimage
 ```
