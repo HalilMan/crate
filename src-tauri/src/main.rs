@@ -96,6 +96,18 @@ fn focus_main_window(app: &tauri::AppHandle) {
 }
 
 fn main() {
+    #[cfg(target_os = "linux")]
+    {
+        // Work around WebKitGTK 4.1 blank/flickering DMABUF renderer bugs on NVIDIA and Wayland
+        if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
+            let has_nvidia = std::path::Path::new("/proc/driver/nvidia/version").exists();
+            let is_wayland = std::env::var_os("WAYLAND_DISPLAY").is_some();
+            if has_nvidia || is_wayland {
+                std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+            }
+        }
+    }
+
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()

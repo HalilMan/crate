@@ -1098,6 +1098,56 @@ pub async fn reveal_in_explorer(
         let _ = cmd.spawn();
     }
 
+    #[cfg(target_os = "linux")]
+    {
+        let encoded_path = target_canon
+            .to_string_lossy()
+            .split('/')
+            .map(|seg| urlencoding::encode(seg).into_owned())
+            .collect::<Vec<_>>()
+            .join("/");
+        let file_uri = format!("file://{}", encoded_path);
+        let method = if is_file {
+            "org.freedesktop.FileManager1.ShowItems"
+        } else {
+            "org.freedesktop.FileManager1.ShowFolders"
+        };
+        let dbus_ok = std::process::Command::new("dbus-send")
+            .args([
+                "--session",
+                "--dest=org.freedesktop.FileManager1",
+                "--type=method_call",
+                "/org/freedesktop/FileManager1",
+                method,
+                &format!("array:string:{}", file_uri),
+                "string:",
+            ])
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
+
+        if !dbus_ok {
+            let fallback_dir = if is_file {
+                target_canon.parent().unwrap_or(&target_canon)
+            } else {
+                target_canon.as_path()
+            };
+            let _ = std::process::Command::new("xdg-open")
+                .arg(fallback_dir)
+                .spawn();
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        let mut cmd = std::process::Command::new("open");
+        if is_file {
+            cmd.arg("-R");
+        }
+        cmd.arg(&target_canon);
+        let _ = cmd.spawn();
+    }
+
     Ok(Json(serde_json::json!({ "ok": true, "path": target_canon.to_string_lossy() })).into_response())
 }
 

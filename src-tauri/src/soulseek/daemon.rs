@@ -7,11 +7,16 @@ use igd_next::{search_gateway, Gateway, PortMappingProtocol, SearchOptions};
 use serde::Serialize;
 use std::io::{Read, Write};
 use std::net::{IpAddr, SocketAddr, TcpStream, UdpSocket};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
+#[cfg(target_os = "linux")]
+use std::os::unix::process::CommandExt as UnixCommandExt;
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
 
@@ -159,6 +164,120 @@ pub fn probe_slskd_http(port: u16, api_key: &str) -> ProbeOutcome {
     }
 }
 
+fn slskd_release_asset_suffix() -> Result<&'static str> {
+    match (std::env::consts::OS, std::env::consts::ARCH) {
+        ("windows", "x86_64") => Ok("win-x64.zip"),
+        ("windows", "aarch64") => Ok("win-arm64.zip"),
+        ("linux", "x86_64") => Ok("linux-x64.zip"),
+        ("linux", "aarch64") => Ok("linux-arm64.zip"),
+        ("macos", "x86_64") => Ok("osx-x64.zip"),
+        ("macos", "aarch64") => Ok("osx-arm64.zip"),
+        (os, arch) => anyhow::bail!("Unsupported platform for slskd auto-download: {}-{}", os, arch),
+    }
+}
+
+pub async fn download_slskd_binary() -> Result<PathBuf> {
+    let bin_path = slskd_bin_path();
+    if bin_path.exists() {
+        #[cfg(unix)]
+        {
+            let _ = std::fs::set_permissions(&bin_path, std::fs::Permissions::from_mode(0o755));
+        }
+        return Ok(bin_path);
+    }
+
+    let suffix = slskd_release_asset_suffix()?;
+    let client = reqwest::Client::builder()
+        .user_agent("Crate-Music-Manager")
+        .timeout(Duration::from_secs(120))
+        .build()
+        .context("build HTTP client for slskd download")?;
+
+    let release: serde_json::Value = client
+        .get("https://api.github.com/repos/slskd/slskd/releases/latest")
+        .send()
+        .await
+        .context("fetch latest slskd GitHub release")?
+        .error_for_status()
+        .context("slskd GitHub release API returned error")?
+        .json()
+        .await
+        .context("parse slskd GitHub release JSON")?;
+
+    let download_url = release["assets"]
+        .as_array()
+        .and_then(|assets| {
+            assets.iter().find_map(|a| {
+                let name = a["name"].as_str()?;
+                if name.ends_with(suffix) {
+                    a["browser_download_url"].as_str().map(String::from)
+                } else {
+                    None
+                }
+            })
+        })
+        .with_context(|| format!("No slskd release asset matching *{}", suffix))?;
+
+    tracing::info!("Downloading slskd from {}", download_url);
+    let bytes = client
+        .get(&download_url)
+        .send()
+        .await
+        .context("download slskd release archive")?
+        .error_for_status()
+        .context("slskd archive download failed")?
+        .bytes()
+        .await
+        .context("read slskd archive bytes")?;
+
+    let target_name = bin_path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("slskd")
+        .to_string();
+    let bin_path_clone = bin_path.clone();
+
+    tokio::task::spawn_blocking(move || -> Result<()> {
+        if let Some(parent) = bin_path_clone.parent() {
+            std::fs::create_dir_all(parent).context("create slskd bin dir")?;
+        }
+        let cursor = std::io::Cursor::new(bytes);
+        let mut archive = zip::ZipArchive::new(cursor).context("open slskd zip archive")?;
+        let mut extracted = false;
+        for i in 0..archive.len() {
+            let mut entry = archive.by_index(i).context("read zip entry")?;
+            let entry_name = entry.name().to_string();
+            let file_name = Path::new(&entry_name)
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("");
+            if file_name.eq_ignore_ascii_case(&target_name) && entry.is_file() {
+                let tmp_path = bin_path_clone.with_extension("tmp");
+                {
+                    let mut out = std::fs::File::create(&tmp_path).context("create temp slskd binary")?;
+                    std::io::copy(&mut entry, &mut out).context("extract slskd binary")?;
+                    out.sync_all().ok();
+                }
+                #[cfg(unix)]
+                std::fs::set_permissions(&tmp_path, std::fs::Permissions::from_mode(0o755))
+                    .context("chmod +x slskd binary")?;
+                std::fs::rename(&tmp_path, &bin_path_clone).context("install slskd binary")?;
+                extracted = true;
+                break;
+            }
+        }
+        if !extracted {
+            anyhow::bail!("Binary '{}' not found inside slskd zip archive", target_name);
+        }
+        Ok(())
+    })
+    .await
+    .context("slskd extraction task panicked")??;
+
+    tracing::info!("Installed slskd binary at {}", bin_path.display());
+    Ok(bin_path)
+}
+
 fn kill_stale_slskd_processes() {
     #[cfg(windows)]
     {
@@ -170,6 +289,24 @@ fn kill_stale_slskd_processes() {
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status();
+    }
+    #[cfg(unix)]
+    {
+        let bin_str = slskd_bin_path().to_string_lossy().to_string();
+        let status = Command::new("pkill")
+            .args(["-TERM", "-f", &bin_str])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+        if status.map(|s| !s.success()).unwrap_or(true) {
+            let _ = Command::new("pkill")
+                .args(["-TERM", "-x", "slskd"])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
+        }
     }
 }
 
@@ -227,6 +364,7 @@ pub struct SlskdManager {
     child: Mutex<Option<Child>>,
     paused_by_user: Mutex<bool>,
     adopted_external: Mutex<bool>,
+    downloading: Arc<AtomicBool>,
     last_error: Mutex<Option<String>>,
     upnp_state: Arc<Mutex<UpnpState>>,
     #[cfg(windows)]
@@ -239,6 +377,7 @@ impl SlskdManager {
             child: Mutex::new(None),
             paused_by_user: Mutex::new(false),
             adopted_external: Mutex::new(false),
+            downloading: Arc::new(AtomicBool::new(false)),
             last_error: Mutex::new(None),
             upnp_state: Arc::new(Mutex::new(UpnpState::default())),
             #[cfg(windows)]
@@ -349,12 +488,15 @@ impl SlskdManager {
         std::fs::create_dir_all(&dl_dir)?;
         std::fs::create_dir_all(&inc_dir)?;
 
-        let lib = cfg.library_path.replace('\\', "\\\\");
+        let lib = cfg.library_path.replace('\\', "\\\\").replace('"', "\\\"");
         let mut share_lines = vec![format!("    - \"{}\"", lib)];
         for ex in &cfg.excluded_share_dirs {
             let clean = ex.trim_start_matches(['\\', '/']);
-            let full = format!("{}\\{}", cfg.library_path.trim_end_matches('\\'), clean)
-                .replace('\\', "\\\\");
+            let full = Path::new(&cfg.library_path)
+                .join(clean)
+                .to_string_lossy()
+                .replace('\\', "\\\\")
+                .replace('"', "\\\"");
             share_lines.push(format!("    - \"!{}\"", full));
         }
 
@@ -413,17 +555,50 @@ retention:
         Ok(yml_path)
     }
 
-    pub fn start_if_ready(&self, cfg: &AppConfig) -> Result<()> {
+    pub fn start_if_ready(self: &Arc<Self>, cfg: &AppConfig) -> Result<()> {
         if self.is_paused() {
             return Ok(());
         }
         let bin = slskd_bin_path();
         if !bin.exists() {
-            *self.last_error.lock().unwrap() = Some(format!(
-                "slskd.exe not found at {}",
-                bin.to_string_lossy()
-            ));
+            if self
+                .downloading
+                .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+                .is_ok()
+            {
+                *self.last_error.lock().unwrap() =
+                    Some("Downloading Soulseek engine (slskd)...".to_string());
+                let mgr = Arc::clone(self);
+                let cfg_clone = cfg.clone();
+                if let Ok(handle) = tokio::runtime::Handle::try_current() {
+                    handle.spawn(async move {
+                        let res = download_slskd_binary().await;
+                        mgr.downloading.store(false, Ordering::SeqCst);
+                        match res {
+                            Ok(_) => {
+                                *mgr.last_error.lock().unwrap() = None;
+                                let _ = mgr.start_if_ready(&cfg_clone);
+                            }
+                            Err(e) => {
+                                tracing::warn!("Failed to download slskd: {}", e);
+                                *mgr.last_error.lock().unwrap() =
+                                    Some(format!("Failed to download slskd: {}", e));
+                            }
+                        }
+                    });
+                } else {
+                    self.downloading.store(false, Ordering::SeqCst);
+                    *self.last_error.lock().unwrap() = Some(format!(
+                        "slskd binary not found at {}",
+                        bin.to_string_lossy()
+                    ));
+                }
+            }
             return Ok(());
+        }
+        #[cfg(unix)]
+        {
+            let _ = std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755));
         }
         if cfg.soulseek_username.trim().is_empty() || cfg.soulseek_password.is_empty() {
             *self.last_error.lock().unwrap() =
@@ -439,7 +614,7 @@ retention:
             }
         }
 
-        // Verify whether an orphaned slskd.exe is bound on cfg.slskd_port with up-to-date staging config
+        // Verify whether an orphaned slskd is bound on cfg.slskd_port with up-to-date staging config
         let expected_dl = slskd_staging_complete_dir().to_string_lossy().to_string();
         let existing_yml_matches_staging = std::fs::read_to_string(slskd_config_dir().join("slskd.yml"))
             .map(|s| s.contains(&expected_dl.replace('\\', "\\\\")) || s.contains(&expected_dl))
@@ -454,12 +629,12 @@ retention:
                 return Ok(());
             }
             ProbeOutcome::Healthy => {
-                tracing::info!("Existing slskd instance uses legacy .incoming staging; restarting onto %APPDATA% staging");
+                tracing::info!("Existing slskd instance uses legacy .incoming staging; restarting onto app data staging");
                 kill_stale_slskd_processes();
                 std::thread::sleep(Duration::from_millis(400));
             }
             ProbeOutcome::PortBusyWrongAuthOrUnhealthy => {
-                tracing::warn!("Stale/unhealthy process on slskd port {}; terminating stale slskd.exe", cfg.slskd_port);
+                tracing::warn!("Stale/unhealthy process on slskd port {}; terminating stale slskd", cfg.slskd_port);
                 kill_stale_slskd_processes();
                 std::thread::sleep(Duration::from_millis(400));
             }
@@ -484,6 +659,20 @@ retention:
         {
             const CREATE_NO_WINDOW: u32 = 0x08000000;
             cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+
+        #[cfg(target_os = "linux")]
+        unsafe {
+            // Ensure slskd receives SIGTERM if the parent Crate process dies unexpectedly
+            cmd.pre_exec(|| {
+                const PR_SET_PDEATHSIG: i32 = 1;
+                const SIGTERM: usize = 15;
+                extern "C" {
+                    fn prctl(option: i32, arg2: usize, arg3: usize, arg4: usize, arg5: usize) -> i32;
+                }
+                prctl(PR_SET_PDEATHSIG, SIGTERM, 0, 0, 0);
+                Ok(())
+            });
         }
 
         match cmd.spawn() {
@@ -522,12 +711,12 @@ retention:
         self.stop();
     }
 
-    pub fn resume(&self, cfg: &AppConfig) -> Result<()> {
+    pub fn resume(self: &Arc<Self>, cfg: &AppConfig) -> Result<()> {
         *self.paused_by_user.lock().unwrap() = false;
         self.start_if_ready(cfg)
     }
 
-    pub fn restart(&self, cfg: &AppConfig) -> Result<()> {
+    pub fn restart(self: &Arc<Self>, cfg: &AppConfig) -> Result<()> {
         self.stop();
         self.start_if_ready(cfg)
     }
@@ -564,6 +753,12 @@ mod tests {
             144
         );
         assert!(win_job::KillOnCloseJob::new().is_some());
+    }
+
+    #[test]
+    fn slskd_release_asset_suffix_resolves_for_current_platform() {
+        let suffix = slskd_release_asset_suffix().unwrap();
+        assert!(suffix.ends_with(".zip"));
     }
 
     #[test]

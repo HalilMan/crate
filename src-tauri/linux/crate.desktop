@@ -1,0 +1,9 @@
+[Desktop Entry]
+Categories=AudioVideo;Audio;Music;Player;
+Comment=Hi-Fi Music Library & Smart Soulseek Downloader
+Exec={{exec}} %U
+Icon={{icon}}
+Name={{name}}
+StartupWMClass=Crate
+Terminal=false
+Type=Application

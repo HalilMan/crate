@@ -37,6 +37,7 @@ pub struct AppConfig {
 impl Default for AppConfig {
     fn default() -> Self {
         let default_music = dirs::audio_dir()
+            .or_else(|| dirs::home_dir().map(|h| h.join("Music")))
             .map(|p| p.to_string_lossy().to_string())
             .unwrap_or_else(|| "Music".to_string());
         Self {
@@ -150,7 +151,11 @@ pub fn db_path() -> PathBuf {
 }
 
 pub fn slskd_bin_path() -> PathBuf {
-    app_data_dir().join("bin").join("slskd.exe")
+    #[cfg(windows)]
+    let bin_name = "slskd.exe";
+    #[cfg(not(windows))]
+    let bin_name = "slskd";
+    app_data_dir().join("bin").join(bin_name)
 }
 
 pub fn slskd_config_dir() -> PathBuf {
@@ -166,6 +171,10 @@ pub fn slskd_staging_incomplete_dir() -> PathBuf {
 }
 
 pub fn thumb_cache_dir() -> PathBuf {
+    #[cfg(target_os = "linux")]
+    if let Some(cache) = dirs::cache_dir() {
+        return cache.join("music-manager").join("thumb_cache");
+    }
     app_data_dir().join("thumb_cache")
 }
 

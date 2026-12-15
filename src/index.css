@@ -113,6 +113,10 @@
     min-height: var(--crate-row-h);
   }
 
+  html {
+    scroll-behavior: smooth;
+  }
+
   body {
     background-color: var(--crate-canvas);
     color: var(--crate-ink);
@@ -120,6 +124,8 @@
     font-size: 14.5px;
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
     overflow-x: hidden;
     transition: background-color 180ms var(--ease-crate), color 180ms var(--ease-crate);
   }
