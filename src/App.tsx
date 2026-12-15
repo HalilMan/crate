@@ -612,7 +612,11 @@ function Shell() {
             <button
               type="button"
               onClick={() => openSettings('soulseek')}
-              title="Soulseek daemon status & Nicotine+ pause"
+              title={
+                slskd?.error
+                  ? `Soulseek daemon: ${slskd.error}`
+                  : 'Soulseek daemon status & Nicotine+ pause'
+              }
               className="crate-press hidden items-center gap-2 rounded-xl border border-hairline bg-desk px-2.5 py-1.5 text-[12px] text-ink-2 hover:border-hairline-strong hover:text-ink lg:inline-flex"
             >
               <HardwareLed tone={ledTone} />

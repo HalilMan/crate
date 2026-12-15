@@ -178,7 +178,11 @@ fn slskd_release_asset_suffix() -> Result<&'static str> {
 
 pub async fn download_slskd_binary() -> Result<PathBuf> {
     let bin_path = slskd_bin_path();
-    if bin_path.exists() {
+    let wwwroot_exists = bin_path
+        .parent()
+        .map(|p| p.join("wwwroot").is_dir())
+        .unwrap_or(true);
+    if bin_path.exists() && wwwroot_exists {
         #[cfg(unix)]
         {
             let _ = std::fs::set_permissions(&bin_path, std::fs::Permissions::from_mode(0o755));
@@ -251,7 +255,7 @@ pub async fn download_slskd_binary() -> Result<PathBuf> {
                 .file_name()
                 .and_then(|n| n.to_str())
                 .unwrap_or("");
-            if file_name.eq_ignore_ascii_case(&target_name) && entry.is_file() {
+            if !extracted && file_name.eq_ignore_ascii_case(&target_name) && entry.is_file() {
                 let tmp_path = bin_path_clone.with_extension("tmp");
                 {
                     let mut out = std::fs::File::create(&tmp_path).context("create temp slskd binary")?;
@@ -263,8 +267,38 @@ pub async fn download_slskd_binary() -> Result<PathBuf> {
                     .context("chmod +x slskd binary")?;
                 std::fs::rename(&tmp_path, &bin_path_clone).context("install slskd binary")?;
                 extracted = true;
-                break;
+                continue;
             }
+            // Extract wwwroot/ alongside the slskd binary (slskd 0.26.2 crashes if ContentPath .../bin/wwwroot is missing)
+            if let Some(rel_path) = entry.enclosed_name() {
+                let components: Vec<_> = rel_path.components().collect();
+                if let Some(pos) = components
+                    .iter()
+                    .position(|c| c.as_os_str().eq_ignore_ascii_case("wwwroot"))
+                {
+                    let wwwroot_rel: PathBuf = components[pos..].iter().collect();
+                    if let Some(parent) = bin_path_clone.parent() {
+                        let dest = parent.join(&wwwroot_rel);
+                        if entry.is_dir() {
+                            std::fs::create_dir_all(&dest)
+                                .context("create slskd wwwroot dir")?;
+                        } else if entry.is_file() {
+                            if let Some(dest_parent) = dest.parent() {
+                                std::fs::create_dir_all(dest_parent)
+                                    .context("create slskd wwwroot parent dir")?;
+                            }
+                            let mut out = std::fs::File::create(&dest)
+                                .context("create slskd wwwroot file")?;
+                            std::io::copy(&mut entry, &mut out)
+                                .context("extract slskd wwwroot file")?;
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(parent) = bin_path_clone.parent() {
+            std::fs::create_dir_all(parent.join("wwwroot"))
+                .context("ensure slskd wwwroot dir")?;
         }
         if !extracted {
             anyhow::bail!("Binary '{}' not found inside slskd zip archive", target_name);
@@ -362,10 +396,10 @@ fn try_map_upnp_port(port: u16) -> Result<Gateway> {
 
 pub struct SlskdManager {
     child: Mutex<Option<Child>>,
-    paused_by_user: Mutex<bool>,
+    paused_by_user: Arc<Mutex<bool>>,
     adopted_external: Mutex<bool>,
     downloading: Arc<AtomicBool>,
-    last_error: Mutex<Option<String>>,
+    last_error: Arc<Mutex<Option<String>>>,
     upnp_state: Arc<Mutex<UpnpState>>,
     #[cfg(windows)]
     job_object: Option<win_job::KillOnCloseJob>,
@@ -375,10 +409,10 @@ impl SlskdManager {
     pub fn new() -> Arc<Self> {
         Arc::new(Self {
             child: Mutex::new(None),
-            paused_by_user: Mutex::new(false),
+            paused_by_user: Arc::new(Mutex::new(false)),
             adopted_external: Mutex::new(false),
             downloading: Arc::new(AtomicBool::new(false)),
-            last_error: Mutex::new(None),
+            last_error: Arc::new(Mutex::new(None)),
             upnp_state: Arc::new(Mutex::new(UpnpState::default())),
             #[cfg(windows)]
             job_object: win_job::KillOnCloseJob::new(),
@@ -399,7 +433,11 @@ impl SlskdManager {
             (st.gateway.take(), st.mapped_port.take())
         };
         if let (Some(gateway), Some(p)) = (gw, port) {
-            let _ = gateway.remove_port(PortMappingProtocol::TCP, p);
+            std::thread::spawn(move || {
+                if let Err(e) = gateway.remove_port(PortMappingProtocol::TCP, p) {
+                    tracing::warn!("UPnP remove_port failed for port {}: {}", p, e);
+                }
+            });
         }
     }
 
@@ -422,7 +460,11 @@ impl SlskdManager {
             st.error = None;
             drop(st);
             if let Some((gw, p)) = prev {
-                let _ = gw.remove_port(PortMappingProtocol::TCP, p);
+                std::thread::spawn(move || {
+                    if let Err(e) = gw.remove_port(PortMappingProtocol::TCP, p) {
+                        tracing::warn!("UPnP remove_port failed for port {}: {}", p, e);
+                    }
+                });
             }
             gen
         };
@@ -526,7 +568,7 @@ soulseek:
   password: "{slsk_pass}"
   listen_port: {listen_port}
   connection:
-    upnp: {upnp}
+    upnp: false
 filters:
   search:
     request:
@@ -547,7 +589,6 @@ retention:
             slsk_user = cfg.soulseek_username.replace('"', "\\\""),
             slsk_pass = cfg.soulseek_password.replace('"', "\\\""),
             listen_port = cfg.listen_port,
-            upnp = cfg.upnp_enabled,
         );
 
         let yml_path = cfg_dir.join("slskd.yml");
@@ -560,7 +601,11 @@ retention:
             return Ok(());
         }
         let bin = slskd_bin_path();
-        if !bin.exists() {
+        let wwwroot_exists = bin
+            .parent()
+            .map(|p| p.join("wwwroot").is_dir())
+            .unwrap_or(true);
+        if !bin.exists() || !wwwroot_exists {
             if self
                 .downloading
                 .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
@@ -644,6 +689,9 @@ retention:
         let yml = self.write_slskd_yml(cfg)?;
         self.ensure_upnp_mapping(cfg);
         let app_dir = slskd_config_dir();
+        if let Some(parent) = bin.parent() {
+            let _ = std::fs::create_dir_all(parent.join("wwwroot"));
+        }
 
         let mut cmd = Command::new(&bin);
         cmd.arg("--app-dir")
@@ -653,7 +701,7 @@ retention:
             .arg("--no-logo")
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::null());
+            .stderr(Stdio::piped());
 
         #[cfg(windows)]
         {
@@ -662,24 +710,50 @@ retention:
         }
 
         #[cfg(target_os = "linux")]
-        unsafe {
-            // Ensure slskd receives SIGTERM if the parent Crate process dies unexpectedly
-            cmd.pre_exec(|| {
-                const PR_SET_PDEATHSIG: i32 = 1;
-                const SIGTERM: usize = 15;
-                extern "C" {
-                    fn prctl(option: i32, arg2: usize, arg3: usize, arg4: usize, arg5: usize) -> i32;
-                }
-                prctl(PR_SET_PDEATHSIG, SIGTERM, 0, 0, 0);
-                Ok(())
-            });
+        {
+            cmd.env("DOTNET_SYSTEM_GLOBALIZATION_INVARIANT", "1");
+            unsafe {
+                // Ensure slskd receives SIGTERM if the parent Crate process dies unexpectedly
+                cmd.pre_exec(|| {
+                    const PR_SET_PDEATHSIG: i32 = 1;
+                    const SIGTERM: usize = 15;
+                    extern "C" {
+                        fn prctl(option: i32, arg2: usize, arg3: usize, arg4: usize, arg5: usize) -> i32;
+                    }
+                    prctl(PR_SET_PDEATHSIG, SIGTERM, 0, 0, 0);
+                    Ok(())
+                });
+            }
         }
 
         match cmd.spawn() {
-            Ok(child) => {
+            Ok(mut child) => {
                 #[cfg(windows)]
                 if let Some(ref job) = self.job_object {
                     job.assign_child(&child);
+                }
+                if let Some(stderr) = child.stderr.take() {
+                    let last_error = Arc::clone(&self.last_error);
+                    let paused = Arc::clone(&self.paused_by_user);
+                    std::thread::spawn(move || {
+                        use std::io::BufRead;
+                        let reader = std::io::BufReader::new(stderr);
+                        let mut tail = Vec::new();
+                        for line in reader.lines().map_while(Result::ok) {
+                            let trimmed = line.trim();
+                            if !trimmed.is_empty() {
+                                tracing::warn!("[slskd stderr] {}", trimmed);
+                                if tail.len() >= 5 {
+                                    tail.remove(0);
+                                }
+                                tail.push(trimmed.to_string());
+                            }
+                        }
+                        if !tail.is_empty() && !*paused.lock().unwrap() {
+                            *last_error.lock().unwrap() =
+                                Some(format!("slskd stderr: {}", tail.join(" | ")));
+                        }
+                    });
                 }
                 *guard = Some(child);
                 *self.adopted_external.lock().unwrap() = false;

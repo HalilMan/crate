@@ -1,15 +1,17 @@
 # Crate — App Icon System Plan & Handoff
 
 > **Status:** Paused at **Phase A → Phase B decision gate** (waiting for winner selection among Concept 1, 2, or 3).
-> **Repository:** `C:\Users\roblo\Documents\PROJEKT CODE\music-manager` (`main` @ `a0dbf50`, tag `v1.3.0`)
+> **Repository:** `C:\Users\roblo\Documents\PROJEKT CODE\music-manager` (`main`, tag `v1.3.2`)
 > **Figma File:** [Crate — App Icon System](https://www.figma.com/design/SNaLmZloRL6Q9Iy8RshVkx?node-id=0-1) (`fileKey: SNaLmZloRL6Q9Iy8RshVkx`)
 
 ---
 
 ## 1. Current State
 
-### Shipped App Baseline (`v1.3.0`)
-- Commit `a0dbf50` on `main`, tagged `v1.3.0`, published at <https://github.com/HalilMan/crate/releases/tag/v1.3.0>.
+### Shipped App Baseline (`v1.3.2`)
+- **v1.3.2 (Linux hotfix):** Extracted `wwwroot/` alongside `slskd` in `download_slskd_binary()` (and ensured `wwwroot/` exists before spawn), made UPnP port removal/mapping non-blocking and set `upnp: false` in `slskd.yml`, set `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1` on Linux, captured `slskd` stderr, and surfaced `slskd?.error` in `SettingsModal.tsx` and `App.tsx`.
+- **v1.3.1:** Added Ubuntu/Linux support, `slskd` auto-downloader, and CI release builds.
+- **v1.3.0:** Commit `a0dbf50` on `main`, tagged `v1.3.0`, published at <https://github.com/HalilMan/crate/releases/tag/v1.3.0>.
 - All 4 release artifacts built and published via GitHub Actions:
   - `Crate_1.3.0_x64-setup.exe`
   - `Crate_1.3.0_x64-setup.exe.sig`

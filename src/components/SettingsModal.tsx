@@ -950,6 +950,11 @@ export function SettingsModal() {
                             ? `Unmapped (${slskd.upnp_error})`
                             : 'Pending'}
                     </p>
+                    {slskd?.error && (
+                      <p className="mt-1 rounded-lg border border-accent/30 bg-accent/10 px-2.5 py-1.5 font-mono-spec text-[11.5px] text-accent break-all">
+                        {slskd.error}
+                      </p>
+                    )}
                   </div>
 
                   <button
