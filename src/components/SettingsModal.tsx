@@ -44,7 +44,7 @@ import {
   type SpecFontStyle,
   type UiDensity,
 } from '../state/uiPrefs';
-import { APP_VERSION, GITHUB_REPO, useUpdaterStore } from '../state/updater';
+import { APP_VERSION, GITHUB_REPO, getAppVersion, useUpdaterStore } from '../state/updater';
 import { HardwareLed, RotaryDialIcon } from './icons/CrateIcons';
 import { SegmentedControl } from './SegmentedControl';
 
@@ -192,6 +192,19 @@ export function SettingsModal() {
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [stagingNotice, setStagingNotice] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<'caddy' | 'code' | 'token' | null>(null);
+  const [appVersion, setAppVersion] = useState(APP_VERSION);
+
+  useEffect(() => {
+    let alive = true;
+    void getAppVersion().then((v) => {
+      if (alive && v) setAppVersion(v);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const displayVersion = updateInfo?.current_version || appVersion;
 
   useEffect(() => {
     setHexInput(accentColor);
@@ -1487,7 +1500,7 @@ export function SettingsModal() {
                         }}
                         className="rounded-md border border-hairline bg-rail px-2 py-0.5 font-mono-spec text-[11.5px] text-brass hover:border-brass/40"
                       >
-                        v{APP_VERSION}
+                        v{displayVersion}
                       </button>
                     </div>
                     <p className="mt-0.5 text-[12px] text-ink-2">
@@ -1546,7 +1559,7 @@ export function SettingsModal() {
 
                 {updateStage === 'up_to_date' && !updateInfo?.available && (
                   <p className="text-[12.5px] text-sage">
-                    You are running the latest version of Crate (v{APP_VERSION}).
+                    You are running the latest version of Crate (v{displayVersion}).
                   </p>
                 )}
 

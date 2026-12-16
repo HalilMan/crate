@@ -1,10 +1,28 @@
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { create } from 'zustand';
+import pkg from '../../package.json';
 import { api } from '../api/client';
 import type { UpdaterCheckResponse } from '../api/types';
 
-export const APP_VERSION = '1.3.0';
+export const APP_VERSION = pkg.version;
 export const GITHUB_REPO = 'HalilMan/crate';
+
+export async function getAppVersion(): Promise<string> {
+  try {
+    const invoke = (
+      window as unknown as {
+        __TAURI_INTERNALS__?: { invoke?: <T>(cmd: string) => Promise<T> };
+      }
+    ).__TAURI_INTERNALS__?.invoke;
+    if (invoke) {
+      const v = await invoke<string>('plugin:app|version');
+      if (v) return v;
+    }
+  } catch {
+    // Fallback to bundled package.json version outside Tauri
+  }
+  return APP_VERSION;
+}
 
 export function isNewerVersion(remoteRaw: string, currentRaw: string): boolean {
   const parse = (s: string) =>
