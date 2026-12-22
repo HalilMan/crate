@@ -80,12 +80,28 @@ type CollectionFilter = 'all' | 'incomplete' | 'following' | 'upgradeable' | 'ig
 
 export function ShelfPage({
   subTab,
+  collectionView: controlledCollectionView,
+  albumSort: controlledAlbumSort,
+  collectionScope: controlledCollectionScope,
+  searchText: controlledSearchText,
   onChangeSubTab,
+  onChangeCollectionView,
+  onPatchCollectionState,
   onOpenLocalAlbum,
   onOpenLocalArtist,
 }: {
   subTab: 'collection' | 'wanted' | 'lab';
+  collectionView?: ShelfViewMode;
+  albumSort?: AlbumSortMode;
+  collectionScope?: CollectionFilter;
+  searchText?: string;
   onChangeSubTab: (t: 'collection' | 'wanted' | 'lab') => void;
+  onChangeCollectionView?: (v: ShelfViewMode) => void;
+  onPatchCollectionState?: (patch: {
+    albumSort?: AlbumSortMode;
+    collectionScope?: CollectionFilter;
+    searchText?: string;
+  }) => void;
   onOpenLocalAlbum: (id: number) => void;
   onOpenLocalArtist: (id: number) => void;
 }) {
@@ -99,17 +115,47 @@ export function ShelfPage({
   const { data: jobs = [] } = useLiveDownloadJobs();
   const enqueueMut = useEnqueueDownloads();
 
-  const [collectionView, setCollectionView] = useState<ShelfViewMode>(defaultShelfView);
-  const [albumSort, setAlbumSort] = useState<AlbumSortMode>('recent');
-  const [searchText, setSearchText] = useState('');
-  const [collectionScope, setCollectionScope] = useState<CollectionFilter>('all');
+  const [localCollectionView, setLocalCollectionView] = useState<ShelfViewMode>(
+    controlledCollectionView ?? defaultShelfView,
+  );
+  const [localAlbumSort, setLocalAlbumSort] = useState<AlbumSortMode>(
+    controlledAlbumSort ?? 'recent',
+  );
+  const [localSearchText, setLocalSearchText] = useState(controlledSearchText ?? '');
+  const [localCollectionScope, setLocalCollectionScope] = useState<CollectionFilter>(
+    controlledCollectionScope ?? 'all',
+  );
+
+  const collectionView = controlledCollectionView ?? localCollectionView;
+  const albumSort = controlledAlbumSort ?? localAlbumSort;
+  const searchText = controlledSearchText ?? localSearchText;
+  const collectionScope = controlledCollectionScope ?? localCollectionScope;
+
+  const setCollectionView = (next: ShelfViewMode) => {
+    setLocalCollectionView(next);
+    onChangeCollectionView?.(next);
+  };
+  const setAlbumSort = (next: AlbumSortMode) => {
+    setLocalAlbumSort(next);
+    onPatchCollectionState?.({ albumSort: next });
+  };
+  const setSearchText = (next: string) => {
+    setLocalSearchText(next);
+    onPatchCollectionState?.({ searchText: next });
+  };
+  const setCollectionScope = (next: CollectionFilter) => {
+    setLocalCollectionScope(next);
+    onPatchCollectionState?.({ collectionScope: next });
+  };
 
   const [selectedMissing, setSelectedMissing] = useState<Record<string, boolean>>({});
   const [diagCopied, setDiagCopied] = useState(false);
 
   useEffect(() => {
-    setCollectionView(defaultShelfView);
-  }, [defaultShelfView]);
+    if (!controlledCollectionView) {
+      setLocalCollectionView(defaultShelfView);
+    }
+  }, [defaultShelfView, controlledCollectionView]);
 
   const { data: stats } = useQuery({
     queryKey: ['library', 'stats'],

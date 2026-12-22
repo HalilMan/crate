@@ -23,6 +23,8 @@ export function ArtistDetailPage({
   localArtistId,
   catalogProvider,
   catalogId,
+  discographyTab: controlledTab,
+  onChangeDiscographyTab,
   onOpenLocalAlbum,
   onOpenCatalogAlbum,
 }: {
@@ -30,10 +32,19 @@ export function ArtistDetailPage({
   localArtistId?: number;
   catalogProvider?: string;
   catalogId?: string;
+  discographyTab?: 'album' | 'ep' | 'single' | 'extras';
+  onChangeDiscographyTab?: (t: 'album' | 'ep' | 'single' | 'extras') => void;
   onOpenLocalAlbum: (albumId: number) => void;
   onOpenCatalogAlbum: (provider: string, id: string, localAlbumId?: number | null) => void;
 }) {
-  const [tab, setTab] = useState<'album' | 'ep' | 'single' | 'extras'>('album');
+  const [localTab, setLocalTab] = useState<'album' | 'ep' | 'single' | 'extras'>(
+    controlledTab ?? 'album',
+  );
+  const tab = controlledTab ?? localTab;
+  const setTab = (next: 'album' | 'ep' | 'single' | 'extras') => {
+    setLocalTab(next);
+    onChangeDiscographyTab?.(next);
+  };
   const qc = useQueryClient();
   const optimisticKeys = useDownloadsUiStore((s) => s.optimisticKeys);
   const cardSize = useUiPrefsStore((s) => s.cardSize);

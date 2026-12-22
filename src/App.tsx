@@ -37,22 +37,33 @@ import { ShelfPage } from './pages/ShelfPage';
 import { MobileShell } from './mobile/MobileShell';
 import { isNativeMobile } from './state/connection';
 import { formatSpeed, useDownloadsUiStore, useLiveDownloadJobs } from './state/downloadsUi';
-import { useUiPrefsStore } from './state/uiPrefs';
+import { useUiPrefsStore, type ShelfViewMode } from './state/uiPrefs';
 import { APP_VERSION, useUpdaterStore } from './state/updater';
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 15_000, retry: 1 } },
 });
 
-type ShelfSubTab = 'collection' | 'wanted' | 'lab';
+export type ShelfSubTab = 'collection' | 'wanted' | 'lab';
+export type ShelfAlbumSort = 'recent' | 'alpha' | 'year' | 'incomplete';
+export type ShelfCollectionFilter = 'all' | 'incomplete' | 'following' | 'upgradeable' | 'ignored';
+export type ArtistDiscographyTab = 'album' | 'ep' | 'single' | 'extras';
+export type DigSourceMode = 'catalog' | 'peers';
 type RootTab = 'desk' | 'dig' | 'shelf';
 
 type ViewState =
   | { tab: 'desk' }
-  | { tab: 'dig' }
-  | { tab: 'shelf'; sub: ShelfSubTab }
-  | { tab: 'artist_local'; id: number }
-  | { tab: 'artist_catalog'; provider: string; id: string }
+  | { tab: 'dig'; mode?: DigSourceMode; query?: string }
+  | {
+      tab: 'shelf';
+      sub: ShelfSubTab;
+      collectionView?: ShelfViewMode;
+      albumSort?: ShelfAlbumSort;
+      collectionScope?: ShelfCollectionFilter;
+      searchText?: string;
+    }
+  | { tab: 'artist_local'; id: number; discographyTab?: ArtistDiscographyTab }
+  | { tab: 'artist_catalog'; provider: string; id: string; discographyTab?: ArtistDiscographyTab }
   | { tab: 'album_local'; id: number }
   | { tab: 'album_catalog'; provider: string; id: string; localAlbumId?: number | null };
 
@@ -68,14 +79,56 @@ export interface DigPreset {
   nonce: number;
 }
 
+function normalizeView(view: ViewState): ViewState {
+  switch (view.tab) {
+    case 'dig':
+      return {
+        tab: 'dig',
+        mode: view.mode ?? 'catalog',
+        query: view.query ?? '',
+      };
+    case 'shelf':
+      return {
+        tab: 'shelf',
+        sub: view.sub,
+        collectionView: view.collectionView ?? useUiPrefsStore.getState().defaultShelfView,
+        albumSort: view.albumSort ?? 'recent',
+        collectionScope: view.collectionScope ?? 'all',
+        searchText: view.searchText ?? '',
+      };
+    case 'artist_local':
+      return {
+        ...view,
+        discographyTab: view.discographyTab ?? 'album',
+      };
+    case 'artist_catalog':
+      return {
+        ...view,
+        discographyTab: view.discographyTab ?? 'album',
+      };
+    default:
+      return view;
+  }
+}
+
 function hashForView(view: ViewState): string {
   switch (view.tab) {
     case 'desk':
       return '#/desk';
-    case 'dig':
-      return '#/dig';
-    case 'shelf':
-      return `#/shelf/${view.sub}`;
+    case 'dig': {
+      const params = new URLSearchParams();
+      if (view.mode && view.mode !== 'catalog') params.set('mode', view.mode);
+      if (view.query?.trim()) params.set('q', view.query.trim());
+      const qs = params.toString();
+      return qs ? `#/dig?${qs}` : '#/dig';
+    }
+    case 'shelf': {
+      const base = `#/shelf/${view.sub}`;
+      if (view.sub === 'collection' && view.collectionView) {
+        return `${base}?view=${view.collectionView}`;
+      }
+      return base;
+    }
     case 'artist_local':
       return `#/artist/local/${view.id}`;
     case 'artist_catalog':
@@ -86,6 +139,25 @@ function hashForView(view: ViewState): string {
       const base = `#/album/${encodeURIComponent(view.provider)}/${encodeURIComponent(view.id)}`;
       return view.localAlbumId != null ? `${base}?local=${view.localAlbumId}` : base;
     }
+  }
+}
+
+function viewKeyForAnimation(view: ViewState): string {
+  switch (view.tab) {
+    case 'desk':
+      return 'desk';
+    case 'dig':
+      return 'dig';
+    case 'shelf':
+      return `shelf:${view.sub}`;
+    case 'artist_local':
+      return `artist_local:${view.id}`;
+    case 'artist_catalog':
+      return `artist_catalog:${view.provider}:${view.id}`;
+    case 'album_local':
+      return `album_local:${view.id}`;
+    case 'album_catalog':
+      return `album_catalog:${view.provider}:${view.id}:${view.localAlbumId ?? ''}`;
   }
 }
 
@@ -101,20 +173,28 @@ function parseHashToView(rawHash: string): ViewState {
     return { tab: 'desk' };
   }
   if (segments[0] === 'dig') {
-    return { tab: 'dig' };
+    const params = queryPart ? new URLSearchParams(queryPart) : null;
+    const rawMode = params?.get('mode');
+    const mode: DigSourceMode = rawMode === 'peers' ? 'peers' : 'catalog';
+    const query = params?.get('q') ?? '';
+    return normalizeView({ tab: 'dig', mode, query });
   }
   if (segments[0] === 'shelf') {
     const sub = segments[1];
+    const params = queryPart ? new URLSearchParams(queryPart) : null;
+    const rawView = params?.get('view');
+    const collectionView: ShelfViewMode | undefined =
+      rawView === 'artists' || rawView === 'albums' ? rawView : undefined;
     if (sub === 'wanted' || sub === 'lab' || sub === 'collection') {
-      return { tab: 'shelf', sub };
+      return normalizeView({ tab: 'shelf', sub, collectionView });
     }
-    return { tab: 'shelf', sub: 'collection' };
+    return normalizeView({ tab: 'shelf', sub: 'collection', collectionView });
   }
   if (segments[0] === 'artist' && segments.length >= 3) {
     if (segments[1] === 'local') {
       const id = Number(segments[2]);
       if (Number.isFinite(id) && id > 0) {
-        return { tab: 'artist_local', id };
+        return normalizeView({ tab: 'artist_local', id });
       }
       return { tab: 'desk' };
     }
@@ -122,7 +202,7 @@ function parseHashToView(rawHash: string): ViewState {
       const provider = decodeURIComponent(segments[1]);
       const id = decodeURIComponent(segments.slice(2).join('/'));
       if (provider && id) {
-        return { tab: 'artist_catalog', provider, id };
+        return normalizeView({ tab: 'artist_catalog', provider, id });
       }
     } catch {
       return { tab: 'desk' };
@@ -166,10 +246,18 @@ function viewsEqual(a: ViewState, b: ViewState): boolean {
   if (a.tab !== b.tab) return false;
   switch (a.tab) {
     case 'desk':
-    case 'dig':
       return true;
-    case 'shelf':
-      return a.sub === (b as Extract<ViewState, { tab: 'shelf' }>).sub;
+    case 'dig': {
+      const rhs = b as Extract<ViewState, { tab: 'dig' }>;
+      return (a.mode ?? 'catalog') === (rhs.mode ?? 'catalog') && (a.query ?? '') === (rhs.query ?? '');
+    }
+    case 'shelf': {
+      const rhs = b as Extract<ViewState, { tab: 'shelf' }>;
+      return (
+        a.sub === rhs.sub &&
+        (a.collectionView ?? 'albums') === (rhs.collectionView ?? 'albums')
+      );
+    }
     case 'artist_local':
       return a.id === (b as Extract<ViewState, { tab: 'artist_local' }>).id;
     case 'album_local':
@@ -191,13 +279,18 @@ function viewsEqual(a: ViewState, b: ViewState): boolean {
 
 const MAX_HISTORY_ENTRIES = 100;
 
+interface NavHistoryEntry {
+  view: ViewState;
+  scrollY: number;
+}
+
 interface NavStackState {
-  stack: ViewState[];
+  stack: NavHistoryEntry[];
   idx: number;
 }
 
 function getInitialNavState(): NavStackState {
-  return { stack: [parseHashToView(window.location.hash)], idx: 0 };
+  return { stack: [{ view: normalizeView(parseHashToView(window.location.hash)), scrollY: 0 }], idx: 0 };
 }
 
 function Shell() {
@@ -208,7 +301,7 @@ function Shell() {
   }
   const navRef = useRef<NavStackState>(initialNavRef.current);
 
-  const [view, setView] = useState<ViewState>(initialNavRef.current.stack[0]);
+  const [view, setView] = useState<ViewState>(initialNavRef.current.stack[0].view);
   const [historyIdx, setHistoryIdx] = useState<number>(0);
   const [historyLen, setHistoryLen] = useState<number>(1);
   const [digFocusNonce, setDigFocusNonce] = useState(0);
@@ -273,36 +366,67 @@ function Shell() {
     }
   }, [settingsData, openWhatsNew]);
 
+  const restoreScroll = useCallback((targetY: number) => {
+    const apply = () => {
+      window.scrollTo({ top: targetY, behavior: 'instant' as ScrollBehavior });
+    };
+    window.requestAnimationFrame(() => {
+      apply();
+      if (targetY > 0) {
+        window.requestAnimationFrame(apply);
+      }
+    });
+  }, []);
+
   const syncHash = useCallback((next: ViewState) => {
     const state: CrateHistoryState = { __crate: true, idx: navRef.current.idx, view: next };
     window.history.replaceState(state, '', hashForView(next));
   }, []);
 
   const commitNav = useCallback(
-    (nextStack: ViewState[], nextIdx: number) => {
-      const nextView = nextStack[nextIdx];
+    (nextStack: NavHistoryEntry[], nextIdx: number, scrollTarget?: number) => {
+      const nextEntry = nextStack[nextIdx];
       navRef.current = { stack: nextStack, idx: nextIdx };
-      syncHash(nextView);
-      setView(nextView);
+      syncHash(nextEntry.view);
+      setView(nextEntry.view);
       setHistoryIdx(nextIdx);
       setHistoryLen(nextStack.length);
-      window.scrollTo(0, 0);
+      restoreScroll(scrollTarget ?? nextEntry.scrollY);
+    },
+    [syncHash, restoreScroll],
+  );
+
+  const patchCurrentView = useCallback(
+    (updater: (current: ViewState) => ViewState) => {
+      const { stack, idx } = navRef.current;
+      const cur = stack[idx];
+      if (!cur) return;
+      const nextView = normalizeView(updater(cur.view));
+      const nextStack = stack.slice();
+      nextStack[idx] = { ...cur, view: nextView };
+      navRef.current = { stack: nextStack, idx };
+      syncHash(nextView);
+      setView(nextView);
     },
     [syncHash],
   );
 
   const pushView = useCallback(
-    (next: ViewState) => {
+    (rawNext: ViewState) => {
+      const next = normalizeView(rawNext);
       const { stack, idx } = navRef.current;
       const current = stack[idx];
-      if (current && viewsEqual(current, next)) return;
+      if (current && viewsEqual(current.view, next)) return;
       const trimmed = stack.slice(0, idx + 1);
-      trimmed.push(next);
+      if (trimmed[idx]) {
+        trimmed[idx] = { ...trimmed[idx], scrollY: window.scrollY };
+      }
+      trimmed.push({ view: next, scrollY: 0 });
       const bounded =
         trimmed.length > MAX_HISTORY_ENTRIES
           ? trimmed.slice(trimmed.length - MAX_HISTORY_ENTRIES)
           : trimmed;
-      commitNav(bounded, bounded.length - 1);
+      commitNav(bounded, bounded.length - 1, 0);
     },
     [commitNav],
   );
@@ -310,10 +434,12 @@ function Shell() {
   const goBack = useCallback(() => {
     const { stack, idx } = navRef.current;
     if (idx > 0) {
-      commitNav(stack, idx - 1);
+      const nextStack = stack.slice();
+      nextStack[idx] = { ...nextStack[idx], scrollY: window.scrollY };
+      commitNav(nextStack, idx - 1, nextStack[idx - 1].scrollY);
       return;
     }
-    const cur = stack[idx];
+    const cur = stack[idx]?.view;
     if (
       cur &&
       (cur.tab === 'artist_local' ||
@@ -332,7 +458,9 @@ function Shell() {
   const goForward = useCallback(() => {
     const { stack, idx } = navRef.current;
     if (idx < stack.length - 1) {
-      commitNav(stack, idx + 1);
+      const nextStack = stack.slice();
+      nextStack[idx] = { ...nextStack[idx], scrollY: window.scrollY };
+      commitNav(nextStack, idx + 1, nextStack[idx + 1].scrollY);
     }
   }, [commitNav]);
 
@@ -341,12 +469,12 @@ function Shell() {
     if (window.location.hash.startsWith('#/settings')) {
       openSettings('appearance');
     }
-    const initialView = navRef.current.stack[navRef.current.idx];
-    syncHash(initialView);
+    const initialEntry = navRef.current.stack[navRef.current.idx];
+    syncHash(initialEntry.view);
 
     const onHashChange = () => {
-      const parsed = parseHashToView(window.location.hash);
-      const cur = navRef.current.stack[navRef.current.idx];
+      const parsed = normalizeView(parseHashToView(window.location.hash));
+      const cur = navRef.current.stack[navRef.current.idx]?.view;
       if (!cur || !viewsEqual(cur, parsed)) {
         pushView(parsed);
       }
@@ -516,7 +644,7 @@ function Shell() {
           ? 'paused'
           : 'offline';
 
-  const viewKey = hashForView(view);
+  const viewKey = viewKeyForAnimation(view);
   const showCustomTitlebar =
     isTauriDesktop() && (settingsData?.custom_titlebar ?? getInitialCustomTitlebar());
   const dragHandlers = useWindowDragRegion(showCustomTitlebar);
@@ -712,6 +840,16 @@ function Shell() {
             <DigPage
               focusNonce={digFocusNonce}
               preset={digPreset}
+              sourceMode={view.mode ?? 'catalog'}
+              initialQuery={view.query ?? ''}
+              onChangeSourceMode={(mode) =>
+                pushView({ tab: 'dig', mode, query: view.query ?? '' })
+              }
+              onChangeQuery={(query, mode) =>
+                patchCurrentView((cur) =>
+                  cur.tab === 'dig' ? { ...cur, mode, query } : cur,
+                )
+              }
               onOpenCatalogArtist={(provider, id) =>
                 pushView({ tab: 'artist_catalog', provider, id })
               }
@@ -723,7 +861,31 @@ function Shell() {
           {view.tab === 'shelf' && (
             <ShelfPage
               subTab={view.sub}
-              onChangeSubTab={(sub) => pushView({ tab: 'shelf', sub })}
+              collectionView={view.collectionView}
+              albumSort={view.albumSort}
+              collectionScope={view.collectionScope}
+              searchText={view.searchText}
+              onChangeSubTab={(sub) =>
+                pushView({
+                  tab: 'shelf',
+                  sub,
+                  collectionView: view.collectionView,
+                  albumSort: view.albumSort,
+                  collectionScope: view.collectionScope,
+                  searchText: view.searchText,
+                })
+              }
+              onChangeCollectionView={(collectionView) =>
+                pushView({
+                  ...view,
+                  collectionView,
+                })
+              }
+              onPatchCollectionState={(patch) =>
+                patchCurrentView((cur) =>
+                  cur.tab === 'shelf' ? { ...cur, ...patch } : cur,
+                )
+              }
               onOpenLocalAlbum={(id) => pushView({ tab: 'album_local', id })}
               onOpenLocalArtist={(id) => pushView({ tab: 'artist_local', id })}
             />
@@ -732,6 +894,12 @@ function Shell() {
             <ArtistDetailPage
               mode="local"
               localArtistId={view.id}
+              discographyTab={view.discographyTab ?? 'album'}
+              onChangeDiscographyTab={(discographyTab) =>
+                patchCurrentView((cur) =>
+                  cur.tab === 'artist_local' ? { ...cur, discographyTab } : cur,
+                )
+              }
               onOpenLocalAlbum={(id) => pushView({ tab: 'album_local', id })}
               onOpenCatalogAlbum={(provider, id, localAlbumId) =>
                 pushView({ tab: 'album_catalog', provider, id, localAlbumId })
@@ -743,6 +911,12 @@ function Shell() {
               mode="catalog"
               catalogProvider={view.provider}
               catalogId={view.id}
+              discographyTab={view.discographyTab ?? 'album'}
+              onChangeDiscographyTab={(discographyTab) =>
+                patchCurrentView((cur) =>
+                  cur.tab === 'artist_catalog' ? { ...cur, discographyTab } : cur,
+                )
+              }
               onOpenLocalAlbum={(id) => pushView({ tab: 'album_local', id })}
               onOpenCatalogAlbum={(provider, id, localAlbumId) =>
                 pushView({ tab: 'album_catalog', provider, id, localAlbumId })
@@ -820,7 +994,7 @@ function Shell() {
         onOpenLocalArtist={(id) => pushView({ tab: 'artist_local', id })}
         onJumpToDig={(q, mode) => {
           setDigPreset({ query: q, mode, nonce: Date.now() });
-          pushView({ tab: 'dig' });
+          pushView({ tab: 'dig', mode, query: q });
         }}
       />
     </div>

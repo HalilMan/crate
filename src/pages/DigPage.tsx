@@ -45,19 +45,43 @@ function fmtBytes(n: number): string {
 export function DigPage({
   focusNonce,
   preset,
+  sourceMode: controlledSourceMode,
+  initialQuery = '',
+  onChangeSourceMode,
+  onChangeQuery,
   onOpenCatalogArtist,
   onOpenCatalogAlbum,
 }: {
   focusNonce: number;
   preset?: DigPreset | null;
+  sourceMode?: 'catalog' | 'peers';
+  initialQuery?: string;
+  onChangeSourceMode?: (mode: 'catalog' | 'peers') => void;
+  onChangeQuery?: (query: string, mode: 'catalog' | 'peers') => void;
   onOpenCatalogArtist: (provider: string, id: string) => void;
   onOpenCatalogAlbum: (provider: string, id: string, localAlbumId?: number | null) => void;
 }) {
-  const [sourceMode, setSourceMode] = useState<'catalog' | 'peers'>('catalog');
-  const [input, setInput] = useState('');
-  const [catalogQuery, setCatalogQuery] = useState('');
+  const [localSourceMode, setLocalSourceMode] = useState<'catalog' | 'peers'>(
+    controlledSourceMode ?? 'catalog',
+  );
+  const sourceMode = controlledSourceMode ?? localSourceMode;
+  const setSourceMode = (next: 'catalog' | 'peers') => {
+    setLocalSourceMode(next);
+    onChangeSourceMode?.(next);
+  };
+  const [input, setInput] = useState(initialQuery);
+  const [catalogQuery, setCatalogQuery] = useState(
+    (controlledSourceMode ?? 'catalog') === 'catalog' ? initialQuery : '',
+  );
   const [peerResult, setPeerResult] = useState<SoulseekSearchResponse | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setInput(initialQuery);
+    if (sourceMode === 'catalog') {
+      setCatalogQuery(initialQuery);
+    }
+  }, [initialQuery, sourceMode]);
 
   const playTrack = usePlayerStore((s) => s.playTrack);
   const optimisticKeys = useDownloadsUiStore((s) => s.optimisticKeys);
@@ -96,14 +120,15 @@ export function DigPage({
     lastPresetNonce.current = preset.nonce;
     const q = preset.query.trim();
     if (q.length < 2) return;
-    setSourceMode(preset.mode);
+    setLocalSourceMode(preset.mode);
     setInput(q);
+    onChangeQuery?.(q, preset.mode);
     if (preset.mode === 'catalog') {
       setCatalogQuery(q);
     } else {
       peerSearchMut.mutate(q);
     }
-  }, [preset, peerSearchMut]);
+  }, [preset, peerSearchMut, onChangeQuery]);
 
   const enqueueTrack = (t: CatalogTrackResult, choose?: boolean) => {
     const manual = choose ?? settings?.manual_source_selection ?? false;
@@ -177,6 +202,7 @@ export function DigPage({
     e.preventDefault();
     const q = input.trim();
     if (q.length < 2) return;
+    onChangeQuery?.(q, sourceMode);
     if (sourceMode === 'catalog') {
       setCatalogQuery(q);
     } else {
