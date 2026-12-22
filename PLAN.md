@@ -1,14 +1,15 @@
 # Crate — App Icon System Plan & Handoff
 
 > **Status:** **Phase B complete** — `Icon1.png` wired as default app icon across desktop, tray, web, and Android (`Icon2.png`–`Icon4.png` untouched for future icon picker).
-> **Repository:** `C:\Users\roblo\Documents\PROJEKT CODE\music-manager` (`main`, tag `v1.3.2`)
+> **Repository:** `C:\Users\roblo\Documents\PROJEKT CODE\music-manager` (`main`, preparing `v1.4.0`)
 > **Figma File:** [Crate — App Icon System](https://www.figma.com/design/SNaLmZloRL6Q9Iy8RshVkx?node-id=0-1) (`fileKey: SNaLmZloRL6Q9Iy8RshVkx`)
 
 ---
 
 ## 1. Current State
 
-### Shipped App Baseline (`v1.3.2`)
+### Shipped App Baseline (`v1.4.0`)
+- **v1.4.0:** Crate v2 Flush Studio Chassis redesign, unified 44px frameless titlebar, 4-icon picker with live desktop swap, Phosphor Icons, and 10 backend reliability/forensics/auth fixes (`58/58` tests passing).
 - **v1.3.2 (Linux hotfix):** Extracted `wwwroot/` alongside `slskd` in `download_slskd_binary()` (and ensured `wwwroot/` exists before spawn), made UPnP port removal/mapping non-blocking and set `upnp: false` in `slskd.yml`, set `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1` on Linux, captured `slskd` stderr, and surfaced `slskd?.error` in `SettingsModal.tsx` and `App.tsx`.
 - **v1.3.1:** Added Ubuntu/Linux support, `slskd` auto-downloader, and CI release builds.
 - **v1.3.0:** Commit `a0dbf50` on `main`, tagged `v1.3.0`, published at <https://github.com/HalilMan/crate/releases/tag/v1.3.0>.

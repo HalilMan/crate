@@ -13,6 +13,37 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
+    version: '1.4.0',
+    date: 'December 2026',
+    headline: 'Crate v2 Studio Chassis, Unified Titlebar & 4-Icon Picker',
+    summary:
+      'Complete Flush Studio Chassis redesign with 3 calibrated themes, unified frameless titlebar, Phosphor Icons, live desktop icon picker, and 10 backend reliability fixes.',
+    sections: [
+      {
+        category: 'Design',
+        items: [
+          'Crate v2 Flush Studio Chassis redesign — 3 calibrated themes, Instrument Sans + IBM Plex Mono typography, uniform geometry, global user-select: none, docked Mini Player with volume slider, and docked Tape Deck',
+          'Single unified 44px draggable frameless titlebar (toggleable in Settings)',
+          'Switched icon pack to Phosphor Icons, removed raw <select> elements, added custom right-click context menu, and calmed visual hierarchy',
+        ],
+      },
+      {
+        category: 'New',
+        items: [
+          'New default app icon (Icon1.png) with in-app 4-icon picker and live window/tray icon swap',
+          'Standardized artist-only Follow action with Heart icon',
+        ],
+      },
+      {
+        category: 'Fixes',
+        items: [
+          'Fixed disappearing cover cache race, Mouse Back/Forward history with sub-tab and scroll restoration, Album/Artist detail cover alignment, and compilation grouping (JACKBOYS 2 etc.)',
+          '10 backend reliability, forensics, data-safety, and auth fixes (58/58 tests passing)',
+        ],
+      },
+    ],
+  },
+  {
     version: '1.3.0',
     date: 'December 2026',
     headline: 'Theme Engine, Typography Relief & Pro Settings',
