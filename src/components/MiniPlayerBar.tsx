@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { create } from 'zustand';
-import { Copy, Disc3, Volume1, Volume2, VolumeX, X } from 'lucide-react';
+import { Copy, Pause, Play, SpeakerHigh, SpeakerLow, SpeakerSlash, VinylRecord, X } from '@phosphor-icons/react';
 import { mediaUrl } from '../state/connection';
 import { copyTextWithToast, openCrateContextMenu } from './ContextMenu';
 import { CoverImage } from './CoverImage';
@@ -147,7 +147,7 @@ export function MiniPlayerBar() {
   const pct = duration > 0 ? Math.min(100, (progress / duration) * 100) : 0;
   const effectiveVol = muted ? 0 : volume;
 
-  const VolumeIcon = effectiveVol === 0 ? VolumeX : effectiveVol < 0.5 ? Volume1 : Volume2;
+  const VolumeIcon = effectiveVol === 0 ? SpeakerSlash : effectiveVol < 0.5 ? SpeakerLow : SpeakerHigh;
 
   return (
     <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] z-40 h-14 border-t border-hairline-strong bg-rail sm:bottom-0">
@@ -209,7 +209,7 @@ export function MiniPlayerBar() {
               alt={current.title}
               loading="eager"
               className="h-full w-full object-cover"
-              fallbackIcon={<Disc3 strokeWidth={1.5} className="h-4 w-4" />}
+              fallbackIcon={<VinylRecord size={16} weight="regular" />}
             />
           </div>
 
@@ -244,14 +244,9 @@ export function MiniPlayerBar() {
             aria-label={playing ? 'Pause' : 'Play'}
           >
             {playing ? (
-              <svg viewBox="0 0 16 16" fill="currentColor" className="h-3.5 w-3.5" aria-hidden="true">
-                <rect x="3.5" y="2.5" width="3" height="11" rx="0.75" />
-                <rect x="9.5" y="2.5" width="3" height="11" rx="0.75" />
-              </svg>
+              <Pause size={15} weight="fill" />
             ) : (
-              <svg viewBox="0 0 16 16" fill="currentColor" className="h-3.5 w-3.5 translate-x-[0.5px]" aria-hidden="true">
-                <path d="M4.25 2.75a.75.75 0 0 1 1.13-.65l8.25 5.25a.75.75 0 0 1 0 1.3l-8.25 5.25a.75.75 0 0 1-1.13-.65v-10.5Z" />
-              </svg>
+              <Play size={15} weight="fill" className="translate-x-[0.5px]" />
             )}
           </button>
           <span className="hidden w-10 font-mono-spec text-[11px] text-muted sm:inline">
@@ -269,7 +264,7 @@ export function MiniPlayerBar() {
               aria-label={muted ? 'Unmute' : 'Mute'}
               className="crate-press flex h-7 w-7 items-center justify-center rounded-[6px] text-ink-2 hover:bg-hover hover:text-ink"
             >
-              <VolumeIcon strokeWidth={1.5} className="h-3.5 w-3.5" />
+              <VolumeIcon size={15} weight="fill" />
             </button>
             <input
               type="range"
@@ -290,7 +285,7 @@ export function MiniPlayerBar() {
             title="Close player"
             aria-label="Close player"
           >
-            <X strokeWidth={1.5} className="h-3.5 w-3.5" />
+            <X size={14} weight="regular" />
           </button>
         </div>
       </div>

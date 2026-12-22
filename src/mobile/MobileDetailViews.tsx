@@ -1,16 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Bell,
-  BellRing,
-  CheckCircle2,
-  CloudOff,
-  Disc3,
-  Download,
-  EyeOff,
-  Link2,
+  BellRinging as BellRing,
+  CheckCircle as CheckCircle2,
+  CloudSlash as CloudOff,
+  DownloadSimple as Download,
+  EyeSlash as EyeOff,
+  LinkSimple as Link2,
   Play,
   SlidersHorizontal,
-} from 'lucide-react';
+  VinylRecord as Disc3,
+} from '@phosphor-icons/react';
 import { api } from '../api/client';
 import type { DownloadJob, ForensicsReport } from '../api/types';
 import { usePlayerStore } from '../components/MiniPlayerBar';

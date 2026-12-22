@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { CheckCircle2, Disc3, Download, Link2, Loader2, X } from 'lucide-react';
+import { CheckCircle, CircleNotch, DownloadSimple, LinkSimple, VinylRecord, X } from '@phosphor-icons/react';
 import { api } from '../api/client';
 import type { PlaylistImportResponse } from '../api/types';
 import { useEnqueueDownloads } from '../state/downloadsUi';
@@ -58,7 +58,7 @@ export function PlaylistImportModal({
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-hairline px-5 py-4">
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-hairline bg-desk text-accent">
-              <Link2 className="h-4.5 w-4.5" />
+              <LinkSimple size={18} weight="regular" />
             </div>
             <div>
               <h3 className="text-[17px] font-semibold tracking-[-0.02em] text-ink">
@@ -75,7 +75,7 @@ export function PlaylistImportModal({
             className="rounded-lg p-1.5 text-ink-2 hover:bg-hover hover:text-ink"
             aria-label="Close playlist importer"
           >
-            <X className="h-4.5 w-4.5" />
+            <X size={18} weight="regular" />
           </button>
         </div>
 
@@ -92,16 +92,16 @@ export function PlaylistImportModal({
               onChange={(e) => setUrl(e.target.value)}
               placeholder="https://open.spotify.com/playlist/... or music.apple.com/.../playlist/..."
               autoFocus
-              className="min-w-0 flex-1 rounded-xl border border-hairline bg-canvas px-3.5 py-2.5 text-[13.5px] text-ink placeholder:text-muted focus:border-accent/50 focus:outline-none"
+              className="h-[34px] min-w-0 flex-1 rounded-[6px] border border-hairline bg-canvas px-3 text-[13px] text-ink placeholder:text-muted focus:border-accent/50 focus:outline-none"
             />
             <button
               type="submit"
               disabled={importMut.isPending || !url.trim()}
-              className="crate-press inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-accent px-4 py-2.5 text-[12px] font-medium text-accent-ink hover:bg-accent/90 disabled:opacity-50"
+              className="crate-press inline-flex h-[34px] shrink-0 items-center justify-center gap-1.5 rounded-[6px] bg-accent px-4 text-[13px] font-medium text-accent-ink hover:bg-accent/90 disabled:opacity-50"
             >
               {importMut.isPending ? (
                 <>
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" /> Parsing…
+                  <CircleNotch size={15} weight="regular" className="animate-spin" /> Parsing…
                 </>
               ) : (
                 'Analyze Playlist'
@@ -128,7 +128,7 @@ export function PlaylistImportModal({
                       />
                     ) : (
                       <div className="flex h-full w-full items-center justify-center text-muted">
-                        <Disc3 className="h-6 w-6" />
+                        <VinylRecord size={24} weight="regular" />
                       </div>
                     )}
                   </div>
@@ -147,14 +147,14 @@ export function PlaylistImportModal({
                   <button
                     type="button"
                     onClick={handleGrabMissing}
-                    className="crate-press inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-[12px] font-medium text-accent-ink hover:bg-accent/90"
+                    className="crate-press inline-flex h-[34px] items-center gap-1.5 rounded-[6px] bg-accent px-3.5 text-[13px] font-medium text-accent-ink hover:bg-accent/90"
                   >
-                    <Download className="h-3.5 w-3.5" />
+                    <DownloadSimple size={15} weight="regular" />
                     Grab Missing ({missingTracks.length})
                   </button>
                 ) : (
-                  <span className="inline-flex items-center gap-1.5 text-[12px] uppercase text-sage font-medium">
-                    <CheckCircle2 className="h-4 w-4" /> Complete in Archive
+                  <span className="inline-flex items-center gap-1.5 text-[12px] text-sage font-medium">
+                    <CheckCircle size={16} weight="regular" /> Complete in Archive
                   </span>
                 )}
               </div>

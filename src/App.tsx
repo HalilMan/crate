@@ -1,19 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
+import {
+  CaretLeft,
+  CaretRight,
+  CassetteTape,
+  Compass,
+  GearSix,
+  MagnifyingGlass,
+  SquaresFour,
+  VinylRecord,
+} from '@phosphor-icons/react';
 import { api } from './api/client';
 import { useBackendWebSocket } from './api/ws';
 import { CandidatePickerModal, useCandidatePickerStore } from './components/CandidatePickerModal';
 import { CommandPalette } from './components/CommandPalette';
 import { ContextMenuHost } from './components/ContextMenu';
-import {
-  DeskIcon,
-  DigIcon,
-  HardwareLed,
-  RotaryDialIcon,
-  ShelfIcon,
-  TransferTapeIcon,
-} from './components/icons/CrateIcons';
+import { HardwareLed } from './components/icons/CrateIcons';
 import { FirstRunWizardModal } from './components/FirstRunWizardModal';
 import { MasteringCertificateModal, useCertificateModalStore } from './components/MasteringCertificateModal';
 import { MiniPlayerBar, usePlayerStore } from './components/MiniPlayerBar';
@@ -635,14 +637,12 @@ function Shell() {
         ? 'dig'
         : view.tab;
 
-  const ledTone =
-    activeJobs > 0
-      ? 'active'
-      : slskd?.logged_in
-        ? 'online'
-        : slskd?.paused_by_user
-          ? 'paused'
-          : 'offline';
+  const showSoulseekChip = !!slskd && (!slskd.logged_in || slskd.paused_by_user || !!slskd.error);
+  const soulseekLedTone = slskd?.error
+    ? 'error'
+    : slskd?.paused_by_user
+      ? 'paused'
+      : 'offline';
 
   const viewKey = viewKeyForAnimation(view);
   const showCustomTitlebar =
@@ -680,7 +680,7 @@ function Shell() {
                     : 'cursor-not-allowed text-muted/40'
                 }`}
               >
-                <ChevronLeft strokeWidth={1.5} className="h-3.5 w-3.5" />
+                <CaretLeft size={14} weight="regular" />
               </button>
               <span className="h-3.5 w-px bg-hairline" />
               <button
@@ -695,7 +695,7 @@ function Shell() {
                     : 'cursor-not-allowed text-muted/40'
                 }`}
               >
-                <ChevronRight strokeWidth={1.5} className="h-3.5 w-3.5" />
+                <CaretRight size={14} weight="regular" />
               </button>
             </div>
             <div {...dragProps} className="h-full flex-1" />
@@ -711,9 +711,24 @@ function Shell() {
                 else pushView({ tab: next });
               }}
               options={[
-                { value: 'desk', label: 'Desk', icon: <DeskIcon className="h-3.5 w-3.5" />, tourId: 'desk' },
-                { value: 'dig', label: 'Dig', icon: <DigIcon className="h-3.5 w-3.5" />, tourId: 'dig' },
-                { value: 'shelf', label: 'Shelf', icon: <ShelfIcon className="h-3.5 w-3.5" />, tourId: 'shelf' },
+                {
+                  value: 'desk',
+                  label: 'Desk',
+                  icon: <SquaresFour size={14} weight={activeRoot === 'desk' ? 'fill' : 'regular'} />,
+                  tourId: 'desk',
+                },
+                {
+                  value: 'dig',
+                  label: 'Dig',
+                  icon: <Compass size={14} weight={activeRoot === 'dig' ? 'fill' : 'regular'} />,
+                  tourId: 'dig',
+                },
+                {
+                  value: 'shelf',
+                  label: 'Shelf',
+                  icon: <VinylRecord size={14} weight={activeRoot === 'shelf' ? 'fill' : 'regular'} />,
+                  tourId: 'shelf',
+                },
               ]}
             />
 
@@ -721,9 +736,9 @@ function Shell() {
               type="button"
               onClick={openCommandPalette}
               title="Open Quick Search & Commands (Ctrl+K)"
-              className="crate-press inline-flex h-7 items-center gap-2 rounded-[6px] border border-hairline bg-desk px-2.5 text-[12px] text-ink-2 hover:border-hairline-strong hover:text-ink"
+              className="crate-press inline-flex h-7 items-center gap-2 rounded-[6px] border border-hairline bg-desk px-2.5 text-[12px] font-medium text-ink-2 hover:border-hairline-strong hover:text-ink"
             >
-              <Search strokeWidth={1.5} className="h-3.5 w-3.5 text-muted" />
+              <MagnifyingGlass size={14} weight="regular" className="text-muted" />
               <span className="hidden md:inline">Search</span>
               <kbd className="rounded-[4px] border border-hairline bg-canvas px-1.5 py-0.5 font-mono-spec text-[10.5px] leading-none text-ink-2">
                 Ctrl K
@@ -731,11 +746,11 @@ function Shell() {
             </button>
           </div>
 
-          {/* Right: flexible drag spacer + Live Transfers + Soulseek Status + Settings + Window Controls */}
+          {/* Right: flexible drag spacer + Live Transfers + Soulseek Status (only when degraded) + Settings + Window Controls */}
           <div {...dragProps} className="flex h-full min-w-0 flex-1 items-center justify-end">
             <div {...dragProps} className="h-full flex-1" />
 
-            <div className="flex shrink-0 items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-2">
               <button
                 type="button"
                 data-tour-id="deck"
@@ -743,7 +758,7 @@ function Shell() {
                 title="Open Tape Deck transfers drawer (T)"
                 className="crate-press inline-flex h-7 items-center gap-1.5 rounded-[6px] border border-hairline bg-desk px-2.5 text-[12px] font-medium text-ink hover:border-hairline-strong hover:bg-hover"
               >
-                <TransferTapeIcon className="h-3.5 w-3.5 text-accent" />
+                <CassetteTape size={14} weight={activeJobs > 0 ? 'fill' : 'regular'} className="text-accent" />
                 <span className="hidden lg:inline">Tape Deck</span>
                 <span
                   className={`rounded-[4px] px-1.5 py-0.5 font-mono-spec text-[11px] leading-none ${
@@ -761,25 +776,27 @@ function Shell() {
                 )}
               </button>
 
-              <button
-                type="button"
-                onClick={() => openSettings('soulseek')}
-                title={
-                  slskd?.error
-                    ? `Soulseek daemon: ${slskd.error}`
-                    : 'Soulseek daemon status & Nicotine+ pause'
-                }
-                className="crate-press hidden h-7 items-center gap-1.5 rounded-[6px] border border-hairline bg-desk px-2.5 text-[12px] text-ink-2 hover:border-hairline-strong hover:text-ink lg:inline-flex"
-              >
-                <HardwareLed tone={ledTone} />
-                <span>
-                  {slskd?.logged_in
-                    ? 'Online'
-                    : slskd?.paused_by_user
-                      ? 'Paused'
-                      : 'Offline'}
-                </span>
-              </button>
+              {showSoulseekChip && (
+                <button
+                  type="button"
+                  onClick={() => openSettings('soulseek')}
+                  title={
+                    slskd?.error
+                      ? `Soulseek daemon: ${slskd.error}`
+                      : 'Soulseek daemon status & Nicotine+ pause'
+                  }
+                  className="crate-press hidden h-7 items-center gap-1.5 rounded-[6px] border border-hairline bg-desk px-2.5 text-[12px] font-medium text-ink-2 hover:border-hairline-strong hover:text-ink lg:inline-flex"
+                >
+                  <HardwareLed tone={soulseekLedTone} />
+                  <span>
+                    {slskd?.error
+                      ? 'Error'
+                      : slskd?.paused_by_user
+                        ? 'Paused'
+                        : 'Offline'}
+                  </span>
+                </button>
+              )}
 
               {updaterInfo?.available &&
                 updaterInfo.version &&
@@ -802,7 +819,7 @@ function Shell() {
                 aria-label="Open Settings"
                 className="crate-press flex h-7 w-7 items-center justify-center rounded-[6px] border border-hairline bg-desk text-ink-2 hover:border-hairline-strong hover:text-ink"
               >
-                <RotaryDialIcon className="h-3.5 w-3.5" />
+                <GearSix size={14} weight="regular" />
               </button>
             </div>
 
@@ -946,9 +963,9 @@ function Shell() {
       <nav className="fixed bottom-0 left-0 right-0 z-30 grid grid-cols-4 border-t border-hairline bg-rail py-1.5 sm:hidden">
         {(
           [
-            { id: 'desk', label: 'Desk', icon: DeskIcon },
-            { id: 'dig', label: 'Dig', icon: DigIcon },
-            { id: 'shelf', label: 'Shelf', icon: ShelfIcon },
+            { id: 'desk', label: 'Desk', icon: SquaresFour },
+            { id: 'dig', label: 'Dig', icon: Compass },
+            { id: 'shelf', label: 'Shelf', icon: VinylRecord },
           ] as const
         ).map(({ id, label, icon: Icon }) => {
           const active = activeRoot === id;
@@ -964,7 +981,7 @@ function Shell() {
                 active ? 'text-accent' : 'text-ink-2'
               }`}
             >
-              <Icon className="h-4 w-4" />
+              <Icon size={16} weight={active ? 'fill' : 'regular'} />
               <span>{label}</span>
             </button>
           );
@@ -974,7 +991,7 @@ function Shell() {
           onClick={openCommandPalette}
           className="crate-press flex flex-col items-center gap-0.5 py-1 text-[12px] text-ink-2"
         >
-          <Search strokeWidth={1.5} className="h-4 w-4" />
+          <MagnifyingGlass size={16} weight="regular" />
           <span>Search</span>
         </button>
       </nav>

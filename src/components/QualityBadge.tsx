@@ -1,6 +1,13 @@
+import { SealCheck, Warning } from '@phosphor-icons/react';
 import type { QualityTier } from '../api/types';
-import { MasterStampIcon } from './icons/CrateIcons';
 import { useCertificateModalStore } from './MasteringCertificateModal';
+
+function formatKhz(sampleRate?: number | null): string {
+  if (!sampleRate) return '';
+  return sampleRate % 1000 === 0
+    ? `${sampleRate / 1000}`
+    : `${(sampleRate / 1000).toFixed(1)}`;
+}
 
 export function formatAudioSpec(
   codec?: string | null,
@@ -10,14 +17,16 @@ export function formatAudioSpec(
 ): string {
   const c = (codec ?? '').toUpperCase();
   if (c === 'FLAC' || c === 'WAV' || c === 'ALAC' || c === 'AIFF') {
-    const bits = bitDepth ? `${bitDepth}B` : 'LOSSLESS';
-    const khz = sampleRate ? `${(sampleRate / 1000).toFixed(sampleRate % 1000 === 0 ? 0 : 1)}K` : '';
-    return [c, bits, khz].filter(Boolean).join('/');
+    const khz = formatKhz(sampleRate);
+    if (bitDepth && khz) return `${c} ${bitDepth}/${khz}`;
+    if (bitDepth) return `${c} ${bitDepth}b`;
+    if (khz) return `${c} ${khz}k`;
+    return c;
   }
   if (bitrateKbps) {
-    return `${c || 'LOSSY'} ${bitrateKbps}K`;
+    return `${c || 'MP3'} ${bitrateKbps}k`;
   }
-  return c || 'UNKNOWN';
+  return c || 'Audio';
 }
 
 export interface CertTrackInfo {
@@ -48,26 +57,30 @@ export function QualityBadge({
 }) {
   const openForLocalTrack = useCertificateModalStore((s) => s.openForLocalTrack);
 
+  const normalizedCodec = (codec ?? '').toUpperCase() || 'FLAC';
   let label = formatAudioSpec(codec, bitDepth, sampleRate, bitrateKbps);
-  let pillCls =
-    'border-hairline bg-desk text-ink-2';
+  let pillCls = 'border-hairline bg-desk text-ink-2';
+  let icon: 'verified' | 'suspect' | null = null;
 
   if (tier === 'hires_verified') {
     const b = bitDepth && bitDepth >= 24 ? bitDepth : 24;
-    const k = sampleRate ? Math.round(sampleRate / 1000) : 96;
-    label = `${b}·${k} MASTER`;
+    const khz = formatKhz(sampleRate) || '96';
+    label = `${normalizedCodec} ${b}/${khz}`;
     pillCls = 'border-status-hires/28 bg-status-hires/8 text-status-hires';
+    icon = 'verified';
   } else if (tier === 'cd_verified') {
     const b = bitDepth ?? 16;
-    const k = sampleRate ? Math.round(sampleRate / 1000) : 44;
-    label = `${b}·${k} CD`;
+    const khz = formatKhz(sampleRate) || '44.1';
+    label = `${normalizedCodec} ${b}/${khz}`;
     pillCls = 'border-status-verified/28 bg-status-verified/8 text-status-verified';
+    icon = 'verified';
   } else if (tier === 'lossy_upgradeable') {
-    label = bitrateKbps ? `MP3 ${bitrateKbps}K` : `${(codec ?? 'MP3').toUpperCase()} LOSSY`;
+    label = bitrateKbps ? `${(codec ?? 'MP3').toUpperCase()} ${bitrateKbps}k` : `${(codec ?? 'MP3').toUpperCase()}`;
     pillCls = 'border-status-lossy/28 bg-status-lossy/8 text-status-lossy';
   } else if (tier === 'suspect') {
-    label = `SUSPECT · ${label}`;
+    label = `Suspect · ${label}`;
     pillCls = 'border-status-warn/32 bg-status-warn/10 text-status-warn';
+    icon = 'suspect';
   }
 
   const clickable = !!(onClick || certTrack);
@@ -77,26 +90,33 @@ export function QualityBadge({
       ? () => openForLocalTrack(certTrack)
       : undefined;
 
+  const baseCls = `inline-flex h-[24px] shrink-0 items-center gap-1 rounded-[6px] border px-2 font-mono-spec text-[11px] font-medium leading-none tracking-tight whitespace-nowrap ${pillCls}`;
+
+  const iconEl =
+    icon === 'verified' ? (
+      <SealCheck size={12} weight="fill" className="shrink-0" />
+    ) : icon === 'suspect' ? (
+      <Warning size={12} weight="fill" className="shrink-0" />
+    ) : null;
+
   if (clickable) {
     return (
       <button
         type="button"
         onClick={handleClick}
-        className={`crate-press inline-flex items-center gap-1.5 rounded-md border px-2.5 py-0.5 font-mono-spec text-[12px] font-medium uppercase tracking-tight hover:brightness-125 ${pillCls}`}
+        className={`crate-press hover:brightness-125 ${baseCls}`}
         title="Inspect Mastering Certificate & FFT spectrogram"
       >
-        <MasterStampIcon className="h-3.5 w-3.5 shrink-0" />
-        {label}
+        {iconEl}
+        <span>{label}</span>
       </button>
     );
   }
 
   return (
-    <span
-      className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-0.5 font-mono-spec text-[12px] font-medium uppercase tracking-tight ${pillCls}`}
-    >
-      <MasterStampIcon className="h-3.5 w-3.5 shrink-0" />
-      {label}
+    <span className={baseCls}>
+      {iconEl}
+      <span>{label}</span>
     </span>
   );
 }

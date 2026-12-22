@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Disc3 } from 'lucide-react';
+import { VinylRecord } from '@phosphor-icons/react';
 
 interface CoverImageProps {
   src?: string | null;
@@ -109,7 +109,7 @@ export function CoverImage({
   if (!activeUrl) {
     return (
       <div className={fallbackClassName}>
-        {fallbackIcon ?? <Disc3 className={iconClassName} />}
+        {fallbackIcon ?? <VinylRecord weight="regular" className={iconClassName} />}
       </div>
     );
   }

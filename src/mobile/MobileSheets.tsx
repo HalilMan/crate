@@ -1,16 +1,16 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  ArrowDownToLine,
+  ArrowsClockwise as RefreshCw,
   Check,
-  Loader2,
+  CircleNotch as Loader2,
+  DownloadSimple as ArrowDownToLine,
+  MagnifyingGlass as Search,
   Pause,
   Play,
+  Plugs as Unplug,
   QrCode,
-  RefreshCw,
-  Search,
-  Unplug,
-} from 'lucide-react';
+} from '@phosphor-icons/react';
 import { api } from '../api/client';
 import type { DownloadJob, ForensicsReport, SoulseekCandidate } from '../api/types';
 import { sanitizeSoulseekQuery } from '../components/CandidatePickerModal';

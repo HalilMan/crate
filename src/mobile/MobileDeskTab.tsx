@@ -1,15 +1,15 @@
 import { useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  ArrowDownToLine,
   ArrowRight,
-  CloudOff,
-  Disc3,
-  Download,
-  Radio,
-  RefreshCw,
+  ArrowsClockwise as RefreshCw,
+  Broadcast as Radio,
+  CloudSlash as CloudOff,
+  DownloadSimple as ArrowDownToLine,
+  DownloadSimple as Download,
+  VinylRecord as Disc3,
   X,
-} from 'lucide-react';
+} from '@phosphor-icons/react';
 import { api } from '../api/client';
 import type { ForensicsReport, MissingAlbumGroup, RadarRelease } from '../api/types';
 import { HardwareLed, MasterStampIcon } from '../components/icons/CrateIcons';

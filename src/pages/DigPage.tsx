@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { AlertTriangle, Copy, Disc3, FolderOpen, ListMusic, Loader2, Play, Search } from 'lucide-react';
+import { CircleNotch, Copy, FolderOpen, MagnifyingGlass, Play, Playlist, VinylRecord, Warning } from '@phosphor-icons/react';
 import { api } from '../api/client';
 import { isNativeMobile, mediaUrl } from '../state/connection';
 import type {
@@ -228,9 +228,9 @@ export function DigPage({
           <button
             type="button"
             onClick={() => setPlaylistOpen(true)}
-            className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-hairline bg-rail px-3 py-1.5 text-[11.5px] text-ink hover:bg-desk"
+            className="crate-press inline-flex h-[34px] items-center gap-1.5 rounded-[6px] border border-hairline bg-rail px-3 text-[13px] font-medium text-ink hover:border-hairline-strong hover:bg-desk"
           >
-            <ListMusic className="h-3.5 w-3.5 text-sage" />
+            <Playlist size={15} weight="regular" className="text-sage" />
             Import Playlist
           </button>
           <SegmentedControl<'catalog' | 'peers'>
@@ -257,15 +257,15 @@ export function DigPage({
                 ? 'Search artists, releases, or tracks (typo-tolerant)…'
                 : 'Search raw Soulseek network peers (e.g. childish gambino have some love)…'
             }
-            className="w-full rounded-xl border border-hairline bg-rail py-3 pl-10 pr-4 text-[14.5px] text-ink placeholder:text-muted transition-colors duration-150 focus:border-accent/60 focus:outline-none"
+            className="h-[40px] w-full rounded-[6px] border border-hairline bg-rail pl-10 pr-4 text-[14px] text-ink placeholder:text-muted transition-colors duration-150 focus:border-accent/60 focus:outline-none"
           />
         </div>
         <button
           type="submit"
           disabled={isBusy || input.trim().length < 2}
-          className="crate-press inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-3 text-[12px] font-medium text-accent-ink hover:bg-accent/90 disabled:opacity-50"
+          className="crate-press inline-flex h-[40px] items-center gap-2 rounded-[6px] bg-accent px-5 text-[13px] font-medium text-accent-ink hover:bg-accent/90 disabled:opacity-50"
         >
-          {isBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
+          {isBusy ? <CircleNotch size={16} weight="regular" className="animate-spin" /> : <MagnifyingGlass size={16} weight="regular" />}
           <span className="hidden sm:inline">{sourceMode === 'catalog' ? 'Dig' : 'Hunt Peers'}</span>
         </button>
       </form>
@@ -364,14 +364,14 @@ export function DigPage({
                               openCrateContextMenu(e, [
                                 {
                                   label: 'Open Release',
-                                  icon: <Disc3 className="h-3.5 w-3.5" />,
+                                  icon: <VinylRecord size={14} weight="regular" />,
                                   onSelect: () =>
                                     onOpenCatalogAlbum(alb.provider, alb.id, alb.local_album_id),
                                 },
                                 { type: 'separator' },
                                 {
                                   label: 'Copy Release Title',
-                                  icon: <Copy className="h-3.5 w-3.5" />,
+                                  icon: <Copy size={14} weight="regular" />,
                                   onSelect: () =>
                                     void copyTextWithToast(
                                       `${alb.artist_name} — ${alb.title}`,
@@ -383,7 +383,7 @@ export function DigPage({
                                       { type: 'separator' as const },
                                       {
                                         label: 'Reveal in Explorer',
-                                        icon: <FolderOpen className="h-3.5 w-3.5" />,
+                                        icon: <FolderOpen size={14} weight="regular" />,
                                         onSelect: () => {
                                           void api
                                             .revealInExplorer({ album_id: alb.local_album_id! })
@@ -459,7 +459,7 @@ export function DigPage({
                             openCrateContextMenu(e, [
                               {
                                 label: 'Copy Track Title',
-                                icon: <Copy className="h-3.5 w-3.5" />,
+                                icon: <Copy size={14} weight="regular" />,
                                 onSelect: () =>
                                   void copyTextWithToast(
                                     `${tr.artist_name} — ${tr.title}`,
@@ -471,7 +471,7 @@ export function DigPage({
                                     { type: 'separator' as const },
                                     {
                                       label: 'Reveal in Explorer',
-                                      icon: <FolderOpen className="h-3.5 w-3.5" />,
+                                      icon: <FolderOpen size={14} weight="regular" />,
                                       onSelect: () => {
                                         void api
                                           .revealInExplorer({ track_id: tr.local_track_id! })
@@ -516,7 +516,7 @@ export function DigPage({
                               iconClassName="h-4 w-4"
                             />
                             <div className="absolute inset-0 flex items-center justify-center bg-black/55 opacity-0 transition-opacity duration-150 group-hover:opacity-100">
-                              <Play className="h-3.5 w-3.5 text-ink" />
+                              <Play size={14} weight="fill" className="text-ink" />
                             </div>
                           </button>
 
@@ -612,7 +612,7 @@ export function DigPage({
                           <p className="truncate text-[14px] font-medium text-ink">{base}</p>
                           {c.is_outlier_suspect && (
                             <span className="inline-flex items-center gap-1 rounded border border-amber/35 bg-amber/12 px-1.5 py-0.5 text-[11.5px] uppercase text-amber font-medium">
-                              <AlertTriangle className="h-3 w-3" /> Outlier
+                              <Warning size={12} weight="fill" /> Outlier
                             </span>
                           )}
                         </div>

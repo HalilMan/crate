@@ -2,33 +2,33 @@ import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import QRCode from 'qrcode';
 import {
-  ArrowDownToLine,
+  ArrowCounterClockwise as RotateCcw,
+  ArrowsClockwise as RefreshCw,
   BookOpen,
   Check,
+  CircleNotch as Loader2,
   Copy,
-  Download,
+  DeviceMobile as Smartphone,
+  DownloadSimple as ArrowDownToLine,
+  DownloadSimple as Download,
   Eye,
-  EyeOff,
+  EyeSlash as EyeOff,
+  FloppyDisk as Save,
   FolderOpen,
   HardDrive,
-  HelpCircle,
-  KeyRound,
-  Loader2,
+  HardDrives as Server,
+  Key as KeyRound,
+  MagnifyingGlass as Search,
   Palette,
   Pause,
   Play,
   Plus,
-  RefreshCw,
-  RotateCcw,
-  Save,
-  Search,
-  Server,
-  ShieldAlert,
-  Smartphone,
-  Sparkles,
-  Trash2,
+  Question as HelpCircle,
+  ShieldWarning as ShieldAlert,
+  Sparkle as Sparkles,
+  Trash as Trash2,
   X,
-} from 'lucide-react';
+} from '@phosphor-icons/react';
 import { api } from '../api/client';
 import { formatSpeed } from '../state/downloadsUi';
 import {
@@ -476,7 +476,7 @@ export function SettingsModal() {
             className="crate-press flex h-7 w-7 items-center justify-center rounded-[6px] text-ink-2 hover:bg-hover hover:text-ink"
             aria-label="Close settings"
           >
-            <X strokeWidth={1.5} className="h-4 w-4" />
+            <X size={16} weight="regular" />
           </button>
         </div>
 
@@ -501,7 +501,7 @@ export function SettingsModal() {
                   }`}
                 >
                   <span className="flex items-center gap-2.5 whitespace-nowrap">
-                    <Icon strokeWidth={1.5} className="h-4 w-4 shrink-0" />
+                    <Icon size={16} weight={active ? 'fill' : 'regular'} className="shrink-0" />
                     <span>{label}</span>
                   </span>
                   {badge ? (

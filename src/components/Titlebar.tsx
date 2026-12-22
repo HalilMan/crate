@@ -1,5 +1,5 @@
 import { useCallback, useEffect } from 'react';
-import { Copy, Minus, Square, X } from 'lucide-react';
+import { Copy, Minus, Square, X } from '@phosphor-icons/react';
 import { api } from '../api/client';
 import { useRealtimeStore } from '../api/ws';
 
@@ -101,7 +101,7 @@ export function WindowControls() {
         title="Minimize"
         className="flex h-11 w-[46px] items-center justify-center text-ink-2 transition-colors duration-100 hover:bg-surface-3 hover:text-ink"
       >
-        <Minus strokeWidth={1.5} className="h-3.5 w-3.5" />
+        <Minus size={14} weight="regular" />
       </button>
       <button
         type="button"
@@ -111,9 +111,9 @@ export function WindowControls() {
         className="flex h-11 w-[46px] items-center justify-center text-ink-2 transition-colors duration-100 hover:bg-surface-3 hover:text-ink"
       >
         {maximized ? (
-          <Copy strokeWidth={1.5} className="h-3 w-3 -scale-x-100" />
+          <Copy size={12} weight="regular" className="-scale-x-100" />
         ) : (
-          <Square strokeWidth={1.5} className="h-3 w-3" />
+          <Square size={12} weight="regular" />
         )}
       </button>
       <button
@@ -123,7 +123,7 @@ export function WindowControls() {
         title="Close"
         className="flex h-11 w-[46px] items-center justify-center text-ink-2 transition-colors duration-100 hover:bg-err hover:text-white"
       >
-        <X strokeWidth={1.5} className="h-3.5 w-3.5" />
+        <X size={14} weight="regular" />
       </button>
     </div>
   );

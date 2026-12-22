@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { create } from 'zustand';
-import { ClipboardPaste, Copy, Scissors, TextSelect } from 'lucide-react';
+import { ClipboardText, Copy, Scissors, SelectionAll } from '@phosphor-icons/react';
 import { isNativeMobile } from '../state/connection';
 import { useDownloadsUiStore } from '../state/downloadsUi';
 
@@ -151,7 +151,7 @@ export function ContextMenuHost() {
         const entries: ContextMenuEntry[] = [
           {
             label: 'Cut',
-            icon: <Scissors className="h-3.5 w-3.5" />,
+            icon: <Scissors size={14} weight="regular" />,
             shortcut: 'Ctrl+X',
             disabled: !canEdit || !hasSelection,
             onSelect: () => {
@@ -164,7 +164,7 @@ export function ContextMenuHost() {
           },
           {
             label: 'Copy',
-            icon: <Copy className="h-3.5 w-3.5" />,
+            icon: <Copy size={14} weight="regular" />,
             shortcut: 'Ctrl+C',
             disabled: !hasSelection,
             onSelect: () => {
@@ -173,7 +173,7 @@ export function ContextMenuHost() {
           },
           {
             label: 'Paste',
-            icon: <ClipboardPaste className="h-3.5 w-3.5" />,
+            icon: <ClipboardText size={14} weight="regular" />,
             shortcut: 'Ctrl+V',
             disabled: !canEdit,
             onSelect: () => {
@@ -194,7 +194,7 @@ export function ContextMenuHost() {
           { type: 'separator' },
           {
             label: 'Select All',
-            icon: <TextSelect className="h-3.5 w-3.5" />,
+            icon: <SelectionAll size={14} weight="regular" />,
             shortcut: 'Ctrl+A',
             disabled: editable.value.length === 0,
             onSelect: () => {
@@ -214,7 +214,7 @@ export function ContextMenuHost() {
         openMenu(e.clientX, e.clientY, [
           {
             label: 'Copy',
-            icon: <Copy className="h-3.5 w-3.5" />,
+            icon: <Copy size={14} weight="regular" />,
             shortcut: 'Ctrl+C',
             onSelect: () => {
               void copyTextWithToast(selection, 'Copied text');
@@ -232,7 +232,7 @@ export function ContextMenuHost() {
         openMenu(e.clientX, e.clientY, [
           {
             label: copyLabel,
-            icon: <Copy className="h-3.5 w-3.5" />,
+            icon: <Copy size={14} weight="regular" />,
             onSelect: () => {
               void copyTextWithToast(copyVal, copyLabel);
             },

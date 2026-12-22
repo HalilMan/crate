@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowDownToLine, X } from 'lucide-react';
+import { DownloadSimple, X } from '@phosphor-icons/react';
 import { useUiPrefsStore } from '../state/uiPrefs';
 import { useUpdaterStore } from '../state/updater';
 
@@ -40,7 +40,7 @@ export function UpdateToastBanner({ onViewUpdate }: { onViewUpdate: () => void }
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-start gap-2.5 min-w-0">
           <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-brass/15 text-brass">
-            <ArrowDownToLine className="h-3.5 w-3.5" />
+            <DownloadSimple size={14} weight="regular" />
           </div>
           <div className="min-w-0">
             <p className="text-[13px] font-semibold text-ink">
@@ -57,7 +57,7 @@ export function UpdateToastBanner({ onViewUpdate }: { onViewUpdate: () => void }
           className="rounded-lg p-1 text-muted hover:bg-hover hover:text-ink"
           aria-label="Close update notice"
         >
-          <X className="h-3.5 w-3.5" />
+          <X size={14} weight="regular" />
         </button>
       </div>
 
@@ -65,14 +65,14 @@ export function UpdateToastBanner({ onViewUpdate }: { onViewUpdate: () => void }
         <button
           type="button"
           onClick={() => setSkippedUpdateVersion(availableVersion)}
-          className="crate-press rounded-lg px-2.5 py-1 text-[12px] text-muted hover:bg-hover hover:text-ink-2"
+          className="crate-press inline-flex h-[28px] items-center rounded-[6px] px-2.5 text-[12px] font-medium text-muted hover:bg-hover hover:text-ink-2"
         >
           Skip v{availableVersion}
         </button>
         <button
           type="button"
           onClick={() => setDismissedForSession(true)}
-          className="crate-press rounded-lg border border-hairline bg-desk px-2.5 py-1 text-[12px] font-medium text-ink-2 hover:bg-hover hover:text-ink"
+          className="crate-press inline-flex h-[28px] items-center rounded-[6px] border border-hairline bg-desk px-2.5 text-[12px] font-medium text-ink-2 hover:bg-hover hover:text-ink"
         >
           Later
         </button>
@@ -82,7 +82,7 @@ export function UpdateToastBanner({ onViewUpdate }: { onViewUpdate: () => void }
             setDismissedForSession(true);
             onViewUpdate();
           }}
-          className="crate-press rounded-lg bg-accent px-3 py-1 text-[12px] font-medium text-accent-ink hover:bg-accent/90"
+          className="crate-press inline-flex h-[28px] items-center rounded-[6px] bg-accent px-3 text-[12px] font-medium text-accent-ink hover:bg-accent/90"
         >
           View &amp; Install
         </button>

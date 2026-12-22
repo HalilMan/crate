@@ -2,19 +2,19 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  ArrowCounterClockwise,
+  ArrowsClockwise,
+  ArrowsInSimple,
+  ArrowsOutSimple,
   ArrowUpRight,
-  Disc3,
-  Maximize2,
-  Minimize2,
+  Broadcast,
+  MagnifyingGlass,
   Pause,
   Play,
-  Radar,
-  RefreshCw,
-  RotateCcw,
-  Search,
   User,
+  VinylRecord,
   X,
-} from 'lucide-react';
+} from '@phosphor-icons/react';
 import { api } from '../api/client';
 import { CoverImage } from './CoverImage';
 import { mediaUrl } from '../state/connection';
@@ -141,7 +141,7 @@ export function CommandPalette({
           title: `Hunt Soulseek Peers for "${trimmed}"`,
           subtitle: 'Direct raw slskd swarm query sorted by verified quality & speed',
           rightBadge: 'PEERS',
-          icon: <ArrowUpRight className="h-4 w-4 text-brass" />,
+          icon: <ArrowUpRight size={16} weight="regular" className="text-brass" />,
           run: () => {
             closeCommandPalette();
             onJumpToDig(trimmed, 'peers');
@@ -162,7 +162,7 @@ export function CommandPalette({
         subtitle: `${a.artist_name}${a.release_year ? ` · ${a.release_year}` : ''} · ${a.effective_owned_tracks}${a.expected_tracks ? `/${a.expected_tracks}` : ''} TRK`,
         rightBadge: a.quality_summary,
         thumb: mediaUrl(`/api/v1/artwork/album/${a.id}?size=320`),
-        icon: <Disc3 className="h-4 w-4 text-ink-2" />,
+        icon: <VinylRecord size={16} weight="regular" className="text-ink-2" />,
         run: () => {
           closeCommandPalette();
           onOpenLocalAlbum(a.id);
@@ -182,7 +182,7 @@ export function CommandPalette({
         subtitle: `${ar.album_count} releases · ${ar.track_count} tracks`,
         rightBadge: ar.track_discography ? 'FOLLOWING' : ar.is_local_only ? 'IGNORED' : undefined,
         thumb: mediaUrl(`/api/v1/artwork/artist/${ar.id}?size=320`),
-        icon: <User className="h-4 w-4 text-ink-2" />,
+        icon: <User size={16} weight="regular" className="text-ink-2" />,
         run: () => {
           closeCommandPalette();
           onOpenLocalArtist(ar.id);
@@ -197,7 +197,7 @@ export function CommandPalette({
         title: 'Scan Library Folder',
         subtitle: 'Index newly dropped albums and tracks on disk',
         rightBadge: 'SCAN',
-        icon: <RefreshCw className="h-4 w-4 text-ink-2" />,
+        icon: <ArrowsClockwise size={16} weight="regular" className="text-ink-2" />,
         run: () => {
           closeCommandPalette();
           scanLibMut.mutate();
@@ -209,7 +209,7 @@ export function CommandPalette({
         title: 'Scan Missing Releases',
         subtitle: 'Check followed artists & incomplete albums against catalog',
         rightBadge: 'WANTED',
-        icon: <Radar className="h-4 w-4 text-ink-2" />,
+        icon: <Broadcast size={16} weight="regular" className="text-ink-2" />,
         run: () => {
           closeCommandPalette();
           scanMissingMut.mutate();
@@ -224,9 +224,9 @@ export function CommandPalette({
           : 'Pause slskd so Nicotine+ can share the same Soulseek account',
         rightBadge: slskd?.paused_by_user ? 'RESUME' : 'PAUSE',
         icon: slskd?.paused_by_user ? (
-          <Play className="h-4 w-4 text-sage" />
+          <Play size={16} weight="fill" className="text-sage" />
         ) : (
-          <Pause className="h-4 w-4 text-amber" />
+          <Pause size={16} weight="fill" className="text-amber" />
         ),
         run: () => {
           closeCommandPalette();
@@ -262,7 +262,7 @@ export function CommandPalette({
         title: `Zoom In (${uiZoom}%)`,
         subtitle: 'Scale UI up cleanly',
         rightBadge: 'CTRL++',
-        icon: <Maximize2 className="h-4 w-4 text-ink-2" />,
+        icon: <ArrowsOutSimple size={16} weight="regular" className="text-ink-2" />,
         run: () => zoomIn(),
       },
       {
@@ -271,7 +271,7 @@ export function CommandPalette({
         title: `Zoom Out (${uiZoom}%)`,
         subtitle: 'Scale UI down cleanly',
         rightBadge: 'CTRL+-',
-        icon: <Minimize2 className="h-4 w-4 text-ink-2" />,
+        icon: <ArrowsInSimple size={16} weight="regular" className="text-ink-2" />,
         run: () => zoomOut(),
       },
       {
@@ -280,7 +280,7 @@ export function CommandPalette({
         title: 'Reset UI Zoom to 100%',
         subtitle: 'Restore default scale',
         rightBadge: 'CTRL+0',
-        icon: <RotateCcw className="h-4 w-4 text-ink-2" />,
+        icon: <ArrowCounterClockwise size={16} weight="regular" className="text-ink-2" />,
         run: () => resetZoom(),
       },
     ];
@@ -358,7 +358,7 @@ export function CommandPalette({
         className="crate-modal-in flex max-h-full min-h-0 w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-hairline-strong bg-rail shadow-2xl"
       >
         <div className="flex shrink-0 items-center gap-3 border-b border-hairline px-4 py-3.5">
-          <Search className="h-4.5 w-4.5 shrink-0 text-accent" />
+          <MagnifyingGlass size={18} weight="regular" className="shrink-0 text-accent" />
           <input
             ref={inputRef}
             value={query}
@@ -384,7 +384,7 @@ export function CommandPalette({
             className="crate-press rounded-lg p-1.5 text-ink-2 hover:bg-hover hover:text-ink"
             aria-label="Close search"
           >
-            <X className="h-4 w-4" />
+            <X size={16} weight="regular" />
           </button>
         </div>
 

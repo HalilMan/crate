@@ -1,6 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CloudOff, Disc3, Download, Loader2, RefreshCw, Search } from 'lucide-react';
+import {
+  ArrowsClockwise as RefreshCw,
+  CircleNotch as Loader2,
+  CloudSlash as CloudOff,
+  DownloadSimple as Download,
+  MagnifyingGlass as Search,
+  VinylRecord as Disc3,
+} from '@phosphor-icons/react';
 import { api } from '../api/client';
 import { QualityBadge } from '../components/QualityBadge';
 import { SegmentedControl } from '../components/SegmentedControl';

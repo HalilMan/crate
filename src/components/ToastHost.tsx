@@ -1,4 +1,4 @@
-import { X } from 'lucide-react';
+import { X } from '@phosphor-icons/react';
 import { useDownloadsUiStore } from '../state/downloadsUi';
 
 export function ToastHost() {
@@ -44,7 +44,7 @@ export function ToastHost() {
               className="shrink-0 rounded-md p-1 text-muted transition-colors duration-150 hover:bg-hover hover:text-ink"
               aria-label="Dismiss"
             >
-              <X className="h-3.5 w-3.5" />
+              <X size={14} weight="regular" />
             </button>
           </div>
         );

@@ -1,21 +1,21 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  AlertTriangle,
+  ArrowCircleUp,
+  ArrowCounterClockwise,
   ArrowRight,
-  ArrowUpCircle,
-  CheckCircle2,
+  ArrowsClockwise,
+  Broadcast,
+  CheckCircle,
+  CircleNotch,
   Copy,
-  Disc3,
-  Download,
+  DownloadSimple,
   FolderOpen,
-  Loader2,
   Play,
-  Radio,
-  RefreshCw,
-  RotateCcw,
+  VinylRecord,
+  Warning,
   X,
-} from 'lucide-react';
+} from '@phosphor-icons/react';
 import { api } from '../api/client';
 import { isNativeMobile, mediaUrl } from '../state/connection';
 import type { ForensicsReport, MissingAlbumGroup, RadarRelease } from '../api/types';
@@ -231,7 +231,7 @@ export function DeskPage({
       {(suspectCount > 0 || failedCount > 0 || awaitingCount > 0) && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-[8px] border border-amber/35 bg-amber/10 px-5 py-3">
           <div className="flex items-center gap-2.5 text-[13px] text-ink">
-            <AlertTriangle className="h-4 w-4 shrink-0 text-amber" />
+            <Warning size={16} weight="regular" className="shrink-0 text-amber" />
             <span>
               <span className="text-[12px] uppercase text-amber font-medium">
                 Attention ·{' '}
@@ -251,9 +251,9 @@ export function DeskPage({
                 type="button"
                 onClick={() => approveAllSuspectMut.mutate()}
                 disabled={approveAllSuspectMut.isPending}
-                className="crate-press inline-flex items-center gap-1.5 rounded-[6px] bg-sage px-3 py-1.5 text-[11.5px] font-medium text-canvas hover:bg-sage/90 disabled:opacity-50"
+                className="crate-press inline-flex h-[28px] items-center gap-1.5 rounded-[6px] bg-sage px-2.5 text-[12px] font-medium text-canvas hover:bg-sage/90 disabled:opacity-50"
               >
-                <CheckCircle2 className="h-3.5 w-3.5" />
+                <CheckCircle size={14} weight="regular" />
                 Approve All Suspect ({suspectCount})
               </button>
             )}
@@ -262,16 +262,16 @@ export function DeskPage({
                 type="button"
                 onClick={() => retryFailedMut.mutate()}
                 disabled={retryFailedMut.isPending}
-                className="crate-press inline-flex items-center gap-1.5 rounded-[6px] border border-hairline-strong bg-rail px-3 py-1.5 text-[11.5px] text-ink hover:bg-desk disabled:opacity-50"
+                className="crate-press inline-flex h-[28px] items-center gap-1.5 rounded-[6px] border border-hairline-strong bg-rail px-2.5 text-[12px] font-medium text-ink hover:bg-desk disabled:opacity-50"
               >
-                <RotateCcw className="h-3.5 w-3.5 text-accent" />
+                <ArrowCounterClockwise size={14} weight="regular" className="text-accent" />
                 Retry Failed ({failedCount})
               </button>
             )}
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
-              className="crate-press rounded-[6px] border border-hairline-strong bg-rail px-3 py-1.5 text-[11.5px] text-ink-2 hover:text-ink"
+              className="crate-press inline-flex h-[28px] items-center rounded-[6px] border border-hairline-strong bg-rail px-2.5 text-[12px] font-medium text-ink-2 hover:text-ink"
             >
               Open Deck
             </button>
@@ -351,10 +351,10 @@ export function DeskPage({
         <button
           type="button"
           onClick={onOpenDig}
-          className="crate-press inline-flex items-center gap-2 rounded-[6px] border border-hairline bg-desk px-3.5 py-2 text-[13px] font-medium text-ink hover:border-accent/40 hover:bg-hover"
+          className="crate-press inline-flex h-[34px] items-center gap-2 rounded-[6px] border border-hairline bg-desk px-3.5 text-[13px] font-medium text-ink hover:border-accent/40 hover:bg-hover"
         >
           Dig New Releases
-          <ArrowRight className="h-3.5 w-3.5 text-accent" />
+          <ArrowRight size={15} weight="regular" className="text-accent" />
         </button>
       </div>
 
@@ -363,7 +363,7 @@ export function DeskPage({
         (!radarLoading && radarReleases.length === 0 ? (
           <section className="flex flex-wrap items-center justify-between gap-3 rounded-[8px] border border-hairline bg-rail px-4 py-2.5">
             <div className="flex min-w-0 items-center gap-2 text-[13px]">
-              <Radio className="h-4 w-4 shrink-0 text-muted" />
+              <Broadcast size={16} weight="regular" className="shrink-0 text-muted" />
               <span className="font-semibold text-ink">New Drops</span>
               <span className="truncate text-ink-2">
                 · No new releases in the last 60 days ({radar?.followed_artists ?? 0} followed)
@@ -373,12 +373,12 @@ export function DeskPage({
               type="button"
               onClick={() => refreshRadarMut.mutate()}
               disabled={refreshRadarMut.isPending}
-              className="crate-press inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-hairline bg-desk px-2.5 py-1 text-[11.5px] text-ink-2 hover:text-ink disabled:opacity-50"
+              className="crate-press inline-flex h-[28px] shrink-0 items-center gap-1.5 rounded-[6px] border border-hairline bg-desk px-2.5 text-[12px] font-medium text-ink-2 hover:border-hairline-strong hover:text-ink disabled:opacity-50"
             >
               {refreshRadarMut.isPending ? (
-                <Loader2 className="h-3 w-3 animate-spin text-accent" />
+                <CircleNotch size={14} weight="regular" className="animate-spin text-accent" />
               ) : (
-                <RefreshCw className="h-3 w-3" />
+                <ArrowsClockwise size={14} weight="regular" />
               )}
               Refresh
             </button>
@@ -387,7 +387,7 @@ export function DeskPage({
           <section className="space-y-3.5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
-                <Radio className="h-4.5 w-4.5 text-accent" />
+                <Broadcast size={18} weight="regular" className="text-accent" />
                 <div>
                   <h2 className="text-[17px] font-semibold tracking-tight text-ink">
                     New Drops
@@ -401,12 +401,12 @@ export function DeskPage({
                 type="button"
                 onClick={() => refreshRadarMut.mutate()}
                 disabled={refreshRadarMut.isPending}
-                className="crate-press inline-flex items-center gap-1.5 rounded-[8px] border border-hairline bg-rail px-3 py-1.5 text-[11.5px] text-ink-2 hover:text-ink disabled:opacity-50"
+                className="crate-press inline-flex h-[28px] items-center gap-1.5 rounded-[6px] border border-hairline bg-rail px-2.5 text-[12px] font-medium text-ink-2 hover:border-hairline-strong hover:text-ink disabled:opacity-50"
               >
                 {refreshRadarMut.isPending ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" />
+                  <CircleNotch size={14} weight="regular" className="animate-spin text-accent" />
                 ) : (
-                  <RefreshCw className="h-3.5 w-3.5" />
+                  <ArrowsClockwise size={14} weight="regular" />
                 )}
                 Refresh Radar
               </button>
@@ -430,7 +430,7 @@ export function DeskPage({
                       title="Dismiss from New Drops"
                       className="crate-press absolute right-3.5 top-3.5 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-black/80 text-zinc-300 opacity-0 transition-opacity group-hover:opacity-100 hover:text-white"
                     >
-                      <X className="h-3.5 w-3.5" />
+                      <X size={13} weight="regular" />
                     </button>
                     <button
                       type="button"
@@ -459,9 +459,9 @@ export function DeskPage({
                     <button
                       type="button"
                       onClick={() => void grabRadarRelease(rel)}
-                      className="crate-press mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent py-1.5 text-[11px] font-medium text-accent-ink hover:bg-accent/90"
+                      className="crate-press mt-2.5 inline-flex h-[28px] w-full items-center justify-center gap-1.5 rounded-[6px] border border-hairline bg-desk text-[12px] font-medium text-ink-2 hover:border-hairline-strong hover:bg-hover hover:text-ink"
                     >
-                      <Download className="h-3 w-3" /> Grab
+                      <DownloadSimple size={14} weight="regular" /> Grab
                     </button>
                   </div>
                 ))}
@@ -486,7 +486,7 @@ export function DeskPage({
             onClick={() => onOpenShelfTab('collection')}
             className="crate-press inline-flex items-center gap-1.5 text-[12px] text-ink-2 hover:text-ink"
           >
-            Open Shelf <ArrowRight className="h-3.5 w-3.5" />
+            Open Shelf <ArrowRight size={14} weight="regular" />
           </button>
         </div>
 
@@ -510,13 +510,13 @@ export function DeskPage({
                   openCrateContextMenu(e, [
                     {
                       label: 'Open Album',
-                      icon: <Disc3 className="h-3.5 w-3.5" />,
+                      icon: <VinylRecord size={14} weight="regular" />,
                       onSelect: () => onOpenLocalAlbum(alb.id),
                     },
                     { type: 'separator' },
                     {
                       label: 'Copy Album Title',
-                      icon: <Copy className="h-3.5 w-3.5" />,
+                      icon: <Copy size={14} weight="regular" />,
                       onSelect: () =>
                         void copyTextWithToast(
                           `${alb.artist_name} — ${alb.title}`,
@@ -527,7 +527,7 @@ export function DeskPage({
                       ? [
                           {
                             label: 'Copy Folder Path',
-                            icon: <Copy className="h-3.5 w-3.5" />,
+                            icon: <Copy size={14} weight="regular" />,
                             onSelect: () =>
                               void copyTextWithToast(alb.folder_path, 'Copied folder path'),
                           },
@@ -538,7 +538,7 @@ export function DeskPage({
                           { type: 'separator' as const },
                           {
                             label: 'Reveal in Explorer',
-                            icon: <FolderOpen className="h-3.5 w-3.5" />,
+                            icon: <FolderOpen size={14} weight="regular" />,
                             onSelect: () => {
                               void api.revealInExplorer({ album_id: alb.id }).catch((err) =>
                                 pushToast({
@@ -602,7 +602,7 @@ export function DeskPage({
             className="crate-press inline-flex items-center gap-1.5 text-[12px] text-ink-2 hover:text-ink"
           >
             View All ({missing?.groups.length ?? 0})
-            <ArrowRight className="h-3.5 w-3.5" />
+            <ArrowRight size={14} weight="regular" />
           </button>
         </div>
 
@@ -696,7 +696,7 @@ export function DeskPage({
         <section className="rounded-[8px] border border-hairline bg-rail p-5">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3">
             <div className="flex items-center gap-2">
-              <ArrowUpCircle className="h-4.5 w-4.5 text-amber" />
+              <ArrowCircleUp size={18} weight="regular" className="text-amber" />
               <div>
                 <h2 className="text-[15.5px] font-semibold text-ink">
                   Lossless Upgrade Spotlight
@@ -711,7 +711,7 @@ export function DeskPage({
               onClick={() => onOpenShelfTab('lab')}
               className="crate-press inline-flex items-center gap-1.5 text-[12px] text-ink-2 hover:text-ink"
             >
-              Open Mastering Lab <ArrowRight className="h-3.5 w-3.5" />
+              Open Mastering Lab <ArrowRight size={14} weight="regular" />
             </button>
           </div>
           <div className="divide-y divide-hairline">
@@ -733,7 +733,7 @@ export function DeskPage({
                     openCrateContextMenu(e, [
                       {
                         label: 'Copy Track Title',
-                        icon: <Copy className="h-3.5 w-3.5" />,
+                        icon: <Copy size={14} weight="regular" />,
                         onSelect: () =>
                           void copyTextWithToast(`${tr.artist_name} — ${tr.title}`, 'Copied track'),
                       },
@@ -741,7 +741,7 @@ export function DeskPage({
                         ? [
                             {
                               label: 'Copy File Path',
-                              icon: <Copy className="h-3.5 w-3.5" />,
+                              icon: <Copy size={14} weight="regular" />,
                               onSelect: () =>
                                 void copyTextWithToast(tr.file_path, 'Copied file path'),
                             },
@@ -752,7 +752,7 @@ export function DeskPage({
                             { type: 'separator' as const },
                             {
                               label: 'Reveal in Explorer',
-                              icon: <FolderOpen className="h-3.5 w-3.5" />,
+                              icon: <FolderOpen size={14} weight="regular" />,
                               onSelect: () => {
                                 void api.revealInExplorer({ track_id: tr.id }).catch((err) =>
                                   pushToast({
@@ -871,7 +871,7 @@ export function DeskPage({
                 onClick={onOpenDig}
                 className="crate-press inline-flex items-center gap-1.5 text-[12px] text-accent hover:underline"
               >
-                <Play className="h-3.5 w-3.5" /> Start Digging
+                <Play size={14} weight="fill" /> Start Digging
               </button>
             </div>
           ) : (

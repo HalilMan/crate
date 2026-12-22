@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, FolderOpen, ImagePlus, Link2, Loader2, Play, Plus, X } from 'lucide-react';
+import { CircleNotch, Copy, FolderOpen, Image, LinkSimple, Play, Plus, X } from '@phosphor-icons/react';
 import { api } from '../api/client';
 import { isNativeMobile, mediaUrl } from '../state/connection';
 import { copyTextWithToast, openCrateContextMenu } from '../components/ContextMenu';
@@ -178,7 +178,7 @@ export function AlbumDetailPage({
           openCrateContextMenu(e, [
             {
               label: 'Copy Album Title',
-              icon: <Copy className="h-3.5 w-3.5" />,
+              icon: <Copy size={14} weight="regular" />,
               onSelect: () =>
                 void copyTextWithToast(
                   artistName ? `${artistName} — ${title}` : title,
@@ -189,7 +189,7 @@ export function AlbumDetailPage({
               ? [
                   {
                     label: 'Copy Folder Path',
-                    icon: <Copy className="h-3.5 w-3.5" />,
+                    icon: <Copy size={14} weight="regular" />,
                     onSelect: () => void copyTextWithToast(localFolderPath, 'Copied folder path'),
                   },
                 ]
@@ -199,7 +199,7 @@ export function AlbumDetailPage({
                   { type: 'separator' as const },
                   {
                     label: 'Reveal in Explorer',
-                    icon: <FolderOpen className="h-3.5 w-3.5" />,
+                    icon: <FolderOpen size={14} weight="regular" />,
                     onSelect: () => revealMut.mutate(),
                   },
                 ]
@@ -242,49 +242,86 @@ export function AlbumDetailPage({
               {totalCount > 0 ? ` · ${totalCount} TRK` : ''}
             </p>
 
-            {effectiveLocalAlbumId && (!isNativeMobile() || needsCoverFix) && (
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                {!isNativeMobile() && (
-                  <button
-                    type="button"
-                    onClick={() => revealMut.mutate()}
-                    disabled={revealMut.isPending}
-                    className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-hairline bg-desk px-3 py-1.5 text-[11.5px] text-ink hover:bg-hover"
-                  >
-                    <FolderOpen className="h-3.5 w-3.5 text-ink-2" />
-                    Reveal in Explorer
-                  </button>
-                )}
-                {needsCoverFix && (
-                  <button
-                    type="button"
-                    onClick={() => fixCoverMut.mutate()}
-                    disabled={fixCoverMut.isPending}
-                    className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-brass/35 bg-brass/12 px-3 py-1.5 text-[11.5px] text-brass hover:bg-brass/20 disabled:opacity-50"
-                  >
-                    {fixCoverMut.isPending ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <ImagePlus className="h-3.5 w-3.5" />
-                    )}
-                    Fix Cover Art
-                  </button>
-                )}
-              </div>
-            )}
+            {effectiveLocalAlbumId &&
+              (!isNativeMobile() || needsCoverFix || pairCandidates.length > 0) && (
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  {!isNativeMobile() && (
+                    <button
+                      type="button"
+                      onClick={() => revealMut.mutate()}
+                      disabled={revealMut.isPending}
+                      className="crate-press inline-flex h-[28px] shrink-0 items-center gap-1.5 rounded-[6px] border border-hairline bg-desk px-2.5 text-[12px] font-medium text-ink-2 hover:border-hairline-strong hover:bg-hover hover:text-ink disabled:opacity-50"
+                    >
+                      <FolderOpen size={14} weight="regular" />
+                      Reveal in Explorer
+                    </button>
+                  )}
+                  {needsCoverFix && (
+                    <button
+                      type="button"
+                      onClick={() => fixCoverMut.mutate()}
+                      disabled={fixCoverMut.isPending}
+                      className="crate-press inline-flex h-[28px] shrink-0 items-center gap-1.5 rounded-[6px] border border-hairline bg-desk px-2.5 text-[12px] font-medium text-ink-2 hover:border-hairline-strong hover:bg-hover hover:text-ink disabled:opacity-50"
+                    >
+                      {fixCoverMut.isPending ? (
+                        <CircleNotch size={14} weight="regular" className="animate-spin text-brass" />
+                      ) : (
+                        <Image size={14} weight="regular" className="text-brass" />
+                      )}
+                      Fix Cover Art
+                    </button>
+                  )}
+                  {pairCandidates.length > 0 && (
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={() => setPairPopoverOpen((v) => !v)}
+                        title="Share tracks with a deluxe, bonus, or sister release so neither flags false missing tracks"
+                        className="crate-press inline-flex h-[28px] shrink-0 items-center gap-1.5 rounded-[6px] border border-hairline bg-desk px-2.5 text-[12px] font-medium text-ink-2 hover:border-hairline-strong hover:bg-hover hover:text-ink"
+                      >
+                        <Plus size={14} weight="regular" />
+                        Pair with Album…
+                      </button>
+                      {pairPopoverOpen && (
+                        <div className="crate-modal-in absolute left-0 top-8 z-30 w-76 rounded-[8px] border border-hairline-strong bg-rail p-2 shadow-2xl">
+                          <p className="px-2 py-1 text-[12px] uppercase text-ink-2 font-medium">
+                            Share tracks with {artistName || 'artist'} album
+                          </p>
+                          <div className="max-h-56 divide-y divide-hairline overflow-y-auto">
+                            {pairCandidates.map((cand) => (
+                              <button
+                                key={cand.id}
+                                type="button"
+                                onClick={() => addPairMut.mutate(cand.id)}
+                                disabled={addPairMut.isPending}
+                                className="crate-press flex w-full items-center justify-between gap-2 rounded-[6px] px-2 py-2 text-left text-[13px] text-ink hover:bg-hover"
+                              >
+                                <span className="truncate">{cand.title}</span>
+                                <span className="shrink-0 font-mono-spec text-[12px] text-muted">
+                                  {cand.owned_tracks} trk
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
 
             {/* Noctis Paired Albums */}
-            {effectiveLocalAlbumId && (
-              <div className="relative mt-3 flex flex-wrap items-center gap-1.5">
+            {effectiveLocalAlbumId && pairs.length > 0 && (
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
                 {pairs.map((p) => (
                   <span
                     key={p.album_id}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-desk px-2.5 py-0.5 text-[12px] text-ink"
+                    className="inline-flex h-[24px] items-center gap-1.5 rounded-[6px] border border-hairline bg-desk px-2 text-[12px] text-ink"
                   >
-                    <Link2 className="h-3.5 w-3.5 text-accent" />
+                    <LinkSimple size={13} weight="regular" className="text-accent" />
                     <span>{p.title}</span>
-                    <span className="text-[11.5px] uppercase text-muted font-medium">
-                      {p.is_auto ? 'AUTO' : 'MANUAL'}
+                    <span className="font-mono-spec text-[10.5px] uppercase text-muted">
+                      {p.is_auto ? 'Auto' : 'Manual'}
                     </span>
                     {!p.is_auto && (
                       <button
@@ -293,48 +330,11 @@ export function AlbumDetailPage({
                         className="crate-press rounded p-0.5 text-muted hover:text-accent"
                         title="Unpair album"
                       >
-                        <X className="h-3.5 w-3.5" />
+                        <X size={12} weight="regular" />
                       </button>
                     )}
                   </span>
                 ))}
-
-                {pairCandidates.length > 0 && (
-                  <div className="relative">
-                    <button
-                      type="button"
-                      onClick={() => setPairPopoverOpen((v) => !v)}
-                      title="Share tracks with a deluxe, bonus, or sister release so neither flags false missing tracks"
-                      className="crate-press inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-desk px-2.5 py-1 text-[12px] text-ink-2 hover:border-hairline-strong hover:text-ink"
-                    >
-                      <Plus className="h-3.5 w-3.5 text-accent" />
-                      Pair with Album…
-                    </button>
-                    {pairPopoverOpen && (
-                      <div className="crate-modal-in absolute left-0 top-8 z-30 w-76 rounded-xl border border-hairline bg-rail p-2 shadow-2xl">
-                        <p className="px-2 py-1 text-[12px] uppercase text-ink-2 font-medium">
-                          Share tracks with {artistName || 'artist'} album
-                        </p>
-                        <div className="max-h-56 divide-y divide-hairline overflow-y-auto">
-                          {pairCandidates.map((cand) => (
-                            <button
-                              key={cand.id}
-                              type="button"
-                              onClick={() => addPairMut.mutate(cand.id)}
-                              disabled={addPairMut.isPending}
-                              className="crate-press flex w-full items-center justify-between gap-2 rounded-lg px-2 py-2 text-left text-[13px] text-ink hover:bg-hover"
-                            >
-                              <span className="truncate">{cand.title}</span>
-                              <span className="shrink-0 text-[12px] text-muted">
-                                {cand.owned_tracks} TRK
-                              </span>
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
               </div>
             )}
 
@@ -395,7 +395,7 @@ export function AlbumDetailPage({
                       ? [
                           {
                             label: t.local_track_id ? 'Play Track' : 'Play 30s Preview',
-                            icon: <Play className="h-3.5 w-3.5" />,
+                            icon: <Play size={14} weight="fill" />,
                             onSelect: () => {
                               if (t.local_track_id) {
                                 playTrack({
@@ -422,7 +422,7 @@ export function AlbumDetailPage({
                       : []),
                     {
                       label: 'Copy Track Title',
-                      icon: <Copy className="h-3.5 w-3.5" />,
+                      icon: <Copy size={14} weight="regular" />,
                       onSelect: () =>
                         void copyTextWithToast(`${t.artist_name} — ${t.title}`, 'Copied track'),
                     },
@@ -431,7 +431,7 @@ export function AlbumDetailPage({
                           { type: 'separator' as const },
                           {
                             label: 'Reveal in Explorer',
-                            icon: <FolderOpen className="h-3.5 w-3.5" />,
+                            icon: <FolderOpen size={14} weight="regular" />,
                             onSelect: () => {
                               void api.revealInExplorer({ track_id: t.local_track_id! }).catch((err) =>
                                 pushToast({
@@ -478,7 +478,7 @@ export function AlbumDetailPage({
                     className="crate-press absolute inset-0 flex items-center justify-center opacity-0 transition-opacity duration-150 group-hover:opacity-100 disabled:hidden"
                     title={t.local_track_id ? 'Play local file' : 'Play 30s preview'}
                   >
-                    <Play className="h-4 w-4 translate-x-0.5 text-accent" />
+                    <Play size={15} weight="fill" className="translate-x-0.5 text-accent" />
                   </button>
                 </div>
 
@@ -500,7 +500,7 @@ export function AlbumDetailPage({
                             className="inline-flex items-center gap-1 rounded-md border border-hairline bg-desk px-2 py-0.5 text-[12px] text-ink-2"
                             title={`Owned via paired release "${t.shared_from_album_title}"`}
                           >
-                            <Link2 className="h-3 w-3 text-accent" />
+                            <LinkSimple size={12} weight="regular" className="text-accent" />
                             Shared · {t.shared_from_album_title}
                           </span>
                         )}
@@ -574,7 +574,7 @@ export function AlbumDetailPage({
                 openCrateContextMenu(e, [
                   {
                     label: 'Play Track',
-                    icon: <Play className="h-3.5 w-3.5" />,
+                    icon: <Play size={14} weight="fill" />,
                     onSelect: () =>
                       playTrack({
                         title: t.title,
@@ -587,7 +587,7 @@ export function AlbumDetailPage({
                   { type: 'separator' },
                   {
                     label: 'Copy Track Title',
-                    icon: <Copy className="h-3.5 w-3.5" />,
+                    icon: <Copy size={14} weight="regular" />,
                     onSelect: () =>
                       void copyTextWithToast(`${t.artist_name} — ${t.title}`, 'Copied track'),
                   },
@@ -595,7 +595,7 @@ export function AlbumDetailPage({
                     ? [
                         {
                           label: 'Copy File Path',
-                          icon: <Copy className="h-3.5 w-3.5" />,
+                          icon: <Copy size={14} weight="regular" />,
                           onSelect: () => void copyTextWithToast(t.file_path, 'Copied file path'),
                         },
                       ]
@@ -605,7 +605,7 @@ export function AlbumDetailPage({
                         { type: 'separator' as const },
                         {
                           label: 'Reveal in Explorer',
-                          icon: <FolderOpen className="h-3.5 w-3.5" />,
+                          icon: <FolderOpen size={14} weight="regular" />,
                           onSelect: () => {
                             void api.revealInExplorer({ track_id: t.id }).catch((err) =>
                               pushToast({
@@ -639,7 +639,7 @@ export function AlbumDetailPage({
                   }
                   className="crate-press absolute inset-0 flex items-center justify-center text-accent opacity-0 transition-opacity duration-150 group-hover:opacity-100"
                 >
-                  <Play className="h-4 w-4 translate-x-0.5" />
+                  <Play size={15} weight="fill" className="translate-x-0.5" />
                 </button>
               </div>
               <p className="min-w-0 flex-1 truncate text-[14px] font-medium text-ink">

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Palette, Sparkles, X } from 'lucide-react';
+import { Palette, Sparkle, X } from '@phosphor-icons/react';
 import { CHANGELOG_RELEASES } from '../data/changelog';
 import { APP_VERSION } from '../state/updater';
 import { useUiPrefsStore } from '../state/uiPrefs';
@@ -55,7 +55,7 @@ export function WhatsNewModal() {
         <div className="flex shrink-0 items-center justify-between border-b border-hairline px-5 py-4">
           <div className="min-w-0">
             <div className="flex items-center gap-2 text-[12px] font-medium text-accent">
-              <Sparkles className="h-3.5 w-3.5" />
+              <Sparkle size={14} weight="regular" />
               <span>Release Notes</span>
               <span className="font-mono-spec text-muted">v{APP_VERSION}</span>
             </div>
@@ -69,7 +69,7 @@ export function WhatsNewModal() {
             className="crate-press rounded-lg p-1.5 text-ink-2 hover:bg-hover hover:text-ink"
             aria-label="Close"
           >
-            <X className="h-4 w-4" />
+            <X size={16} weight="regular" />
           </button>
         </div>
 
@@ -132,9 +132,9 @@ export function WhatsNewModal() {
                 closeWhatsNew();
                 openSettings('appearance');
               }}
-              className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-hairline bg-desk px-3.5 py-2 text-[12.5px] font-medium text-ink hover:bg-hover"
+              className="crate-press inline-flex h-[34px] items-center gap-1.5 rounded-[6px] border border-hairline bg-desk px-3.5 text-[13px] font-medium text-ink hover:border-hairline-strong hover:bg-hover"
             >
-              <Palette className="h-3.5 w-3.5 text-brass" />
+              <Palette size={15} weight="regular" className="text-brass" />
               Try New Themes &amp; Fonts
             </button>
           ) : (
@@ -144,7 +144,7 @@ export function WhatsNewModal() {
           <button
             type="button"
             onClick={handleClose}
-            className="crate-press rounded-xl bg-accent px-4 py-2 text-[12.5px] font-medium text-accent-ink hover:bg-accent/90"
+            className="crate-press inline-flex h-[34px] items-center rounded-[6px] bg-accent px-4 text-[13px] font-medium text-accent-ink hover:bg-accent/90"
           >
             Got it
           </button>

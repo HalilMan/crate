@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Loader2, X, ZoomIn } from 'lucide-react';
+import { CheckCircle, CircleNotch, MagnifyingGlassPlus, X } from '@phosphor-icons/react';
 import { api } from '../api/client';
 import type { ForensicsReport } from '../api/types';
 import { useDownloadsUiStore } from '../state/downloadsUi';
@@ -249,9 +249,9 @@ export function MasteringCertificateModal() {
                 className="crate-press inline-flex items-center gap-1.5 rounded-lg bg-sage px-3 py-1 text-[11px] font-medium text-canvas hover:bg-sage/90 disabled:opacity-50"
               >
                 {approveMut.isPending ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <CircleNotch size={14} weight="regular" className="animate-spin" />
                 ) : (
-                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  <CheckCircle size={14} weight="regular" />
                 )}
                 Approve &amp; Import
               </button>
@@ -273,14 +273,14 @@ export function MasteringCertificateModal() {
               className="rounded-lg p-1.5 text-ink-2 transition-colors duration-150 hover:bg-hover hover:text-ink"
               aria-label="Close certificate"
             >
-              <X className="h-4 w-4" />
+              <X size={16} weight="regular" />
             </button>
           </div>
         </div>
 
         {loading ? (
           <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 overflow-y-auto py-16 text-[12.5px] text-ink-2">
-            <Loader2 className="h-5 w-5 animate-spin text-accent" />
+            <CircleNotch size={20} weight="regular" className="animate-spin text-accent" />
             Running FFT spectral cutoff &amp; 24-bit LSB integrity audit…
           </div>
         ) : error ? (
@@ -368,7 +368,7 @@ export function MasteringCertificateModal() {
                         : 'text-muted hover:text-ink-2'
                     }`}
                   >
-                    <ZoomIn className="h-3 w-3" />
+                    <MagnifyingGlassPlus size={13} weight="regular" />
                     {isHiResBand ? '16–48 kHz Band' : '12–24 kHz Band'}
                   </button>
                 </div>

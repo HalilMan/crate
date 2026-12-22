@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, ChevronDown } from 'lucide-react';
+import { CaretDown, Check } from '@phosphor-icons/react';
 
 export function Toggle({
   checked,
@@ -82,12 +82,14 @@ export function SelectDropdown<T extends string | number>({
   onChange,
   options,
   ariaLabel,
+  surface = 'canvas',
   className = '',
 }: {
   value: T;
   onChange: (next: T) => void;
   options: ReadonlyArray<SelectOption<T>>;
   ariaLabel?: string;
+  surface?: 'canvas' | 'rail';
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -115,6 +117,8 @@ export function SelectDropdown<T extends string | number>({
     };
   }, [open]);
 
+  const surfaceCls = surface === 'rail' ? 'bg-rail' : 'bg-canvas';
+
   return (
     <div ref={rootRef} className={`relative ${className}`}>
       <button
@@ -123,16 +127,17 @@ export function SelectDropdown<T extends string | number>({
         aria-expanded={open}
         aria-label={ariaLabel}
         onClick={() => setOpen((v) => !v)}
-        className={`crate-press flex h-[34px] w-full items-center justify-between gap-2 rounded-[6px] border bg-canvas px-3 text-left text-[13px] text-ink transition-colors focus:outline-none ${
+        className={`crate-press flex h-[34px] w-full items-center justify-between gap-1.5 rounded-[6px] border ${surfaceCls} px-3 text-left text-[13px] font-medium text-ink transition-colors focus:outline-none ${
           open
             ? 'border-accent/60 ring-1 ring-accent/25'
             : 'border-hairline hover:border-hairline-strong focus:border-accent/60'
         }`}
       >
         <span className="truncate">{selected?.label ?? ''}</span>
-        <ChevronDown
-          strokeWidth={1.5}
-          className={`h-3.5 w-3.5 shrink-0 text-muted transition-transform duration-150 ${
+        <CaretDown
+          size={14}
+          weight="regular"
+          className={`shrink-0 text-muted transition-transform duration-150 ${
             open ? 'rotate-180 text-ink' : ''
           }`}
         />
@@ -142,7 +147,7 @@ export function SelectDropdown<T extends string | number>({
         <div
           role="listbox"
           aria-label={ariaLabel}
-          className="absolute right-0 left-0 top-full z-30 mt-1 overflow-hidden rounded-[8px] border border-hairline-strong bg-rail p-1 shadow-lg"
+          className="absolute left-0 top-full z-30 mt-1 min-w-full w-max overflow-hidden rounded-[8px] border border-hairline-strong bg-rail p-1 shadow-lg"
         >
           {options.map((opt) => {
             const active = opt.value === value;
@@ -156,14 +161,14 @@ export function SelectDropdown<T extends string | number>({
                   onChange(opt.value);
                   setOpen(false);
                 }}
-                className={`flex h-7 w-full items-center justify-between gap-2 rounded-[4px] px-2.5 text-left text-[12.5px] transition-colors ${
+                className={`flex h-7 w-full items-center justify-between gap-3 rounded-[4px] px-2.5 text-left text-[12.5px] whitespace-nowrap transition-colors ${
                   active
                     ? 'bg-hover font-medium text-ink'
                     : 'text-ink-2 hover:bg-hover/70 hover:text-ink'
                 }`}
               >
                 <span className="truncate">{opt.label}</span>
-                {active && <Check strokeWidth={1.5} className="h-3.5 w-3.5 shrink-0 text-accent" />}
+                {active && <Check size={14} weight="regular" className="shrink-0 text-accent" />}
               </button>
             );
           })}

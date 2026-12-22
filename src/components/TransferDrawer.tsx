@@ -1,22 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  AlertTriangle,
-  CheckCircle2,
-  ChevronDown,
-  ChevronRight,
-  Layers,
-  Loader2,
-  Maximize2,
-  Minimize2,
-  Pin,
-  RotateCcw,
-  Search,
+  ArrowCounterClockwise as RotateCcw,
+  ArrowsInSimple as Minimize2,
+  ArrowsOutSimple as Maximize2,
+  CaretDown as ChevronDown,
+  CaretRight as ChevronRight,
+  CheckCircle as CheckCircle2,
+  CircleNotch as Loader2,
+  MagnifyingGlass as Search,
+  PushPin as Pin,
   SkipForward,
   SlidersHorizontal,
+  Stack as Layers,
   Star,
+  Warning as AlertTriangle,
   X,
-} from 'lucide-react';
+} from '@phosphor-icons/react';
 import { api } from '../api/client';
 import type { DownloadJob, ForensicsReport } from '../api/types';
 import {
@@ -413,7 +413,7 @@ export function TransferDrawer({ open, onClose }: { open: boolean; onClose: () =
               isPinned ? 'text-hi' : 'text-muted/60 hover:text-ink'
             }`}
           >
-            <Star strokeWidth={1.5} className={`h-3 w-3 ${isPinned ? 'fill-current' : ''}`} />
+            <Star weight="regular" className={`h-3 w-3 ${isPinned ? 'fill-current' : ''}`} />
           </button>
 
           {/* Status / Cover */}
@@ -427,7 +427,7 @@ export function TransferDrawer({ open, onClose }: { open: boolean; onClose: () =
             ) : (
               <div className="flex h-6 w-6 items-center justify-center rounded-[4px] border border-hairline bg-canvas">
                 {spinning ? (
-                  <Loader2 strokeWidth={1.5} className="h-3 w-3 animate-spin text-accent" />
+                  <Loader2 weight="regular" className="h-3 w-3 animate-spin text-accent" />
                 ) : (
                   <span className={`h-1.5 w-1.5 rounded-full ${statusDotCls(job.status)}`} />
                 )}
@@ -465,10 +465,10 @@ export function TransferDrawer({ open, onClose }: { open: boolean; onClose: () =
               </>
             ) : (
               <span className="inline-flex items-center gap-1.5 font-medium">
-                {spinning && <Loader2 strokeWidth={1.5} className="h-3 w-3 animate-spin text-accent" />}
-                {job.status === 'completed' && <CheckCircle2 strokeWidth={1.5} className="h-3 w-3 text-ok" />}
+                {spinning && <Loader2 weight="regular" className="h-3 w-3 animate-spin text-accent" />}
+                {job.status === 'completed' && <CheckCircle2 weight="regular" className="h-3 w-3 text-ok" />}
                 {job.status === 'needs_review' && (
-                  <AlertTriangle strokeWidth={1.5} className="h-3 w-3 text-warn" />
+                  <AlertTriangle weight="regular" className="h-3 w-3 text-warn" />
                 )}
                 {statusBadge(job.status)}
               </span>
@@ -509,7 +509,7 @@ export function TransferDrawer({ open, onClose }: { open: boolean; onClose: () =
                   className={rowBtnCls}
                   title="Pick Soulseek source"
                 >
-                  <SlidersHorizontal strokeWidth={1.5} className="h-3 w-3" />
+                  <SlidersHorizontal weight="regular" className="h-3 w-3" />
                   <span className="hidden sm:inline">Source</span>
                 </button>
                 {canNextPeer && (
@@ -520,7 +520,7 @@ export function TransferDrawer({ open, onClose }: { open: boolean; onClose: () =
                     className={rowBtnCls}
                     title="Switch to next peer"
                   >
-                    <SkipForward strokeWidth={1.5} className="h-3 w-3" />
+                    <SkipForward weight="regular" className="h-3 w-3" />
                     <span className="hidden lg:inline">Next</span>
                   </button>
                 )}
@@ -532,7 +532,7 @@ export function TransferDrawer({ open, onClose }: { open: boolean; onClose: () =
                     title="Retry"
                     aria-label="Retry"
                   >
-                    <RotateCcw strokeWidth={1.5} className="h-3 w-3" />
+                    <RotateCcw weight="regular" className="h-3 w-3" />
                   </button>
                 )}
                 {job.status === 'needs_review' && (
@@ -553,7 +553,7 @@ export function TransferDrawer({ open, onClose }: { open: boolean; onClose: () =
                 className="crate-press inline-flex h-6 items-center gap-1 rounded-[4px] border border-warn/35 bg-warn/10 px-2 text-[11px] font-medium text-warn hover:bg-warn/20 disabled:opacity-50"
                 title="Move imported audio to .trash and pick a different Soulseek source"
               >
-                <RotateCcw strokeWidth={1.5} className="h-3 w-3" />
+                <RotateCcw weight="regular" className="h-3 w-3" />
                 Repick
               </button>
             )}
@@ -565,7 +565,7 @@ export function TransferDrawer({ open, onClose }: { open: boolean; onClose: () =
               title="Remove / Cancel"
               aria-label="Remove or cancel"
             >
-              <X strokeWidth={1.5} className="h-3.5 w-3.5" />
+              <X weight="regular" className="h-3.5 w-3.5" />
             </button>
           </div>
         </div>
@@ -587,7 +587,7 @@ export function TransferDrawer({ open, onClose }: { open: boolean; onClose: () =
               isPinned ? 'text-hi' : 'text-muted/60 hover:text-ink'
             }`}
           >
-            <Star strokeWidth={1.5} className={`h-3.5 w-3.5 ${isPinned ? 'fill-current' : ''}`} />
+            <Star weight="regular" className={`h-3.5 w-3.5 ${isPinned ? 'fill-current' : ''}`} />
           </button>
 
           {job.cover_url ? (
@@ -622,7 +622,7 @@ export function TransferDrawer({ open, onClose }: { open: boolean; onClose: () =
                       onClick={() => openPicker(job)}
                       className={rowBtnCls}
                     >
-                      <SlidersHorizontal strokeWidth={1.5} className="h-3 w-3" />
+                      <SlidersHorizontal weight="regular" className="h-3 w-3" />
                       Source
                     </button>
                     {canNextPeer && (
@@ -632,7 +632,7 @@ export function TransferDrawer({ open, onClose }: { open: boolean; onClose: () =
                         disabled={nextPeerMut.isPending}
                         className={rowBtnCls}
                       >
-                        <SkipForward strokeWidth={1.5} className="h-3 w-3" />
+                        <SkipForward weight="regular" className="h-3 w-3" />
                         Next
                       </button>
                     )}
@@ -643,7 +643,7 @@ export function TransferDrawer({ open, onClose }: { open: boolean; onClose: () =
                         className={rowBtnCls}
                         title="Retry next candidate"
                       >
-                        <RotateCcw strokeWidth={1.5} className="h-3 w-3" />
+                        <RotateCcw weight="regular" className="h-3 w-3" />
                         Retry
                       </button>
                     )}
@@ -666,7 +666,7 @@ export function TransferDrawer({ open, onClose }: { open: boolean; onClose: () =
                     className="crate-press inline-flex h-6 items-center gap-1 rounded-[4px] border border-warn/35 bg-warn/10 px-2 text-[11px] font-medium text-warn hover:bg-warn/20 disabled:opacity-50"
                     title="Move imported audio to .trash and pick a different Soulseek source"
                   >
-                    <RotateCcw strokeWidth={1.5} className="h-3 w-3" />
+                    <RotateCcw weight="regular" className="h-3 w-3" />
                     Repick
                   </button>
                 )}
@@ -677,17 +677,17 @@ export function TransferDrawer({ open, onClose }: { open: boolean; onClose: () =
                   title="Remove / Cancel"
                   aria-label="Remove or cancel"
                 >
-                  <X strokeWidth={1.5} className="h-3.5 w-3.5" />
+                  <X weight="regular" className="h-3.5 w-3.5" />
                 </button>
               </div>
             </div>
 
             <div className="mt-1 flex flex-wrap items-center gap-2 font-mono-spec text-[11px]">
               <span className="inline-flex items-center gap-1 font-medium">
-                {spinning && <Loader2 strokeWidth={1.5} className="h-3 w-3 animate-spin text-accent" />}
-                {job.status === 'completed' && <CheckCircle2 strokeWidth={1.5} className="h-3 w-3 text-ok" />}
+                {spinning && <Loader2 weight="regular" className="h-3 w-3 animate-spin text-accent" />}
+                {job.status === 'completed' && <CheckCircle2 weight="regular" className="h-3 w-3 text-ok" />}
                 {job.status === 'needs_review' && (
-                  <AlertTriangle strokeWidth={1.5} className="h-3 w-3 text-warn" />
+                  <AlertTriangle weight="regular" className="h-3 w-3 text-warn" />
                 )}
                 {statusBadge(job.status)}
               </span>
@@ -790,7 +790,7 @@ export function TransferDrawer({ open, onClose }: { open: boolean; onClose: () =
           <div className="flex shrink-0 items-center gap-1.5">
             <div className="relative hidden sm:block">
               <Search
-                strokeWidth={1.5}
+                weight="regular"
                 className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted"
               />
               <input
@@ -814,10 +814,10 @@ export function TransferDrawer({ open, onClose }: { open: boolean; onClose: () =
                     : 'border-hairline bg-desk text-ink-2 hover:border-hairline-strong hover:text-ink'
                 }`}
               >
-                <SlidersHorizontal strokeWidth={1.5} className="h-3.5 w-3.5" />
+                <SlidersHorizontal weight="regular" className="h-3.5 w-3.5" />
                 <span>View</span>
                 <ChevronDown
-                  strokeWidth={1.5}
+                  weight="regular"
                   className={`h-3 w-3 transition-transform ${viewMenuOpen ? 'rotate-180' : ''}`}
                 />
               </button>
@@ -865,7 +865,7 @@ export function TransferDrawer({ open, onClose }: { open: boolean; onClose: () =
                         className="crate-press flex h-7 w-full items-center justify-between rounded-[6px] px-2 text-[12px] text-ink hover:bg-desk"
                       >
                         <span className="inline-flex items-center gap-1.5">
-                          <Layers strokeWidth={1.5} className="h-3.5 w-3.5 text-ink-2" />
+                          <Layers weight="regular" className="h-3.5 w-3.5 text-ink-2" />
                           Group by Album
                         </span>
                         <span
@@ -893,9 +893,9 @@ export function TransferDrawer({ open, onClose }: { open: boolean; onClose: () =
                   className="crate-press inline-flex h-7 items-center gap-1 rounded-[6px] border border-ok/35 bg-ok/15 px-2 text-[11.5px] font-medium text-ok hover:bg-ok/25 disabled:opacity-50"
                 >
                   {approveAllSuspectMut.isPending ? (
-                    <Loader2 strokeWidth={1.5} className="h-3 w-3 animate-spin" />
+                    <Loader2 weight="regular" className="h-3 w-3 animate-spin" />
                   ) : (
-                    <CheckCircle2 strokeWidth={1.5} className="h-3 w-3" />
+                    <CheckCircle2 weight="regular" className="h-3 w-3" />
                   )}
                   Approve ({counts.suspect})
                 </button>
@@ -939,7 +939,7 @@ export function TransferDrawer({ open, onClose }: { open: boolean; onClose: () =
                     : 'text-ink-2 hover:bg-hover hover:text-ink'
                 }`}
               >
-                <Pin strokeWidth={1.5} className="h-3.5 w-3.5" />
+                <Pin weight="regular" className="h-3.5 w-3.5" />
               </button>
               <button
                 type="button"
@@ -949,9 +949,9 @@ export function TransferDrawer({ open, onClose }: { open: boolean; onClose: () =
                 className="crate-press flex h-7 w-7 items-center justify-center rounded-[6px] text-ink-2 hover:bg-hover hover:text-ink"
               >
                 {tapeDeckExpanded ? (
-                  <Minimize2 strokeWidth={1.5} className="h-3.5 w-3.5" />
+                  <Minimize2 weight="regular" className="h-3.5 w-3.5" />
                 ) : (
-                  <Maximize2 strokeWidth={1.5} className="h-3.5 w-3.5" />
+                  <Maximize2 weight="regular" className="h-3.5 w-3.5" />
                 )}
               </button>
               <button
@@ -961,7 +961,7 @@ export function TransferDrawer({ open, onClose }: { open: boolean; onClose: () =
                 aria-label="Close Tape Deck"
                 className="crate-press flex h-7 w-7 items-center justify-center rounded-[6px] text-ink-2 hover:bg-hover hover:text-ink"
               >
-                <X strokeWidth={1.5} className="h-3.5 w-3.5" />
+                <X weight="regular" className="h-3.5 w-3.5" />
               </button>
             </div>
           </div>
@@ -977,7 +977,7 @@ export function TransferDrawer({ open, onClose }: { open: boolean; onClose: () =
                 onClick={() => setActionError(null)}
                 className="flex h-5 w-5 items-center justify-center rounded-[4px] text-warn hover:bg-hover"
               >
-                <X strokeWidth={1.5} className="h-3.5 w-3.5" />
+                <X weight="regular" className="h-3.5 w-3.5" />
               </button>
             </div>
           )}
@@ -1004,9 +1004,9 @@ export function TransferDrawer({ open, onClose }: { open: boolean; onClose: () =
                         className="flex min-w-0 flex-1 items-center gap-2 text-left"
                       >
                         {isCollapsed ? (
-                          <ChevronRight strokeWidth={1.5} className="h-3.5 w-3.5 shrink-0 text-muted" />
+                          <ChevronRight weight="regular" className="h-3.5 w-3.5 shrink-0 text-muted" />
                         ) : (
-                          <ChevronDown strokeWidth={1.5} className="h-3.5 w-3.5 shrink-0 text-muted" />
+                          <ChevronDown weight="regular" className="h-3.5 w-3.5 shrink-0 text-muted" />
                         )}
                         {grp.coverUrl ? (
                           <img

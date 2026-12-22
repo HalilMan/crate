@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { App as CapApp } from '@capacitor/app';
-import { AlertTriangle, ChevronLeft } from 'lucide-react';
+import { CaretLeft as ChevronLeft, Warning as AlertTriangle } from '@phosphor-icons/react';
 import { useBackendWebSocket } from '../api/ws';
 import type { DownloadJob } from '../api/types';
 import { useCandidatePickerStore } from '../components/CandidatePickerModal';

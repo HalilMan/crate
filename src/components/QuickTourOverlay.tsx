@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, X } from '@phosphor-icons/react';
 import { useUiPrefsStore } from '../state/uiPrefs';
 
 export const TOUR_SEEN_KEY = 'crate.tour_seen.v1';
@@ -152,7 +152,7 @@ export function QuickTourOverlay() {
             className="crate-press rounded-lg p-1 text-muted hover:bg-hover hover:text-ink"
             aria-label="Skip tour"
           >
-            <X className="h-4 w-4" />
+            <X size={16} weight="regular" />
           </button>
         </div>
 
@@ -171,9 +171,9 @@ export function QuickTourOverlay() {
               <button
                 type="button"
                 onClick={() => setTourStep(tourStep - 1)}
-                className="crate-press inline-flex items-center gap-1 rounded-xl border border-hairline bg-desk px-3 py-1.5 text-[12px] font-medium text-ink hover:bg-hover"
+                className="crate-press inline-flex h-[28px] items-center gap-1 rounded-[6px] border border-hairline bg-desk px-2.5 text-[12px] font-medium text-ink hover:border-hairline-strong hover:bg-hover"
               >
-                <ArrowLeft className="h-3.5 w-3.5" />
+                <ArrowLeft size={14} weight="regular" />
                 Back
               </button>
             )}
@@ -181,18 +181,18 @@ export function QuickTourOverlay() {
               <button
                 type="button"
                 onClick={() => setTourStep(tourStep + 1)}
-                className="crate-press inline-flex items-center gap-1 rounded-xl bg-accent px-3.5 py-1.5 text-[12px] font-medium text-accent-ink hover:bg-accent/90"
+                className="crate-press inline-flex h-[28px] items-center gap-1 rounded-[6px] bg-accent px-3 text-[12px] font-medium text-accent-ink hover:bg-accent/90"
               >
                 Next
-                <ArrowRight className="h-3.5 w-3.5" />
+                <ArrowRight size={14} weight="regular" />
               </button>
             ) : (
               <button
                 type="button"
                 onClick={finish}
-                className="crate-press inline-flex items-center gap-1 rounded-xl bg-sage px-3.5 py-1.5 text-[12px] font-medium text-canvas hover:bg-sage/90"
+                className="crate-press inline-flex h-[28px] items-center gap-1 rounded-[6px] bg-sage px-3 text-[12px] font-medium text-canvas hover:bg-sage/90"
               >
-                <Check className="h-3.5 w-3.5" />
+                <Check size={14} weight="regular" />
                 Done
               </button>
             )}

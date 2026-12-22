@@ -1,30 +1,31 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Activity,
-  ArrowUpCircle,
+  ArrowCircleUp,
+  ArrowsClockwise,
   Bell,
+  Broadcast,
   Check,
-  CheckCircle2,
+  CheckCircle,
   CheckSquare,
-  ClipboardCopy,
+  CircleNotch,
+  ClipboardText,
   Copy,
-  Disc3,
-  Download,
-  EyeOff,
+  DownloadSimple,
+  EyeSlash,
   FolderOpen,
-  Loader2,
+  MagnifyingGlass,
   Play,
-  Radar,
-  RefreshCw,
-  Search,
   Square,
-} from 'lucide-react';
+  VinylRecord,
+  Waveform,
+} from '@phosphor-icons/react';
 import { api } from '../api/client';
 import { isNativeMobile, mediaUrl } from '../state/connection';
 import type { LocalTrack, MissingTrackItem } from '../api/types';
 import { copyTextWithToast, openCrateContextMenu } from '../components/ContextMenu';
 import { CoverImage } from '../components/CoverImage';
+import { SelectDropdown } from '../components/HardwareControls';
 import { MasteringOscIcon } from '../components/icons/CrateIcons';
 import { InlineAlbumAction, InlineTrackAction } from '../components/InlineDownloadControl';
 import { useCertificateModalStore } from '../components/MasteringCertificateModal';
@@ -157,10 +158,6 @@ export function ShelfPage({
     }
   }, [defaultShelfView, controlledCollectionView]);
 
-  const { data: stats } = useQuery({
-    queryKey: ['library', 'stats'],
-    queryFn: api.getLibraryStats,
-  });
   const { data: albums = [], isLoading: albumsLoading } = useQuery({
     queryKey: ['library', 'albums', albumSort],
     queryFn: () => api.getAlbums({ sort: albumSort }),
@@ -348,9 +345,9 @@ export function ShelfPage({
       {/* TAB 1: COLLECTION */}
       {subTab === 'collection' && (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             <SegmentedControl<ShelfViewMode>
-              size="sm"
+              size="md"
               value={collectionView}
               onChange={setCollectionView}
               options={[
@@ -359,45 +356,53 @@ export function ShelfPage({
               ]}
             />
 
-            <select
+            <SelectDropdown<CollectionFilter>
               value={collectionScope}
-              onChange={(e) => setCollectionScope(e.target.value as CollectionFilter)}
-              className="h-[34px] rounded-[6px] border border-hairline bg-rail px-3 font-mono-spec text-[12px] text-ink focus:border-accent/50 focus:outline-none"
-              aria-label="Filter collection scope"
-            >
-              <option value="all">Scope: All</option>
-              <option value="incomplete">Scope: Incomplete</option>
-              <option value="following">Scope: Following</option>
-              <option value="upgradeable">Scope: Upgradeable Lossy</option>
-              <option value="ignored">Scope: Ignored in Missing</option>
-            </select>
+              onChange={setCollectionScope}
+              ariaLabel="Filter collection scope"
+              surface="rail"
+              className="w-[180px] shrink-0"
+              options={[
+                { value: 'all', label: 'Scope: All' },
+                { value: 'incomplete', label: 'Scope: Incomplete' },
+                { value: 'following', label: 'Scope: Following' },
+                { value: 'upgradeable', label: 'Scope: Upgradeable' },
+                { value: 'ignored', label: 'Scope: Ignored' },
+              ]}
+            />
 
             {collectionView === 'albums' && (
-              <select
+              <SelectDropdown<AlbumSortMode>
                 value={albumSort}
-                onChange={(e) => setAlbumSort(e.target.value as AlbumSortMode)}
-                className="h-[34px] rounded-[6px] border border-hairline bg-rail px-3 font-mono-spec text-[12px] text-ink focus:border-accent/50 focus:outline-none"
-                aria-label="Sort albums"
-              >
-                <option value="recent">Sort: Recently Added</option>
-                <option value="alpha">Sort: A–Z</option>
-                <option value="year">Sort: Release Year</option>
-                <option value="incomplete">Sort: Incomplete First</option>
-              </select>
+                onChange={setAlbumSort}
+                ariaLabel="Sort albums"
+                surface="rail"
+                className="w-[186px] shrink-0"
+                options={[
+                  { value: 'recent', label: 'Sort: Recently Added' },
+                  { value: 'alpha', label: 'Sort: A–Z' },
+                  { value: 'year', label: 'Sort: Release Year' },
+                  { value: 'incomplete', label: 'Sort: Incomplete First' },
+                ]}
+              />
             )}
 
             <div className="relative min-w-[200px] flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
+              <MagnifyingGlass
+                size={15}
+                weight="regular"
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
+              />
               <input
                 data-crate-search="true"
                 value={searchText}
                 onChange={(e) => setSearchText(e.target.value)}
                 placeholder={
                   collectionView === 'albums'
-                    ? `Filter ${albums.length} albums or artists…`
-                    : `Filter ${artists.length} artists in ${stats?.library_path ?? 'Shelf'}…`
+                    ? 'Filter albums or artists...'
+                    : 'Filter artists...'
                 }
-                className="h-[34px] w-full rounded-[6px] border border-hairline bg-rail pl-9 pr-3 text-[13.5px] text-ink placeholder:text-muted transition-colors duration-150 focus:border-accent/50 focus:outline-none"
+                className="h-[34px] w-full rounded-[6px] border border-hairline bg-rail pl-9 pr-3 text-[13px] text-ink placeholder:text-muted transition-colors duration-150 focus:border-accent/50 focus:outline-none"
               />
             </div>
 
@@ -405,9 +410,13 @@ export function ShelfPage({
               type="button"
               onClick={() => scanLibMut.mutate()}
               disabled={scanning || scanLibMut.isPending}
-              className="crate-press inline-flex h-[34px] items-center gap-2 rounded-[6px] border border-hairline bg-rail px-3.5 text-[12px] text-ink hover:bg-desk disabled:opacity-50"
+              className="crate-press inline-flex h-[34px] shrink-0 items-center gap-1.5 rounded-[6px] border border-hairline bg-rail px-3 text-[13px] font-medium text-ink hover:border-hairline-strong hover:bg-desk disabled:opacity-50"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${scanning ? 'animate-spin text-accent' : ''}`} />
+              <ArrowsClockwise
+                size={15}
+                weight="regular"
+                className={scanning ? 'animate-spin text-accent' : 'text-ink-2'}
+              />
               {scanning ? `Scanning (${scanProgress?.scanned ?? 0})` : 'Rescan Disk'}
             </button>
           </div>
@@ -438,13 +447,13 @@ export function ShelfPage({
                         openCrateContextMenu(e, [
                           {
                             label: 'Open Album',
-                            icon: <Disc3 className="h-3.5 w-3.5" />,
+                            icon: <VinylRecord size={14} weight="regular" />,
                             onSelect: () => onOpenLocalAlbum(alb.id),
                           },
                           { type: 'separator' },
                           {
                             label: 'Copy Album Title',
-                            icon: <Copy className="h-3.5 w-3.5" />,
+                            icon: <Copy size={14} weight="regular" />,
                             onSelect: () =>
                               void copyTextWithToast(
                                 `${alb.artist_name} — ${alb.title}`,
@@ -455,7 +464,7 @@ export function ShelfPage({
                             ? [
                                 {
                                   label: 'Copy Folder Path',
-                                  icon: <Copy className="h-3.5 w-3.5" />,
+                                  icon: <Copy size={14} weight="regular" />,
                                   onSelect: () =>
                                     void copyTextWithToast(alb.folder_path, 'Copied folder path'),
                                 },
@@ -466,7 +475,7 @@ export function ShelfPage({
                                 { type: 'separator' as const },
                                 {
                                   label: 'Reveal in Explorer',
-                                  icon: <FolderOpen className="h-3.5 w-3.5" />,
+                                  icon: <FolderOpen size={14} weight="regular" />,
                                   onSelect: () => {
                                     void api.revealInExplorer({ album_id: alb.id }).catch((err) =>
                                       pushToast({
@@ -551,13 +560,13 @@ export function ShelfPage({
                       openCrateContextMenu(e, [
                         {
                           label: 'Open Artist',
-                          icon: <Disc3 className="h-3.5 w-3.5" />,
+                          icon: <VinylRecord size={14} weight="regular" />,
                           onSelect: () => onOpenLocalArtist(artist.id),
                         },
                         { type: 'separator' },
                         {
                           label: 'Copy Artist Name',
-                          icon: <Copy className="h-3.5 w-3.5" />,
+                          icon: <Copy size={14} weight="regular" />,
                           onSelect: () =>
                             void copyTextWithToast(artist.display_name, 'Copied artist name'),
                         },
@@ -575,12 +584,12 @@ export function ShelfPage({
                       />
                       {artist.is_local_only && (
                         <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded bg-black/80 px-2 py-0.5 font-mono-spec text-[11.5px] uppercase text-zinc-300">
-                          <EyeOff className="h-3 w-3" /> Ignored
+                          <EyeSlash size={12} weight="regular" /> Ignored
                         </span>
                       )}
                       {artist.track_discography && (
                         <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded border border-white/15 bg-black/80 px-2 py-0.5 font-mono-spec text-[11.5px] uppercase text-zinc-200">
-                          <Bell className="h-3 w-3" />
+                          <Bell size={12} weight="regular" />
                           Following
                         </span>
                       )}
@@ -619,12 +628,12 @@ export function ShelfPage({
                   type="button"
                   onClick={() => approveAllSuspectMut.mutate()}
                   disabled={approveAllSuspectMut.isPending}
-                  className="crate-press inline-flex items-center gap-2 rounded-[6px] border border-sage/35 bg-sage/15 px-3.5 py-2 text-[12px] text-sage hover:bg-sage/25 disabled:opacity-50"
+                  className="crate-press inline-flex h-[34px] items-center gap-1.5 rounded-[6px] border border-sage/35 bg-sage/15 px-3 text-[13px] font-medium text-sage hover:bg-sage/25 disabled:opacity-50"
                 >
                   {approveAllSuspectMut.isPending ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <CircleNotch size={15} weight="regular" className="animate-spin" />
                   ) : (
-                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    <CheckCircle size={15} weight="regular" />
                   )}
                   Approve All Suspect ({suspectJobCount})
                 </button>
@@ -633,12 +642,12 @@ export function ShelfPage({
                 type="button"
                 onClick={() => scanMissingMut.mutate()}
                 disabled={scanMissingMut.isPending}
-                className="crate-press inline-flex items-center gap-2 rounded-xl border border-hairline bg-rail px-3.5 py-2 text-[12px] text-ink hover:bg-desk disabled:opacity-50"
+                className="crate-press inline-flex h-[34px] items-center gap-1.5 rounded-[6px] border border-hairline bg-rail px-3 text-[13px] font-medium text-ink hover:border-hairline-strong hover:bg-desk disabled:opacity-50"
               >
                 {scanMissingMut.isPending ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" />
+                  <CircleNotch size={15} weight="regular" className="animate-spin text-accent" />
                 ) : (
-                  <Radar className="h-3.5 w-3.5" />
+                  <Broadcast size={15} weight="regular" className="text-ink-2" />
                 )}
                 Scan Missing Now
               </button>
@@ -646,15 +655,15 @@ export function ShelfPage({
                 type="button"
                 onClick={() => diagMut.mutate()}
                 disabled={diagMut.isPending}
-                className="crate-press inline-flex items-center gap-2 rounded-xl border border-hairline bg-rail px-3.5 py-2 text-[12px] text-ink hover:bg-desk disabled:opacity-50"
+                className="crate-press inline-flex h-[34px] items-center gap-1.5 rounded-[6px] border border-hairline bg-rail px-3 text-[13px] font-medium text-ink hover:border-hairline-strong hover:bg-desk disabled:opacity-50"
                 title="Export missing-match breakdown as Markdown"
               >
                 {diagMut.isPending ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" />
+                  <CircleNotch size={15} weight="regular" className="animate-spin text-accent" />
                 ) : diagCopied ? (
-                  <Check className="h-3.5 w-3.5 text-sage" />
+                  <Check size={15} weight="regular" className="text-sage" />
                 ) : (
-                  <ClipboardCopy className="h-3.5 w-3.5 text-ink-2" />
+                  <ClipboardText size={15} weight="regular" className="text-ink-2" />
                 )}
                 {diagCopied ? 'Copied Diagnostics' : 'Copy Diagnostics'}
               </button>
@@ -669,9 +678,9 @@ export function ShelfPage({
                     })
                   }
                   disabled={enqueueMut.isPending}
-                  className="crate-press inline-flex items-center gap-2 rounded-[6px] bg-accent px-4 py-2 font-mono-spec text-[12px] font-medium uppercase text-accent-ink hover:bg-accent/90 disabled:opacity-50"
+                  className="crate-press inline-flex h-[34px] items-center gap-1.5 rounded-[6px] bg-accent px-3.5 text-[13px] font-medium text-accent-ink hover:bg-accent/90 disabled:opacity-50"
                 >
-                  <Download className="h-3.5 w-3.5" />
+                  <DownloadSimple size={15} weight="regular" />
                   Grab Selected ({checkedMissingTracks.length})
                 </button>
               )}
@@ -718,9 +727,9 @@ export function ShelfPage({
                           className="crate-press text-accent"
                         >
                           {allChecked ? (
-                            <CheckSquare className="h-4.5 w-4.5" />
+                            <CheckSquare size={18} weight="fill" />
                           ) : (
-                            <Square className="h-4.5 w-4.5 text-muted" />
+                            <Square size={18} weight="regular" className="text-muted" />
                           )}
                         </button>
                         {group.cover_url && (
@@ -751,6 +760,7 @@ export function ShelfPage({
                           albumJobs={albumJobs}
                           optimisticQueued={!!optimisticKeys[albKey]}
                           variant="header"
+                          tone="secondary"
                           onGrabMissing={() => {
                             const targets = checkedGroup.length ? checkedGroup : group.tracks;
                             enqueueMut.mutate({
@@ -813,7 +823,7 @@ export function ShelfPage({
                                 className="crate-press flex h-7 w-7 items-center justify-center rounded-full bg-desk text-ink-2 hover:bg-accent hover:text-accent-ink"
                                 title="Play 30s preview"
                               >
-                                <Play className="h-3.5 w-3.5 translate-x-0.5" />
+                                <Play size={13} weight="fill" className="translate-x-0.5" />
                               </button>
                             )}
                             <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-ink">
@@ -870,12 +880,12 @@ export function ShelfPage({
               type="button"
               onClick={() => batchAuditMut.mutate()}
               disabled={batchAuditMut.isPending}
-              className="crate-press inline-flex items-center gap-2 rounded-[6px] bg-accent px-4 py-2 text-[12px] font-medium text-accent-ink hover:bg-accent/90 disabled:opacity-50"
+              className="crate-press inline-flex h-[34px] items-center gap-1.5 rounded-[6px] bg-accent px-3.5 text-[13px] font-medium text-accent-ink hover:bg-accent/90 disabled:opacity-50"
             >
               {batchAuditMut.isPending ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <CircleNotch size={15} weight="regular" className="animate-spin" />
               ) : (
-                <Activity className="h-3.5 w-3.5" />
+                <Waveform size={15} weight="regular" />
               )}
               Audit 30 Unverified FLACs
             </button>
@@ -977,7 +987,7 @@ export function ShelfPage({
                                 existingAuditJson: tr.audit_json,
                               })
                             }
-                            className="crate-press inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-desk px-2.5 py-1 text-[12px] uppercase text-ink font-medium hover:bg-hover"
+                            className="crate-press inline-flex h-[28px] items-center gap-1.5 rounded-[6px] border border-hairline bg-desk px-2.5 text-[12px] font-medium text-ink-2 hover:border-hairline-strong hover:bg-hover hover:text-ink"
                           >
                             <MasteringOscIcon className="h-3.5 w-3.5 text-brass" />
                             Certificate
@@ -1024,9 +1034,9 @@ export function ShelfPage({
                         })
                       }
                       disabled={enqueueMut.isPending}
-                      className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-hairline bg-rail px-3 py-1.5 text-[12px] uppercase text-ink font-medium hover:bg-desk disabled:opacity-50"
+                      className="crate-press inline-flex h-[28px] items-center gap-1.5 rounded-[6px] border border-hairline bg-rail px-3 text-[12px] font-medium text-ink hover:border-hairline-strong hover:bg-desk disabled:opacity-50"
                     >
-                      <ArrowUpCircle className="h-3.5 w-3.5 text-accent" />
+                      <ArrowCircleUp size={14} weight="regular" className="text-accent" />
                       Hunt Lossless Upgrades ({lossyTracks.length})
                     </button>
                   )}

@@ -2,15 +2,15 @@ import { useMemo, useState } from 'react';
 import { create } from 'zustand';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  AlertTriangle,
+  ArrowsClockwise,
+  CircleNotch,
   Clock,
-  Download,
-  Loader2,
-  RefreshCw,
-  Search,
+  DownloadSimple,
+  MagnifyingGlass,
   SlidersHorizontal,
+  Warning,
   X,
-} from 'lucide-react';
+} from '@phosphor-icons/react';
 import { api } from '../api/client';
 import type { DownloadJob, SoulseekCandidate } from '../api/types';
 
@@ -138,7 +138,7 @@ function CandidatePickerContent({
         <div className="flex shrink-0 items-start justify-between gap-4 border-b border-hairline px-5 py-4">
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 text-[12px] uppercase tracking-wider text-accent font-medium">
-              <SlidersHorizontal className="h-3.5 w-3.5" />
+              <SlidersHorizontal size={14} weight="regular" />
               Pick Soulseek Source
             </div>
             <h3 className="mt-0.5 truncate text-[17px] font-semibold tracking-[-0.02em] text-ink">
@@ -156,7 +156,7 @@ function CandidatePickerContent({
             onClick={closePicker}
             className="crate-press rounded-lg p-1.5 text-ink-2 hover:bg-hover hover:text-ink"
           >
-            <X className="h-4 w-4" />
+            <X size={16} weight="regular" />
           </button>
         </div>
 
@@ -168,23 +168,27 @@ function CandidatePickerContent({
           className="flex shrink-0 flex-wrap items-center gap-2 border-b border-hairline px-5 py-3"
         >
           <div className="relative min-w-[200px] flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
+            <MagnifyingGlass
+              size={15}
+              weight="regular"
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
+            />
             <input
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder="Edit Soulseek search query..."
-              className="w-full rounded-xl border border-hairline bg-canvas py-2 pl-9 pr-3 text-[13.5px] text-ink placeholder:text-muted focus:border-accent/50 focus:outline-none"
+              className="h-[34px] w-full rounded-[6px] border border-hairline bg-canvas pl-9 pr-3 text-[13px] text-ink placeholder:text-muted focus:border-accent/50 focus:outline-none"
             />
           </div>
           <button
             type="submit"
             disabled={isFetching || input.trim().length < 2}
-            className="crate-press inline-flex items-center gap-1.5 rounded-xl bg-accent px-3.5 py-2 text-[12px] font-medium text-accent-ink hover:bg-accent/90 disabled:opacity-50"
+            className="crate-press inline-flex h-[34px] items-center gap-1.5 rounded-[6px] bg-accent px-3.5 text-[13px] font-medium text-accent-ink hover:bg-accent/90 disabled:opacity-50"
           >
             {isFetching ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              <CircleNotch size={15} weight="regular" className="animate-spin" />
             ) : (
-              <Search className="h-3.5 w-3.5" />
+              <MagnifyingGlass size={15} weight="regular" />
             )}
             Search
           </button>
@@ -195,10 +199,10 @@ function CandidatePickerContent({
               setActiveQuery('');
               setRefreshNonce((n) => n + 1);
             }}
-            className="crate-press inline-flex items-center gap-1 rounded-xl border border-hairline bg-desk px-3 py-2 text-[12px] text-ink hover:bg-hover disabled:opacity-50"
+            className="crate-press inline-flex h-[34px] items-center gap-1.5 rounded-[6px] border border-hairline bg-desk px-3 text-[13px] font-medium text-ink hover:border-hairline-strong hover:bg-hover disabled:opacity-50"
             title="Re-run progressive Soulseek search"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? 'animate-spin' : ''}`} />
+            <ArrowsClockwise size={15} weight="regular" className={isFetching ? 'animate-spin' : ''} />
             Refresh
           </button>
         </form>
@@ -232,7 +236,7 @@ function CandidatePickerContent({
 
           {isFetching && candidates.length === 0 ? (
             <div className="flex flex-col items-center justify-center gap-2 py-14 text-[13px] text-ink-2">
-              <Loader2 className="h-5 w-5 animate-spin text-accent" />
+              <CircleNotch size={20} weight="regular" className="animate-spin text-accent" />
               Hunting Soulseek peers with progressive query relaxation…
             </div>
           ) : candidates.length === 0 ? (
@@ -249,7 +253,7 @@ function CandidatePickerContent({
                       onClick={() => triggerQuery(chip)}
                       className="crate-press inline-flex items-center gap-1.5 rounded-lg border border-accent/35 bg-accent/12 px-3 py-1.5 text-[12px] text-accent-ink hover:bg-accent hover:text-accent-ink"
                     >
-                      <Search className="h-3 w-3" />
+                      <MagnifyingGlass size={13} weight="regular" />
                       Try &ldquo;{chip}&rdquo;
                     </button>
                   ))}
@@ -278,12 +282,12 @@ function CandidatePickerContent({
                         </p>
                         {c.is_outlier_suspect && (
                           <span className="inline-flex items-center gap-1 rounded border border-amber/35 bg-amber/12 px-1.5 py-0.5 text-[11px] uppercase text-amber font-medium">
-                            <AlertTriangle className="h-3 w-3" /> Outlier
+                            <Warning size={12} weight="fill" /> Outlier
                           </span>
                         )}
                         {c.peer_on_cooldown && (
                           <span className="inline-flex items-center gap-1 rounded border border-accent/35 bg-accent/12 px-1.5 py-0.5 text-[11px] uppercase text-accent font-medium">
-                            <Clock className="h-3 w-3" /> Cooldown
+                            <Clock size={12} weight="regular" /> Cooldown
                           </span>
                         )}
                         {c.artist_match === false && (
@@ -332,9 +336,9 @@ function CandidatePickerContent({
                       type="button"
                       onClick={() => selectMut.mutate(c)}
                       disabled={selectMut.isPending}
-                      className="crate-press inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-[12px] font-medium text-accent-ink hover:bg-accent/90 disabled:opacity-50"
+                      className="crate-press inline-flex h-[28px] shrink-0 items-center gap-1.5 rounded-[6px] border border-hairline bg-desk px-2.5 text-[12px] font-medium text-ink-2 hover:border-hairline-strong hover:bg-hover hover:text-ink disabled:opacity-50"
                     >
-                      <Download className="h-3.5 w-3.5" />
+                      <DownloadSimple size={14} weight="regular" />
                       Grab
                     </button>
                   </div>

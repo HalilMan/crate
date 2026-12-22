@@ -55,12 +55,12 @@ export function SegmentedControl<T extends string>({
   return (
     <div
       ref={containerRef}
-      className={`relative inline-flex items-center rounded-[8px] border border-hairline bg-canvas ${containerCls} ${className}`}
+      className={`relative inline-flex items-center rounded-[6px] border border-hairline bg-canvas ${containerCls} ${className}`}
     >
       {indicator.ready && (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute top-0.5 bottom-0.5 left-0 rounded-[6px] bg-desk ring-1 ring-hairline-strong transition-[transform,width] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]"
+          className="pointer-events-none absolute top-0.5 bottom-0.5 left-0 rounded-[4px] bg-desk ring-1 ring-hairline-strong transition-[transform,width] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]"
           style={{
             width: `${indicator.width}px`,
             transform: `translateX(${indicator.left}px)`,
@@ -78,7 +78,7 @@ export function SegmentedControl<T extends string>({
             }}
             type="button"
             onClick={() => onChange(opt.value)}
-            className={`crate-press relative z-10 inline-flex items-center gap-1.5 rounded-[6px] font-medium whitespace-nowrap transition-colors duration-140 ${padCls} ${
+            className={`crate-press relative z-10 inline-flex items-center gap-1.5 rounded-[4px] font-medium whitespace-nowrap transition-colors duration-140 ${padCls} ${
               active ? 'text-ink' : 'text-ink-2 hover:text-ink'
             }`}
           >

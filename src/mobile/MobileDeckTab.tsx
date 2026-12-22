@@ -1,19 +1,19 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  CheckCircle2,
-  ChevronDown,
-  ChevronRight,
-  CloudOff,
-  Layers,
-  Loader2,
-  RefreshCw,
-  Search,
+  ArrowsClockwise as RefreshCw,
+  CaretDown as ChevronDown,
+  CaretRight as ChevronRight,
+  CheckCircle as CheckCircle2,
+  CircleNotch as Loader2,
+  CloudSlash as CloudOff,
+  MagnifyingGlass as Search,
   SkipForward,
   SlidersHorizontal,
-  Trash2,
+  Stack as Layers,
+  Trash as Trash2,
   X,
-} from 'lucide-react';
+} from '@phosphor-icons/react';
 import { api } from '../api/client';
 import type { DownloadJob, ForensicsReport } from '../api/types';
 import { SegmentedControl } from '../components/SegmentedControl';

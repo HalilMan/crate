@@ -96,7 +96,7 @@ export function RotaryDialIcon(props: IconProps) {
 export function HardwareLed({
   tone = 'offline',
 }: {
-  tone?: 'online' | 'paused' | 'offline' | 'active';
+  tone?: 'online' | 'paused' | 'offline' | 'active' | 'error';
 }) {
   const cls =
     tone === 'online'
@@ -105,6 +105,8 @@ export function HardwareLed({
         ? 'bg-accent ring-accent/35'
         : tone === 'paused'
           ? 'bg-warn ring-warn/30'
-          : 'bg-muted ring-line-2';
+          : tone === 'error'
+            ? 'bg-err ring-err/30'
+            : 'bg-muted ring-line-2';
   return <span className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ring-1 ${cls}`} />;
 }

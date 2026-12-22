@@ -1,6 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { CloudOff, Disc3, Download, ListMusic, Loader2, Play, Search, SlidersHorizontal, X } from 'lucide-react';
+import {
+  CircleNotch as Loader2,
+  CloudSlash as CloudOff,
+  DownloadSimple as Download,
+  MagnifyingGlass as Search,
+  Play,
+  Playlist as ListMusic,
+  SlidersHorizontal,
+  VinylRecord as Disc3,
+  X,
+} from '@phosphor-icons/react';
 import { api } from '../api/client';
 import type { CatalogAlbumResult, CatalogTrackResult, DownloadJob, SoulseekCandidate } from '../api/types';
 import { usePlayerStore } from '../components/MiniPlayerBar';

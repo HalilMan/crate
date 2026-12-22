@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bell, BellRing, Copy, Disc3, EyeOff, FolderOpen } from 'lucide-react';
+import { Bell, BellRinging, Copy, EyeSlash, FolderOpen, VinylRecord } from '@phosphor-icons/react';
 import { api } from '../api/client';
 import { isNativeMobile, mediaUrl } from '../state/connection';
 import type { CatalogAlbumResult } from '../api/types';
@@ -168,7 +168,7 @@ export function ArtistDetailPage({
           openCrateContextMenu(e, [
             {
               label: 'Copy Artist Name',
-              icon: <Copy className="h-3.5 w-3.5" />,
+              icon: <Copy size={14} weight="regular" />,
               onSelect: () => void copyTextWithToast(artistName, 'Copied artist name'),
             },
           ])
@@ -200,16 +200,16 @@ export function ArtistDetailPage({
                   type="button"
                   onClick={() => patchLocalMut.mutate({ track_discography: !isTracked })}
                   title="Automatically check for missing albums, EPs & singles by this artist"
-                  className={`crate-press inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-[12px] ${
+                  className={`crate-press inline-flex h-[28px] items-center gap-1.5 rounded-[6px] px-2.5 text-[12px] font-medium ${
                     isTracked
                       ? 'bg-accent text-accent-ink hover:bg-accent/90'
-                      : 'border border-hairline bg-desk text-ink hover:bg-hover'
+                      : 'border border-hairline bg-desk text-ink hover:border-hairline-strong hover:bg-hover'
                   }`}
                 >
                   {isTracked ? (
-                    <BellRing className="h-3.5 w-3.5" />
+                    <BellRinging size={14} weight="fill" />
                   ) : (
-                    <Bell className="h-3.5 w-3.5" />
+                    <Bell size={14} weight="regular" />
                   )}
                   {isTracked ? 'Following Releases' : 'Follow Releases'}
                 </button>
@@ -217,13 +217,13 @@ export function ArtistDetailPage({
                   type="button"
                   onClick={() => patchLocalMut.mutate({ is_local_only: !isLocalOnly })}
                   title="Keep in your library without flagging missing tracks — great for Vault, leaks & bootlegs"
-                  className={`crate-press inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-[12px] ${
+                  className={`crate-press inline-flex h-[28px] items-center gap-1.5 rounded-[6px] px-2.5 text-[12px] font-medium ${
                     isLocalOnly
                       ? 'border border-amber/40 bg-amber/15 text-amber'
-                      : 'border border-hairline bg-desk text-ink-2 hover:bg-hover hover:text-ink'
+                      : 'border border-hairline bg-desk text-ink-2 hover:border-hairline-strong hover:bg-hover hover:text-ink'
                   }`}
                 >
-                  <EyeOff className="h-3.5 w-3.5" />
+                  <EyeSlash size={14} weight="regular" />
                   {isLocalOnly ? 'Ignored in Missing' : 'Ignore in Missing'}
                 </button>
               </div>
@@ -247,13 +247,13 @@ export function ArtistDetailPage({
                   openCrateContextMenu(e, [
                     {
                       label: 'Open Album',
-                      icon: <Disc3 className="h-3.5 w-3.5" />,
+                      icon: <VinylRecord size={14} weight="regular" />,
                       onSelect: () => onOpenLocalAlbum(alb.id),
                     },
                     { type: 'separator' },
                     {
                       label: 'Copy Album Title',
-                      icon: <Copy className="h-3.5 w-3.5" />,
+                      icon: <Copy size={14} weight="regular" />,
                       onSelect: () =>
                         void copyTextWithToast(`${artistName} — ${alb.title}`, 'Copied album title'),
                     },
@@ -261,7 +261,7 @@ export function ArtistDetailPage({
                       ? [
                           {
                             label: 'Copy Folder Path',
-                            icon: <Copy className="h-3.5 w-3.5" />,
+                            icon: <Copy size={14} weight="regular" />,
                             onSelect: () =>
                               void copyTextWithToast(alb.folder_path, 'Copied folder path'),
                           },
@@ -272,7 +272,7 @@ export function ArtistDetailPage({
                           { type: 'separator' as const },
                           {
                             label: 'Reveal in Explorer',
-                            icon: <FolderOpen className="h-3.5 w-3.5" />,
+                            icon: <FolderOpen size={14} weight="regular" />,
                             onSelect: () => {
                               void api.revealInExplorer({ album_id: alb.id }).catch(() => {});
                             },
@@ -350,14 +350,14 @@ export function ArtistDetailPage({
                       openCrateContextMenu(e, [
                         {
                           label: 'Open Album',
-                          icon: <Disc3 className="h-3.5 w-3.5" />,
+                          icon: <VinylRecord size={14} weight="regular" />,
                           onSelect: () =>
                             onOpenCatalogAlbum(alb.provider, alb.id, alb.local_album_id),
                         },
                         { type: 'separator' },
                         {
                           label: 'Copy Album Title',
-                          icon: <Copy className="h-3.5 w-3.5" />,
+                          icon: <Copy size={14} weight="regular" />,
                           onSelect: () =>
                             void copyTextWithToast(
                               `${alb.artist_name} — ${alb.title}`,
@@ -369,7 +369,7 @@ export function ArtistDetailPage({
                               { type: 'separator' as const },
                               {
                                 label: 'Reveal in Explorer',
-                                icon: <FolderOpen className="h-3.5 w-3.5" />,
+                                icon: <FolderOpen size={14} weight="regular" />,
                                 onSelect: () => {
                                   void api
                                     .revealInExplorer({ album_id: alb.local_album_id! })

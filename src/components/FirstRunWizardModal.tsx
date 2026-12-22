@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, Check, Folder, Server, Smartphone, X } from 'lucide-react';
+import { ArrowRight, Check, DeviceMobile, Folder, HardDrives, X } from '@phosphor-icons/react';
 import { api } from '../api/client';
 import { useUiPrefsStore } from '../state/uiPrefs';
 import { CrateMarkIcon } from './icons/CrateIcons';
@@ -115,7 +115,7 @@ export function FirstRunWizardModal() {
             className="rounded-lg p-1.5 text-ink-2 hover:bg-hover hover:text-ink"
             title="Skip setup"
           >
-            <X className="h-4.5 w-4.5" />
+            <X size={18} weight="regular" />
           </button>
         </div>
 
@@ -123,7 +123,7 @@ export function FirstRunWizardModal() {
           {step === 1 && (
             <div className="space-y-4">
               <div className="flex items-center gap-2.5 text-ink">
-                <Folder className="h-4.5 w-4.5 text-brass" />
+                <Folder size={18} weight="regular" className="text-brass" />
                 <p className="text-[15px] font-medium">1. Choose Your Music Library Folder</p>
               </div>
               <p className="text-[13px] text-ink-2">
@@ -141,7 +141,7 @@ export function FirstRunWizardModal() {
           {step === 2 && (
             <div className="space-y-4">
               <div className="flex items-center gap-2.5 text-ink">
-                <Server className="h-4.5 w-4.5 text-accent" />
+                <HardDrives size={18} weight="regular" className="text-accent" />
                 <p className="text-[15px] font-medium">2. Soulseek Account &amp; Mastering Policy</p>
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -199,7 +199,7 @@ export function FirstRunWizardModal() {
           {step === 3 && (
             <div className="space-y-4">
               <div className="flex items-center gap-2.5 text-ink">
-                <Smartphone className="h-4.5 w-4.5 text-sage" />
+                <DeviceMobile size={18} weight="regular" className="text-sage" />
                 <p className="text-[15px] font-medium">3. Phone Companion via Caddy (Optional)</p>
               </div>
               <p className="text-[13px] text-ink-2">
@@ -228,7 +228,7 @@ export function FirstRunWizardModal() {
               <button
                 type="button"
                 onClick={() => setStep((s) => (s === 3 ? 2 : 1))}
-                className="crate-press rounded-xl border border-hairline bg-desk px-3.5 py-2 text-[12px] text-ink"
+                className="crate-press inline-flex h-[34px] items-center rounded-[6px] border border-hairline bg-desk px-3.5 text-[13px] font-medium text-ink hover:border-hairline-strong hover:bg-hover"
               >
                 Back
               </button>
@@ -237,9 +237,9 @@ export function FirstRunWizardModal() {
               <button
                 type="button"
                 onClick={() => setStep((s) => (s === 1 ? 2 : 3))}
-                className="crate-press inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-[12px] font-medium text-accent-ink"
+                className="crate-press inline-flex h-[34px] items-center gap-1.5 rounded-[6px] bg-accent px-4 text-[13px] font-medium text-accent-ink hover:bg-accent/90"
               >
-                Next <ArrowRight className="h-3.5 w-3.5" />
+                Next <ArrowRight size={15} weight="regular" />
               </button>
             ) : (
               <button
@@ -251,9 +251,9 @@ export function FirstRunWizardModal() {
                     window.setTimeout(() => openSettings('remote'), 300);
                   }
                 }}
-                className="crate-press inline-flex items-center gap-1.5 rounded-xl bg-sage px-4 py-2 text-[12px] font-medium text-canvas"
+                className="crate-press inline-flex h-[34px] items-center gap-1.5 rounded-[6px] bg-sage px-4 text-[13px] font-medium text-canvas hover:bg-sage/90"
               >
-                <Check className="h-3.5 w-3.5" />
+                <Check size={15} weight="regular" />
                 {finishMut.isPending ? 'Saving…' : 'Finish Setup'}
               </button>
             )}

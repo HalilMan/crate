@@ -4,13 +4,13 @@ import jsQR from 'jsqr';
 import {
   Camera,
   Check,
+  CircleNotch as Loader2,
   Image as ImageIcon,
-  KeyRound,
-  Loader2,
+  Key as KeyRound,
   QrCode,
-  Wifi,
+  WifiHigh as Wifi,
   X,
-} from 'lucide-react';
+} from '@phosphor-icons/react';
 import { testRemoteConnection } from '../api/client';
 import { CrateMarkIcon } from '../components/icons/CrateIcons';
 import { normalizeBaseUrl, useConnectionStore } from '../state/connection';
