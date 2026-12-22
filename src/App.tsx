@@ -22,7 +22,6 @@ import { SegmentedControl } from './components/SegmentedControl';
 import { SettingsModal } from './components/SettingsModal';
 import { ToastHost } from './components/ToastHost';
 import { TransferDrawer } from './components/TransferDrawer';
-import { UpdateToastBanner } from './components/UpdateToastBanner';
 import { LAST_SEEN_VERSION_KEY, WhatsNewModal } from './components/WhatsNewModal';
 import { AlbumDetailPage } from './pages/AlbumDetailPage';
 import { ArtistDetailPage } from './pages/ArtistDetailPage';
@@ -782,7 +781,6 @@ function Shell() {
       <FirstRunWizardModal />
       <WhatsNewModal />
       <QuickTourOverlay />
-      <UpdateToastBanner onViewUpdate={() => openSettings('updates')} />
       <CommandPalette
         onOpenLocalAlbum={(id) => pushView({ tab: 'album_local', id })}
         onOpenLocalArtist={(id) => pushView({ tab: 'artist_local', id })}

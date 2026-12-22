@@ -169,6 +169,7 @@ export function SettingsModal() {
   const [password, setPassword] = useState('');
   const [listenPort, setListenPort] = useState(50300);
   const [upnp, setUpnp] = useState(true);
+  const [showUpnpDetails, setShowUpnpDetails] = useState(false);
   const [allowLossy, setAllowLossy] = useState(true);
   const [preferHires, setPreferHires] = useState(true);
   const [manualSource, setManualSource] = useState(false);
@@ -489,7 +490,7 @@ export function SettingsModal() {
                 <div>
                   <h3 className="text-[14.5px] font-semibold text-ink">Surface Theme</h3>
                   <p className="mt-0.5 text-[12.5px] text-ink-2">
-                    Stored per device so desktop and S23 FE can run independent themes.
+                    Stored per device so desktop and mobile can run independent themes.
                   </p>
                   <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                     {SURFACE_THEMES.map((t) => {
@@ -925,7 +926,7 @@ export function SettingsModal() {
               <div className="space-y-5">
                 {/* Live Daemon + UPnP Telemetry */}
                 <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-hairline bg-desk p-4">
-                  <div className="space-y-1">
+                  <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex items-center gap-2">
                       <HardwareLed tone={ledTone} />
                       <span className="text-[14px] font-semibold text-ink">
@@ -943,26 +944,43 @@ export function SettingsModal() {
                         ? `Sharing ${slskd.shared_directories.length} director${slskd.shared_directories.length === 1 ? 'y' : 'ies'}`
                         : 'Configure credentials below to start slskd.'}
                     </p>
-                    <p
-                      className={`font-mono-spec text-[11.5px] ${
-                        !slskd?.upnp_enabled
-                          ? 'text-muted'
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p
+                        title={slskd?.upnp_error ?? undefined}
+                        className={`font-mono-spec text-[11.5px] ${
+                          !slskd?.upnp_enabled
+                            ? 'text-muted'
+                            : slskd?.upnp_mapped
+                              ? 'text-sage'
+                              : slskd?.upnp_error
+                                ? 'text-amber'
+                                : 'text-ink-2'
+                        }`}
+                      >
+                        PORT {slskd?.listen_port ?? listenPort} ·{' '}
+                        {!slskd?.upnp_enabled
+                          ? 'UPnP: Disabled'
                           : slskd?.upnp_mapped
-                            ? 'text-sage'
+                            ? 'UPnP: Mapped'
                             : slskd?.upnp_error
-                              ? 'text-amber'
-                              : 'text-ink-2'
-                      }`}
-                    >
-                      PORT {slskd?.listen_port ?? listenPort} · UPnP:{' '}
-                      {!slskd?.upnp_enabled
-                        ? 'Disabled'
-                        : slskd?.upnp_mapped
-                          ? 'Mapped'
-                          : slskd?.upnp_error
-                            ? `Unmapped (${slskd.upnp_error})`
-                            : 'Pending'}
-                    </p>
+                              ? 'UPnP unavailable — router did not respond'
+                              : 'UPnP: Pending'}
+                      </p>
+                      {slskd?.upnp_enabled && !slskd?.upnp_mapped && slskd?.upnp_error && (
+                        <button
+                          type="button"
+                          onClick={() => setShowUpnpDetails((v) => !v)}
+                          className="text-[11px] text-muted underline decoration-hairline-strong underline-offset-2 hover:text-ink"
+                        >
+                          {showUpnpDetails ? 'Hide details' : 'Details'}
+                        </button>
+                      )}
+                    </div>
+                    {showUpnpDetails && slskd?.upnp_error && (
+                      <p className="mt-1 rounded-lg border border-amber/25 bg-amber/8 px-2.5 py-1.5 font-mono-spec text-[11px] text-ink-2 break-all">
+                        {slskd.upnp_error}
+                      </p>
+                    )}
                     {slskd?.error && (
                       <p className="mt-1 rounded-lg border border-accent/30 bg-accent/10 px-2.5 py-1.5 font-mono-spec text-[11.5px] text-accent break-all">
                         {slskd.error}
@@ -1118,7 +1136,7 @@ export function SettingsModal() {
                           setNewShareInput('');
                         }
                       }}
-                      placeholder="Folder name (e.g. .incoming, Private)"
+                      placeholder="Folder name (e.g. staging, Private)"
                       className="min-w-0 flex-1 rounded-xl border border-hairline bg-canvas px-3 py-1.5 text-[13px] text-ink focus:border-accent/50 focus:outline-none"
                     />
                     <button
@@ -1361,7 +1379,7 @@ export function SettingsModal() {
                       className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-hairline bg-rail px-3.5 py-2 text-[12.5px] font-medium text-ink-2 hover:bg-hover hover:text-ink"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
-                      Clean Staging (.incoming)
+                      Clean Download Staging
                     </button>
                     {stagingNotice && (
                       <span className="font-mono-spec text-[12px] text-sage">{stagingNotice}</span>
@@ -1446,10 +1464,10 @@ export function SettingsModal() {
                   </div>
                 </div>
 
-                {/* Windows Tray & Notifications */}
+                {/* Desktop Tray & Notifications */}
                 <div className="grid gap-2.5 sm:grid-cols-2">
                   <ToggleRow
-                    label="Start with Windows (System Tray)"
+                    label="Launch on System Startup (Tray)"
                     description="Launch silently minimized in the tray with Axum & slskd running."
                     checked={launchAtStartup}
                     onChange={(checked) => {
@@ -1477,7 +1495,7 @@ export function SettingsModal() {
                   />
                   <ToggleRow
                     label="Desktop Notifications on Import"
-                    description="Show a Windows notification when a downloaded track finishes verifying."
+                    description="Show a desktop notification when a downloaded track finishes verifying."
                     checked={desktopNotif}
                     onChange={(checked) => void handleNotificationToggle(checked)}
                   />

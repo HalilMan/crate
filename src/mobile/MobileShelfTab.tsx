@@ -252,18 +252,24 @@ export function MobileShelfTab({
                 </div>
                 <p className="mt-2 truncate text-[13.5px] font-medium text-ink">{alb.title}</p>
                 <p className="truncate text-[12px] text-ink-2">{alb.artist_name}</p>
-                <div className="mt-1.5 flex items-center gap-2">
-                  <div className="h-1 flex-1 overflow-hidden rounded-full bg-ink/[0.06]">
-                    <div
-                      className={`h-full rounded-full ${incomplete ? 'bg-accent' : 'bg-sage'}`}
-                      style={{ width: `${pct}%` }}
-                    />
+                {incomplete ? (
+                  <div className="mt-1.5 flex items-center gap-2">
+                    <div className="h-1 flex-1 overflow-hidden rounded-full bg-ink/[0.06]">
+                      <div
+                        className="h-full rounded-full bg-accent"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                    <span className="font-mono-spec text-[10.5px] text-ink-2">
+                      {alb.effective_owned_tracks}/{total}
+                    </span>
                   </div>
-                  <span className="font-mono-spec text-[10.5px] text-ink-2">
-                    {alb.effective_owned_tracks}
-                    {total > 0 ? `/${total}` : ''}
-                  </span>
-                </div>
+                ) : (
+                  <p className="mt-1 font-mono-spec text-[10.5px] text-muted">
+                    {alb.effective_owned_tracks}{' '}
+                    {alb.effective_owned_tracks === 1 ? 'track' : 'tracks'}
+                  </p>
+                )}
               </button>
             );
           })}

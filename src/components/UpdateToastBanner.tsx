@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowDownToLine, X } from 'lucide-react';
 import { useUiPrefsStore } from '../state/uiPrefs';
 import { useUpdaterStore } from '../state/updater';
@@ -14,6 +14,18 @@ export function UpdateToastBanner({ onViewUpdate }: { onViewUpdate: () => void }
     (desktopCheck?.available ? desktopCheck.version : null) ||
     androidUpdate?.version ||
     null;
+
+  useEffect(() => {
+    if (
+      !availableVersion ||
+      dismissedForSession ||
+      (skippedVersion && skippedVersion === availableVersion)
+    ) {
+      return;
+    }
+    const timer = window.setTimeout(() => setDismissedForSession(true), 5000);
+    return () => window.clearTimeout(timer);
+  }, [availableVersion, dismissedForSession, skippedVersion]);
 
   if (
     !availableVersion ||

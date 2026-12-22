@@ -355,103 +355,123 @@ export function DeskPage({
       </div>
 
       {/* New Releases Radar */}
-      {(radarReleases.length > 0 || (radar?.followed_artists ?? 0) > 0) && (
-        <section className="space-y-3.5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <Radio className="h-4.5 w-4.5 text-accent" />
-              <div>
-                <h2 className="text-[17px] font-semibold tracking-tight text-ink">
-                  New Drops
-                </h2>
-                <p className="text-[13px] text-ink-2">
-                  Official releases from followed artists in the past 60 days ({radar?.followed_artists ?? 0} followed).
-                </p>
-              </div>
+      {(radarReleases.length > 0 || (radar?.followed_artists ?? 0) > 0) &&
+        (!radarLoading && radarReleases.length === 0 ? (
+          <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hairline bg-rail px-4 py-2.5">
+            <div className="flex min-w-0 items-center gap-2 text-[13px]">
+              <Radio className="h-4 w-4 shrink-0 text-muted" />
+              <span className="font-semibold text-ink">New Drops</span>
+              <span className="truncate text-ink-2">
+                · No new releases in the last 60 days ({radar?.followed_artists ?? 0} followed)
+              </span>
             </div>
             <button
               type="button"
               onClick={() => refreshRadarMut.mutate()}
               disabled={refreshRadarMut.isPending}
-              className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-hairline bg-rail px-3 py-1.5 text-[11.5px] text-ink-2 hover:text-ink disabled:opacity-50"
+              className="crate-press inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-hairline bg-desk px-2.5 py-1 text-[11.5px] text-ink-2 hover:text-ink disabled:opacity-50"
             >
               {refreshRadarMut.isPending ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" />
+                <Loader2 className="h-3 w-3 animate-spin text-accent" />
               ) : (
-                <RefreshCw className="h-3.5 w-3.5" />
+                <RefreshCw className="h-3 w-3" />
               )}
-              Refresh Radar
+              Refresh
             </button>
-          </div>
-
-          {radarLoading ? (
-            <AlbumGridSkeleton
-              count={4}
-              gridClass="grid-cols-2 gap-3.5 sm:grid-cols-4 lg:grid-cols-6"
-            />
-          ) : radarReleases.length === 0 ? (
-            <div className="rounded-xl border border-hairline bg-rail px-5 py-5 text-[13px] text-ink-2">
-              All releases from your followed artists in the last 60 days are already on your Shelf or dismissed.
-            </div>
-          ) : (
-            <div className="flex gap-3.5 overflow-x-auto pb-2">
-              {radarReleases.map((rel) => (
-                <div
-                  key={`${rel.provider}-${rel.id}`}
-                  className="crate-card group relative flex w-44 shrink-0 flex-col rounded-xl border border-hairline bg-rail p-2.5 hover:border-hairline-strong hover:bg-desk"
-                >
-                  <button
-                    type="button"
-                    onClick={() => dismissRadarMut.mutate(rel.id)}
-                    title="Dismiss from New Drops"
-                    className="crate-press absolute right-3.5 top-3.5 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-black/80 text-zinc-300 opacity-0 transition-opacity group-hover:opacity-100 hover:text-white"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onOpenCatalogAlbum(rel.provider, rel.id)}
-                    className="crate-press text-left"
-                  >
-                    <div className="relative aspect-square overflow-hidden rounded-lg bg-desk ring-1 ring-hairline-strong">
-                      {rel.cover_url ? (
-                        <img
-                          src={rel.cover_url}
-                          alt={rel.title}
-                          loading="lazy"
-                          decoding="async"
-                          className="h-full w-full object-cover transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03]"
-                        />
-                      ) : (
-                        <div className="flex h-full w-full items-center justify-center text-muted">
-                          <Disc3 className="h-7 w-7" />
-                        </div>
-                      )}
-                      <span className="absolute left-1.5 bottom-1.5 rounded bg-black/80 px-1.5 py-0.5 font-mono-spec text-[10.5px] uppercase text-[#ff6448] backdrop-blur-md">
-                        {rel.days_ago === 0 ? 'TODAY' : `${rel.days_ago}D AGO`}
-                      </span>
-                      <span className="absolute right-1.5 bottom-1.5 rounded bg-black/80 px-1.5 py-0.5 font-mono-spec text-[10.5px] uppercase text-zinc-300 backdrop-blur-md">
-                        {rel.release_type}
-                      </span>
-                    </div>
-                    <p className="mt-2 truncate text-[13.5px] font-medium text-ink">
-                      {rel.title}
-                    </p>
-                    <p className="truncate text-[12px] text-ink-2">{rel.artist_name}</p>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void grabRadarRelease(rel)}
-                    className="crate-press mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent py-1.5 text-[11px] font-medium text-accent-ink hover:bg-accent/90"
-                  >
-                    <Download className="h-3 w-3" /> Grab
-                  </button>
+          </section>
+        ) : (
+          <section className="space-y-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <Radio className="h-4.5 w-4.5 text-accent" />
+                <div>
+                  <h2 className="text-[17px] font-semibold tracking-tight text-ink">
+                    New Drops
+                  </h2>
+                  <p className="text-[13px] text-ink-2">
+                    Official releases from followed artists in the past 60 days ({radar?.followed_artists ?? 0} followed).
+                  </p>
                 </div>
-              ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => refreshRadarMut.mutate()}
+                disabled={refreshRadarMut.isPending}
+                className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-hairline bg-rail px-3 py-1.5 text-[11.5px] text-ink-2 hover:text-ink disabled:opacity-50"
+              >
+                {refreshRadarMut.isPending ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" />
+                ) : (
+                  <RefreshCw className="h-3.5 w-3.5" />
+                )}
+                Refresh Radar
+              </button>
             </div>
-          )}
-        </section>
-      )}
+
+            {radarLoading ? (
+              <AlbumGridSkeleton
+                count={4}
+                gridClass="grid-cols-2 gap-3.5 sm:grid-cols-4 lg:grid-cols-6"
+              />
+            ) : (
+              <div className="flex gap-3.5 overflow-x-auto pb-2">
+                {radarReleases.map((rel) => (
+                  <div
+                    key={`${rel.provider}-${rel.id}`}
+                    className="crate-card group relative flex w-44 shrink-0 flex-col rounded-xl border border-hairline bg-rail p-2.5 hover:border-hairline-strong hover:bg-desk"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => dismissRadarMut.mutate(rel.id)}
+                      title="Dismiss from New Drops"
+                      className="crate-press absolute right-3.5 top-3.5 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-black/80 text-zinc-300 opacity-0 transition-opacity group-hover:opacity-100 hover:text-white"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onOpenCatalogAlbum(rel.provider, rel.id)}
+                      className="crate-press text-left"
+                    >
+                      <div className="relative aspect-square overflow-hidden rounded-lg bg-desk ring-1 ring-hairline-strong">
+                        {rel.cover_url ? (
+                          <img
+                            src={rel.cover_url}
+                            alt={rel.title}
+                            loading="lazy"
+                            decoding="async"
+                            className="h-full w-full object-cover transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03]"
+                          />
+                        ) : (
+                          <div className="flex h-full w-full items-center justify-center text-muted">
+                            <Disc3 className="h-7 w-7" />
+                          </div>
+                        )}
+                        <span className="absolute left-1.5 bottom-1.5 rounded bg-black/80 px-1.5 py-0.5 font-mono-spec text-[10.5px] uppercase text-[#ff6448] backdrop-blur-md">
+                          {rel.days_ago === 0 ? 'TODAY' : `${rel.days_ago}D AGO`}
+                        </span>
+                        <span className="absolute right-1.5 bottom-1.5 rounded bg-black/80 px-1.5 py-0.5 font-mono-spec text-[10.5px] uppercase text-zinc-300 backdrop-blur-md">
+                          {rel.release_type}
+                        </span>
+                      </div>
+                      <p className="mt-2 truncate text-[13.5px] font-medium text-ink">
+                        {rel.title}
+                      </p>
+                      <p className="truncate text-[12px] text-ink-2">{rel.artist_name}</p>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void grabRadarRelease(rel)}
+                      className="crate-press mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent py-1.5 text-[11px] font-medium text-accent-ink hover:bg-accent/90"
+                    >
+                      <Download className="h-3 w-3" /> Grab
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        ))}
 
       {/* Recently Added to Shelf */}
       <section className="space-y-3.5">
@@ -627,6 +647,7 @@ export function DeskPage({
                       albumJobs={albumJobs}
                       optimisticQueued={!!optimisticKeys[albKey]}
                       variant="card"
+                      hideCount
                       onGrabMissing={() => grabPack(group)}
                     />
                   </div>

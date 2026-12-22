@@ -1,11 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
-  FolderOpen,
   Layers,
   Loader2,
   Maximize2,
@@ -129,19 +128,36 @@ export function TransferDrawer({ open, onClose }: { open: boolean; onClose: () =
   const [filter, setFilter] = useState<StatusFilter>('all');
   const [search, setSearch] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
+  const [viewMenuOpen, setViewMenuOpen] = useState(false);
+  const viewMenuRef = useRef<HTMLDivElement>(null);
   const { data: jobs = [] } = useLiveDownloadJobs();
+
+  useEffect(() => {
+    if (!viewMenuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (viewMenuRef.current && !viewMenuRef.current.contains(e.target as Node)) {
+        setViewMenuOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', onPointerDown);
+    return () => window.removeEventListener('mousedown', onPointerDown);
+  }, [viewMenuOpen]);
 
   useEffect(() => {
     if (!open || tapeDeckPinned) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        onClose();
+        if (viewMenuOpen) {
+          setViewMenuOpen(false);
+        } else {
+          onClose();
+        }
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, tapeDeckPinned, onClose]);
+  }, [open, tapeDeckPinned, viewMenuOpen, onClose]);
 
   const cancelMut = useMutation({
     mutationFn: api.cancelJob,
@@ -347,9 +363,7 @@ export function TransferDrawer({ open, onClose }: { open: boolean; onClose: () =
   if (!open) return null;
 
   const bottomOffsetCls = playerOpen ? 'bottom-[86px]' : 'bottom-14 sm:bottom-3';
-  const heightCls = tapeDeckExpanded
-    ? 'h-[76vh] max-h-[calc(100vh-110px)]'
-    : 'h-[42vh] min-h-[280px] max-h-[calc(100vh-120px)]';
+  const heightCls = tapeDeckExpanded ? 'max-h-[70vh]' : 'max-h-[42vh]';
 
   const renderJobRow = (job: DownloadJob) => {
     const report = parseReport(job);
@@ -448,10 +462,11 @@ export function TransferDrawer({ open, onClose }: { open: boolean; onClose: () =
                 type="button"
                 onClick={() => trashRepickMut.mutate(job.id)}
                 disabled={trashRepickMut.isPending}
-                title="Wrong song? Trash & Pick Another"
+                title="Trash imported file & pick another source"
+                aria-label="Trash imported file and pick another source"
                 className="crate-press rounded p-1 text-amber hover:bg-hover hover:text-accent"
               >
-                <FolderOpen className="h-3 w-3" />
+                <RotateCcw className="h-3 w-3" />
               </button>
             )}
             <button
@@ -760,7 +775,7 @@ export function TransferDrawer({ open, onClose }: { open: boolean; onClose: () =
               disabled={trashRepickMut.isPending}
               className="crate-press inline-flex items-center gap-1.5 rounded-lg border border-amber/35 bg-amber/10 px-2.5 py-1 text-[12px] text-amber hover:bg-amber/20"
             >
-              <FolderOpen className="h-3.5 w-3.5" />
+              <RotateCcw className="h-3.5 w-3.5" />
               Wrong song? Trash &amp; Pick Another
             </button>
           )}
@@ -780,10 +795,10 @@ export function TransferDrawer({ open, onClose }: { open: boolean; onClose: () =
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`crate-modal-in pointer-events-auto mx-auto flex w-full max-w-[1440px] flex-col overflow-hidden rounded-2xl border border-hairline-strong bg-rail/98 shadow-2xl backdrop-blur-xl ${heightCls}`}
+        className={`crate-modal-in pointer-events-auto mx-auto flex w-full max-w-[1440px] flex-col rounded-2xl border border-hairline-strong bg-rail/98 shadow-2xl backdrop-blur-xl ${heightCls}`}
       >
         {/* Top Console Header + Controls */}
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-hairline px-4 py-2.5">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 rounded-t-2xl border-b border-hairline px-4 py-2.5">
           <div className="flex flex-wrap items-center gap-2.5">
             <div className="flex items-center gap-2">
               <TransferTapeIcon className="h-4 w-4 text-accent" />
@@ -816,42 +831,87 @@ export function TransferDrawer({ open, onClose }: { open: boolean; onClose: () =
               />
             </div>
 
-            <button
-              type="button"
-              onClick={() => setTapeDeckFollowActive(!tapeDeckFollowActive)}
-              className={`crate-press rounded-lg border px-2.5 py-1 text-[11.5px] ${
-                tapeDeckFollowActive
-                  ? 'border-accent/40 bg-accent/12 text-ink'
-                  : 'border-hairline bg-desk text-ink-2'
-              }`}
-              title="Keep active downloads pinned above completed jobs"
-            >
-              Follow Active
-            </button>
+            <div ref={viewMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setViewMenuOpen((o) => !o)}
+                aria-expanded={viewMenuOpen}
+                aria-haspopup="menu"
+                title="Row density, Follow Active, and album grouping"
+                className={`crate-press inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11.5px] font-medium ${
+                  viewMenuOpen
+                    ? 'border-accent/45 bg-accent/12 text-ink'
+                    : 'border-hairline bg-desk text-ink-2 hover:bg-hover hover:text-ink'
+                }`}
+              >
+                <SlidersHorizontal className="h-3 w-3" />
+                View
+                <ChevronDown
+                  className={`h-3 w-3 transition-transform ${viewMenuOpen ? 'rotate-180' : ''}`}
+                />
+              </button>
 
-            <button
-              type="button"
-              onClick={() => setTapeDeckGroupByAlbum(!tapeDeckGroupByAlbum)}
-              className={`crate-press inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11.5px] ${
-                tapeDeckGroupByAlbum
-                  ? 'border-accent/40 bg-accent/12 text-ink'
-                  : 'border-hairline bg-desk text-ink-2'
-              }`}
-              title="Group transfers under album headers"
-            >
-              <Layers className="h-3 w-3" /> Group
-            </button>
+              {viewMenuOpen && (
+                <div className="absolute bottom-full right-0 z-30 mb-1.5 w-60 rounded-xl border border-hairline-strong bg-rail p-3 shadow-2xl">
+                  <div className="space-y-2.5">
+                    <div>
+                      <p className="mb-1.5 text-[10.5px] font-medium uppercase tracking-wider text-muted">
+                        Row Density
+                      </p>
+                      <SegmentedControl<TapeDeckDensity>
+                        size="sm"
+                        value={tapeDeckDensity}
+                        onChange={setTapeDeckDensity}
+                        options={[
+                          { value: 'micro', label: 'Micro' },
+                          { value: 'compact', label: 'Compact' },
+                          { value: 'detailed', label: 'Detailed' },
+                        ]}
+                      />
+                    </div>
 
-            <SegmentedControl<TapeDeckDensity>
-              size="sm"
-              value={tapeDeckDensity}
-              onChange={setTapeDeckDensity}
-              options={[
-                { value: 'micro', label: 'Micro' },
-                { value: 'compact', label: 'Compact' },
-                { value: 'detailed', label: 'Detailed' },
-              ]}
-            />
+                    <div className="space-y-1 border-t border-hairline pt-2">
+                      <button
+                        type="button"
+                        onClick={() => setTapeDeckFollowActive(!tapeDeckFollowActive)}
+                        className="crate-press flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-[12px] text-ink hover:bg-desk"
+                      >
+                        <span>Follow Active</span>
+                        <span
+                          className={`rounded px-1.5 py-0.5 font-mono-spec text-[10px] uppercase ${
+                            tapeDeckFollowActive
+                              ? 'bg-accent/15 text-accent'
+                              : 'bg-canvas text-muted'
+                          }`}
+                        >
+                          {tapeDeckFollowActive ? 'On' : 'Off'}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setTapeDeckGroupByAlbum(!tapeDeckGroupByAlbum)}
+                        className="crate-press flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-[12px] text-ink hover:bg-desk"
+                      >
+                        <span className="inline-flex items-center gap-1.5">
+                          <Layers className="h-3.5 w-3.5 text-ink-2" />
+                          Group by Album
+                        </span>
+                        <span
+                          className={`rounded px-1.5 py-0.5 font-mono-spec text-[10px] uppercase ${
+                            tapeDeckGroupByAlbum
+                              ? 'bg-accent/15 text-accent'
+                              : 'bg-canvas text-muted'
+                          }`}
+                        >
+                          {tapeDeckGroupByAlbum ? 'On' : 'Off'}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
 
             <div className="flex items-center gap-1 border-l border-hairline pl-2">
               {counts.suspect > 0 && (
@@ -932,7 +992,7 @@ export function TransferDrawer({ open, onClose }: { open: boolean; onClose: () =
         </div>
 
         {/* Scrollable Body */}
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="min-h-0 flex-auto overflow-y-auto rounded-b-2xl">
           {actionError && (
             <div className="mx-4 mt-3 flex items-center justify-between gap-2 rounded-xl border border-amber/30 bg-amber/10 px-3 py-2 text-[12.5px] text-ink">
               <span>{actionError}</span>

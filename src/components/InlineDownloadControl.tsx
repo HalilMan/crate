@@ -314,6 +314,7 @@ export function InlineAlbumAction({
   optimisticQueued = false,
   missingCount,
   variant = 'card',
+  hideCount = false,
   onGrabMissing,
 }: {
   complete: boolean;
@@ -323,6 +324,7 @@ export function InlineAlbumAction({
   optimisticQueued?: boolean;
   missingCount?: number;
   variant?: 'card' | 'header';
+  hideCount?: boolean;
   onGrabMissing: () => void;
 }) {
   const setDrawerOpen = useDownloadsUiStore((s) => s.setDrawerOpen);
@@ -478,16 +480,18 @@ export function InlineAlbumAction({
   }
 
   return (
-    <div className="flex w-full items-center justify-between gap-2">
-      <span className="text-[12px] text-ink-2">
-        {ownedTracks > 0
-          ? totalTracks > 0
-            ? `${ownedTracks}/${totalTracks}`
-            : `${ownedTracks} OWNED`
-          : totalTracks > 0
-            ? `${totalTracks} TRK`
-            : 'MISSING'}
-      </span>
+    <div className={`flex w-full items-center gap-2 ${hideCount ? 'justify-end' : 'justify-between'}`}>
+      {!hideCount && (
+        <span className="text-[12px] text-ink-2">
+          {ownedTracks > 0
+            ? totalTracks > 0
+              ? `${ownedTracks}/${totalTracks}`
+              : `${ownedTracks} OWNED`
+            : totalTracks > 0
+              ? `${totalTracks} TRK`
+              : 'MISSING'}
+        </span>
+      )}
       <button
         onClick={onGrabMissing}
         className="crate-press inline-flex items-center gap-1.5 rounded-lg border border-accent/35 bg-accent/12 px-3 py-1 text-[12px] font-medium text-accent hover:bg-accent hover:text-accent-ink"

@@ -22,7 +22,7 @@ export const CHANGELOG_RELEASES: ChangelogRelease[] = [
       {
         category: 'Design',
         items: [
-          '4 Surface Themes — Warm Charcoal, Pure OLED Black, Slate Graphite, and Studio Paper Light with WCAG AA contrast across PC and S23 FE',
+          '4 Surface Themes — Warm Charcoal, Pure OLED Black, Slate Graphite, and Studio Paper Light with WCAG AA contrast across desktop and mobile',
           '6 Accent Swatches + custom hex picker with automatic button text contrast',
           'Typography relief — bundled IBM Plex Mono (Soft Tech), Clean Sans, or Classic Mono reserved strictly for specs, codecs, speeds, counts, and paths',
           'UI Density modes (Comfortable / Compact) and toggleable sleeve-art Ambient Cover Glow',
@@ -31,7 +31,7 @@ export const CHANGELOG_RELEASES: ChangelogRelease[] = [
       {
         category: 'New',
         items: [
-          'Left-Rail Pro Settings with 6 organized sections, native Windows folder picker, filename template presets, concurrent transfer limits, minimum peer speed filter, and Blocked/Cooled-Down Peers unblocking',
+          'Left-Rail Pro Settings with 6 organized sections, native folder picker, filename template presets, concurrent transfer limits, minimum peer speed filter, and Blocked/Cooled-Down Peers unblocking',
           'Interactive 4-step Quick Tour and What’s New changelog sheet',
           'Non-intrusive post-launch update toast with View & Install, Later, and Skip This Version',
           'Minimize-to-tray close behavior and optional desktop notifications on verified import',
@@ -42,7 +42,7 @@ export const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
     version: '1.2.0',
     date: 'December 2026',
-    headline: 'Parallel Engine, New Releases Radar & S23 FE Native UX',
+    headline: 'Parallel Engine, New Releases Radar & Android Native UX',
     summary:
       'Multi-worker downloads, cached 320px sleeve thumbnails, editorial Desk hub, New Drops radar, and tactile Android gestures.',
     sections: [
@@ -50,13 +50,13 @@ export const CHANGELOG_RELEASES: ChangelogRelease[] = [
         category: 'Speed & Engine',
         items: [
           'Up to 3 concurrent transfers with atomic job claiming and instant incremental single-file library indexing',
-          'Cached 320px JPEG cover thumbnails under %APPDATA% thumb_cache for faster scrolling on desktop and phone',
+          'Cached 320px JPEG cover thumbnails in app data cache for faster scrolling on desktop and phone',
         ],
       },
       {
         category: 'New',
         items: [
-          'New Releases Radar checking Followed artists for drops within the last 60 days (desktop Desk + S23 FE local notifications)',
+          'New Releases Radar checking Followed artists for drops within the last 60 days (desktop Desk + Android local notifications)',
           'Quick Attention strip, live throughput sparkline, Reveal in Explorer, and 1-click Fix Cover Art',
           'Android swipe-to-retry/remove Deck rows, drag-to-dismiss sheets, and cached offline Shelf browsing',
         ],
