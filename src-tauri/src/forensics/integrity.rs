@@ -5,7 +5,17 @@ use std::io::{Read, SeekFrom};
 use std::path::Path;
 use std::time::{Duration, Instant};
 use symphonia::core::audio::SampleBuffer;
-use symphonia::core::codecs::{DecoderOptions, CODEC_TYPE_NULL};
+use symphonia::core::codecs::{
+    CodecType, DecoderOptions, CODEC_TYPE_AAC, CODEC_TYPE_ALAC, CODEC_TYPE_FLAC, CODEC_TYPE_MP3,
+    CODEC_TYPE_NULL, CODEC_TYPE_OPUS, CODEC_TYPE_PCM_F32BE, CODEC_TYPE_PCM_F32LE,
+    CODEC_TYPE_PCM_F32LE_PLANAR, CODEC_TYPE_PCM_F64BE, CODEC_TYPE_PCM_F64LE,
+    CODEC_TYPE_PCM_F64LE_PLANAR, CODEC_TYPE_PCM_S16BE, CODEC_TYPE_PCM_S16LE,
+    CODEC_TYPE_PCM_S16LE_PLANAR, CODEC_TYPE_PCM_S24BE, CODEC_TYPE_PCM_S24LE,
+    CODEC_TYPE_PCM_S24LE_PLANAR, CODEC_TYPE_PCM_S32BE, CODEC_TYPE_PCM_S32LE,
+    CODEC_TYPE_PCM_S32LE_PLANAR, CODEC_TYPE_PCM_S8, CODEC_TYPE_PCM_U16BE, CODEC_TYPE_PCM_U16LE,
+    CODEC_TYPE_PCM_U24BE, CODEC_TYPE_PCM_U24LE, CODEC_TYPE_PCM_U32BE, CODEC_TYPE_PCM_U32LE,
+    CODEC_TYPE_PCM_U8, CODEC_TYPE_VORBIS,
+};
 use symphonia::core::errors::Error as SymphoniaError;
 use symphonia::core::formats::FormatOptions;
 use symphonia::core::io::MediaSourceStream;
@@ -24,6 +34,47 @@ pub struct DecodedAudio {
     pub lsb_zero_ratio: Option<f64>,
     /// Embedded FLAC STREAMINFO MD5 check (None if non-FLAC or MD5 all zeros)
     pub md5_valid: Option<bool>,
+}
+
+pub(crate) fn canonical_codec_name(codec: CodecType, fallback_ext: &str) -> String {
+    match codec {
+        CODEC_TYPE_FLAC => "flac".to_string(),
+        CODEC_TYPE_ALAC => "alac".to_string(),
+        CODEC_TYPE_MP3 => "mp3".to_string(),
+        CODEC_TYPE_AAC => "aac".to_string(),
+        CODEC_TYPE_VORBIS => "ogg".to_string(),
+        CODEC_TYPE_OPUS => "opus".to_string(),
+        CODEC_TYPE_PCM_S8
+        | CODEC_TYPE_PCM_U8
+        | CODEC_TYPE_PCM_S16LE
+        | CODEC_TYPE_PCM_S16BE
+        | CODEC_TYPE_PCM_S24LE
+        | CODEC_TYPE_PCM_S24BE
+        | CODEC_TYPE_PCM_S32LE
+        | CODEC_TYPE_PCM_S32BE
+        | CODEC_TYPE_PCM_F32LE
+        | CODEC_TYPE_PCM_F32BE
+        | CODEC_TYPE_PCM_F64LE
+        | CODEC_TYPE_PCM_F64BE
+        | CODEC_TYPE_PCM_U16LE
+        | CODEC_TYPE_PCM_U16BE
+        | CODEC_TYPE_PCM_U24LE
+        | CODEC_TYPE_PCM_U24BE
+        | CODEC_TYPE_PCM_U32LE
+        | CODEC_TYPE_PCM_U32BE
+        | CODEC_TYPE_PCM_S16LE_PLANAR
+        | CODEC_TYPE_PCM_S24LE_PLANAR
+        | CODEC_TYPE_PCM_S32LE_PLANAR
+        | CODEC_TYPE_PCM_F32LE_PLANAR
+        | CODEC_TYPE_PCM_F64LE_PLANAR => {
+            if matches!(fallback_ext, "aiff" | "aif") {
+                "aiff".to_string()
+            } else {
+                "wav".to_string()
+            }
+        }
+        _ => fallback_ext.to_string(),
+    }
 }
 
 /// Reads the 16-byte MD5 signature from a FLAC STREAMINFO block if present and non-zero.
@@ -89,6 +140,7 @@ pub fn decode_and_verify_integrity(path: &Path) -> Result<DecodedAudio> {
         .clone();
 
     let track_id = track.id;
+    let detected_codec = canonical_codec_name(track.codec_params.codec, &ext);
     let sample_rate = track.codec_params.sample_rate.unwrap_or(44100);
     let channels = track.codec_params.channels.map(|c| c.count()).unwrap_or(2);
     let bit_depth = track.codec_params.bits_per_sample;
@@ -231,7 +283,7 @@ pub fn decode_and_verify_integrity(path: &Path) -> Result<DecodedAudio> {
     let _ = SeekFrom::Start(0);
 
     Ok(DecodedAudio {
-        codec: ext,
+        codec: detected_codec,
         sample_rate,
         channels,
         bit_depth,
@@ -239,4 +291,54 @@ pub fn decode_and_verify_integrity(path: &Path) -> Result<DecodedAudio> {
         lsb_zero_ratio,
         md5_valid,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    #[test]
+    fn canonical_codec_ignores_spoofed_extension() {
+        assert_eq!(canonical_codec_name(CODEC_TYPE_MP3, "flac"), "mp3");
+        assert_eq!(canonical_codec_name(CODEC_TYPE_AAC, "flac"), "aac");
+        assert_eq!(canonical_codec_name(CODEC_TYPE_VORBIS, "wav"), "ogg");
+        assert_eq!(canonical_codec_name(CODEC_TYPE_FLAC, "flac"), "flac");
+        assert_eq!(canonical_codec_name(CODEC_TYPE_PCM_S16LE, "mp3"), "wav");
+        assert_eq!(canonical_codec_name(CODEC_TYPE_PCM_S16BE, "aiff"), "aiff");
+    }
+
+    #[test]
+    fn decode_derives_codec_from_container_not_filename_extension() {
+        let dir = std::env::temp_dir().join(format!("crate_codec_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let spoofed_path = dir.join("actually_wav.mp3");
+
+        let mut f = File::create(&spoofed_path).unwrap();
+        let samples = vec![0i16; 256];
+        let data_len = (samples.len() * 2) as u32;
+        let riff_len = 36 + data_len;
+        f.write_all(b"RIFF").unwrap();
+        f.write_all(&riff_len.to_le_bytes()).unwrap();
+        f.write_all(b"WAVE").unwrap();
+        f.write_all(b"fmt ").unwrap();
+        f.write_all(&16u32.to_le_bytes()).unwrap();
+        f.write_all(&1u16.to_le_bytes()).unwrap();
+        f.write_all(&1u16.to_le_bytes()).unwrap();
+        f.write_all(&44100u32.to_le_bytes()).unwrap();
+        f.write_all(&(44100u32 * 2).to_le_bytes()).unwrap();
+        f.write_all(&2u16.to_le_bytes()).unwrap();
+        f.write_all(&16u16.to_le_bytes()).unwrap();
+        f.write_all(b"data").unwrap();
+        f.write_all(&data_len.to_le_bytes()).unwrap();
+        for s in samples {
+            f.write_all(&s.to_le_bytes()).unwrap();
+        }
+        drop(f);
+
+        let decoded = decode_and_verify_integrity(&spoofed_path).unwrap();
+        assert_eq!(decoded.codec, "wav");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

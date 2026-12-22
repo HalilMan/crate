@@ -142,6 +142,20 @@ pub fn is_19_8khz_suspect_flac(report: &ForensicsReport) -> bool {
         && report.sample_rate.unwrap_or(44100) <= 48_000
 }
 
+pub fn should_defer_19_8_suspect_for_consensus(
+    report: &ForensicsReport,
+    forensics_mode: &str,
+    explicit_pick: bool,
+    has_more_candidates: bool,
+    same_cutoff_peers: usize,
+) -> bool {
+    forensics_mode.eq_ignore_ascii_case("smart")
+        && !explicit_pick
+        && has_more_candidates
+        && is_19_8khz_suspect_flac(report)
+        && same_cutoff_peers < 2
+}
+
 pub fn apply_smart_19_8_policy(
     report: &mut ForensicsReport,
     forensics_mode: &str,
@@ -1182,6 +1196,8 @@ async fn execute_job_with_candidates(
     let mut last_error: Option<String> = None;
     let mut first_cand_failed_peer: Option<String> = None;
     let mut cutoff_19_8_peers: HashSet<String> = HashSet::new();
+    let mut deferred_19_8_suspect: Option<(RankedCandidate, PathBuf, ForensicsReport, Option<String>)> =
+        None;
 
     for idx in 0..max_tries {
         let cand = candidates[idx].clone();
@@ -1385,18 +1401,28 @@ async fn execute_job_with_candidates(
             let queued_too_long_vs_free =
                 is_queued && has_later_free_slot && started.elapsed() > Duration::from_secs(45);
             let queued_timeout = is_queued && started.elapsed() > Duration::from_secs(90);
+            let handshake_timeout = !is_queued
+                && tf.bytes_transferred == 0
+                && started.elapsed() > Duration::from_secs(45);
             let too_slow = low_speed_since
                 .map(|t| t.elapsed() > Duration::from_secs(30))
                 .unwrap_or(false);
             let stalled_bytes =
                 tf.bytes_transferred > 0 && last_progress_time.elapsed() > Duration::from_secs(30);
 
-            if queued_too_long_vs_free || queued_timeout || too_slow || stalled_bytes {
+            if queued_too_long_vs_free
+                || queued_timeout
+                || handshake_timeout
+                || too_slow
+                || stalled_bytes
+            {
                 if idx == 0 {
                     first_cand_failed_peer = Some(cand.username.clone());
                 }
                 let reason = if queued_too_long_vs_free || queued_timeout {
                     format!("Peer {} queued too long — switching peer", cand.username)
+                } else if handshake_timeout {
+                    format!("Peer {} stuck at 0 bytes (no data) — switching peer", cand.username)
                 } else if too_slow {
                     format!("Peer {} too slow (<20 KB/s) — switching peer", cand.username)
                 } else {
@@ -1429,8 +1455,8 @@ async fn execute_job_with_candidates(
 
         let staging_root = slskd_staging_complete_dir();
         let legacy_root = incoming_dir(Path::new(&cfg.library_path)).join("slskd");
-        let local_dl_path = locate_downloaded_file(&staging_root, &cand.filename)
-            .or_else(|| locate_downloaded_file(&legacy_root, &cand.filename));
+        let local_dl_path = locate_downloaded_file(&staging_root, &cand.filename, cand.size)
+            .or_else(|| locate_downloaded_file(&legacy_root, &cand.filename, cand.size));
         let Some(local_dl_path) = local_dl_path else {
             if idx == 0 {
                 first_cand_failed_peer = Some(cand.username.clone());
@@ -1584,6 +1610,40 @@ async fn execute_job_with_candidates(
                 return Ok(CandidateAttemptOutcome::Continue);
             }
             VerdictKind::Suspect => {
+                if should_defer_19_8_suspect_for_consensus(
+                    &report,
+                    &cfg.forensics_mode,
+                    explicit_pick,
+                    has_more_candidates,
+                    cutoff_19_8_peers.len(),
+                ) {
+                    if deferred_19_8_suspect.is_none() {
+                        deferred_19_8_suspect = Some((
+                            cand.clone(),
+                            local_dl_path.clone(),
+                            report.clone(),
+                            report_json.clone(),
+                        ));
+                    }
+                    update_job_status(
+                        db,
+                        events,
+                        &job.id,
+                        "searching",
+                        0.0,
+                        0,
+                        Some(&cand.username),
+                        Some(&cand.filename),
+                        Some("19.8 kHz cutoff (no MD5) — verifying against a 2nd peer"),
+                    )
+                    .await;
+                    return Ok(CandidateAttemptOutcome::Continue);
+                }
+                if let Some((_, prev_path, _, _)) = deferred_19_8_suspect.take() {
+                    if prev_path != local_dl_path {
+                        let _ = std::fs::remove_file(prev_path);
+                    }
+                }
                 update_job_status(
                     db,
                     events,
@@ -1598,7 +1658,13 @@ async fn execute_job_with_candidates(
                 .await;
                 return Ok(CandidateAttemptOutcome::Return(first_cand_failed_peer.clone()));
             }
-            VerdictKind::Pass => {}
+            VerdictKind::Pass => {
+                if let Some((_, prev_path, _, _)) = deferred_19_8_suspect.take() {
+                    if prev_path != local_dl_path {
+                        let _ = std::fs::remove_file(prev_path);
+                    }
+                }
+            }
         }
 
         // Post-download embedded tag identity gate (before tag_and_import_file overwrites tags)
@@ -1777,6 +1843,36 @@ async fn execute_job_with_candidates(
         }
     }
 
+    if let Some((s_cand, s_path, s_report, s_json)) = deferred_19_8_suspect {
+        let _ = db
+            .run({
+                let id = job.id.clone();
+                let rj = s_json;
+                let sp = s_path.to_string_lossy().to_string();
+                move |conn| {
+                    conn.execute(
+                        "UPDATE download_jobs SET forensics_json = ?2, staging_path = ?3 WHERE id = ?1",
+                        params![id, rj, sp],
+                    )?;
+                    Ok(())
+                }
+            })
+            .await;
+        update_job_status(
+            db,
+            events,
+            &job.id,
+            "needs_review",
+            100.0,
+            0,
+            Some(&s_cand.username),
+            Some(&s_cand.filename),
+            s_report.reason.as_deref(),
+        )
+        .await;
+        return Ok(first_cand_failed_peer);
+    }
+
     update_job_status(
         db,
         events,
@@ -1796,16 +1892,44 @@ async fn execute_job_with_candidates(
     Ok(first_cand_failed_peer)
 }
 
-fn locate_downloaded_file(dl_root: &Path, remote_path: &str) -> Option<PathBuf> {
-    let fname = remote_path.rsplit(['\\', '/']).next()?;
+fn locate_downloaded_file(dl_root: &Path, remote_path: &str, expected_size: i64) -> Option<PathBuf> {
+    let mut parts = remote_path.rsplit(['\\', '/']);
+    let fname = parts.next()?;
+    let remote_parent = parts.next().filter(|s| !s.is_empty());
+
+    let mut best: Option<(bool, bool, Option<std::time::SystemTime>, PathBuf)> = None;
     for entry in walkdir::WalkDir::new(dl_root).into_iter().flatten() {
-        if entry.file_type().is_file() {
-            if entry.file_name().to_string_lossy().eq_ignore_ascii_case(fname) {
-                return Some(entry.into_path());
-            }
+        if !entry.file_type().is_file() {
+            continue;
+        }
+        if !entry.file_name().to_string_lossy().eq_ignore_ascii_case(fname) {
+            continue;
+        }
+        let path = entry.into_path();
+        let parent_match = remote_parent
+            .and_then(|rp| {
+                path.parent()
+                    .and_then(|p| p.file_name())
+                    .map(|n| n.to_string_lossy().eq_ignore_ascii_case(rp))
+            })
+            .unwrap_or(false);
+        let meta = std::fs::metadata(&path).ok();
+        let size_match = expected_size > 0
+            && meta
+                .as_ref()
+                .map(|m| m.len() == expected_size as u64)
+                .unwrap_or(false);
+        let mtime = meta.and_then(|m| m.modified().ok());
+
+        let is_better = match &best {
+            None => true,
+            Some((bp, bs, bm, _)) => (parent_match, size_match, mtime) > (*bp, *bs, *bm),
+        };
+        if is_better {
+            best = Some((parent_match, size_match, mtime, path));
         }
     }
-    None
+    best.map(|(_, _, _, p)| p)
 }
 
 #[cfg(test)]
@@ -2123,6 +2247,38 @@ mod tests {
         let mut r3 = base_report();
         assert!(!apply_smart_19_8_policy(&mut r3, "strict", 3));
         assert_eq!(r3.verdict, VerdictKind::Suspect);
+
+        // Consensus deferral: Smart mode + 1st peer without MD5 + more candidates -> defer to check 2nd peer
+        let mut r4 = base_report();
+        r4.md5_valid = None;
+        assert!(should_defer_19_8_suspect_for_consensus(&r4, "smart", false, true, 1));
+        assert!(!should_defer_19_8_suspect_for_consensus(&r4, "smart", true, true, 1));
+        assert!(!should_defer_19_8_suspect_for_consensus(&r4, "smart", false, false, 1));
+        assert!(!should_defer_19_8_suspect_for_consensus(&r4, "strict", false, true, 1));
+    }
+
+    #[test]
+    fn locate_downloaded_file_prefers_parent_dir_and_size() {
+        let dir = std::env::temp_dir().join(format!("crate_loc_{}", uuid::Uuid::new_v4()));
+        let wrong_dir = dir.join("Other Album");
+        let right_dir = dir.join("Target Album");
+        std::fs::create_dir_all(&wrong_dir).unwrap();
+        std::fs::create_dir_all(&right_dir).unwrap();
+
+        let wrong_file = wrong_dir.join("01 - Intro.flac");
+        let right_file = right_dir.join("01 - Intro.flac");
+        std::fs::write(&wrong_file, vec![0u8; 100]).unwrap();
+        std::fs::write(&right_file, vec![0u8; 250]).unwrap();
+
+        let found = locate_downloaded_file(
+            &dir,
+            "Music\\Artist\\Target Album\\01 - Intro.flac",
+            250,
+        )
+        .unwrap();
+        assert_eq!(found, right_file);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[tokio::test]

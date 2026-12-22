@@ -245,8 +245,8 @@ pub fn rank_search_responses(
                 continue;
             }
             let duration_diff_sec = match (target_duration_ms, f.length) {
-                (Some(tdur_ms), Some(fdur_s)) if tdur_ms > 0 => {
-                    Some(((tdur_ms / 1000) - fdur_s).abs())
+                (Some(tdur_ms), Some(fdur_s)) if tdur_ms > 0 && fdur_s > 0 => {
+                    Some((tdur_ms / 1000).abs_diff(fdur_s).min(i64::MAX as u64) as i64)
                 }
                 _ => None,
             };
@@ -650,6 +650,62 @@ mod tests {
         assert!(!ranked.candidates[0].is_fallback_match);
         assert!(ranked.candidates.iter().any(|c| c.username == "duration_off_peer" && c.is_fallback_match));
         assert!(ranked.candidates.iter().any(|c| c.username == "generic_name_peer" && c.is_fallback_match));
+    }
+
+    #[test]
+    fn zero_or_negative_peer_duration_does_not_force_fallback_or_overflow() {
+        let resps = vec![
+            SlskdSearchResponse {
+                username: "zero_dur_peer".to_string(),
+                has_free_upload_slot: true,
+                queue_length: 0,
+                upload_speed: 2_000_000,
+                files: vec![SlskdFileEntry {
+                    filename: "Music\\Jane Remover\\Beauty Sleep\\01 - Beauty Sleep.flac".to_string(),
+                    size: 25_000_000,
+                    bit_rate: None,
+                    bit_depth: Some(16),
+                    sample_rate: Some(44100),
+                    length: Some(0),
+                    extension: Some("flac".to_string()),
+                    is_locked: false,
+                }],
+                locked_files: vec![],
+            },
+            SlskdSearchResponse {
+                username: "min_i64_dur_peer".to_string(),
+                has_free_upload_slot: true,
+                queue_length: 0,
+                upload_speed: 1_500_000,
+                files: vec![SlskdFileEntry {
+                    filename: "Music\\Jane Remover\\Beauty Sleep\\01 - Beauty Sleep.flac".to_string(),
+                    size: 25_000_000,
+                    bit_rate: None,
+                    bit_depth: Some(16),
+                    sample_rate: Some(44100),
+                    length: Some(i64::MIN),
+                    extension: Some("flac".to_string()),
+                    is_locked: false,
+                }],
+                locked_files: vec![],
+            },
+        ];
+
+        let ranked = rank_search_responses(
+            &resps,
+            Some("Jane Remover"),
+            Some("Beauty Sleep"),
+            Some("Beauty Sleep"),
+            Some(210_000),
+            true,
+            true,
+            &HashMap::new(),
+        );
+        assert_eq!(ranked.candidates.len(), 2);
+        for c in &ranked.candidates {
+            assert_eq!(c.duration_diff_sec, None);
+            assert!(!c.is_fallback_match);
+        }
     }
 
     #[test]
