@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bell, BellRinging, Copy, EyeSlash, FolderOpen, VinylRecord } from '@phosphor-icons/react';
+import { Copy, EyeSlash, FolderOpen, Heart, VinylRecord } from '@phosphor-icons/react';
 import { api } from '../api/client';
 import { isNativeMobile, mediaUrl } from '../state/connection';
 import type { CatalogAlbumResult } from '../api/types';
@@ -199,19 +199,15 @@ export function ArtistDetailPage({
                 <button
                   type="button"
                   onClick={() => patchLocalMut.mutate({ track_discography: !isTracked })}
-                  title="Automatically check for missing albums, EPs & singles by this artist"
+                  title="Follow this artist for new releases & missing discography tracking"
                   className={`crate-press inline-flex h-[28px] items-center gap-1.5 rounded-[6px] px-2.5 text-[12px] font-medium ${
                     isTracked
                       ? 'bg-accent text-accent-ink hover:bg-accent/90'
                       : 'border border-hairline bg-desk text-ink hover:border-hairline-strong hover:bg-hover'
                   }`}
                 >
-                  {isTracked ? (
-                    <BellRinging size={14} weight="fill" />
-                  ) : (
-                    <Bell size={14} weight="regular" />
-                  )}
-                  {isTracked ? 'Following Releases' : 'Follow Releases'}
+                  <Heart size={14} weight={isTracked ? 'fill' : 'regular'} />
+                  {isTracked ? 'Following' : 'Follow'}
                 </button>
                 <button
                   type="button"

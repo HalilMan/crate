@@ -1,11 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Bell,
-  BellRinging as BellRing,
   CheckCircle as CheckCircle2,
   CloudSlash as CloudOff,
   DownloadSimple as Download,
   EyeSlash as EyeOff,
+  Heart,
   LinkSimple as Link2,
   Play,
   SlidersHorizontal,
@@ -490,13 +489,13 @@ export function MobileArtistView({
                   hapticTap();
                   patchMut.mutate({ track_discography: !isTracked });
                 }}
-                className={`crate-press inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] ${
+                className={`crate-press inline-flex h-[28px] items-center gap-1.5 rounded-[6px] px-2.5 text-[12px] font-medium ${
                   isTracked
                     ? 'bg-accent text-accent-ink'
                     : 'border border-hairline bg-desk text-ink'
                 }`}
               >
-                {isTracked ? <BellRing className="h-3.5 w-3.5" /> : <Bell className="h-3.5 w-3.5" />}
+                <Heart size={14} weight={isTracked ? 'fill' : 'regular'} />
                 {isTracked ? 'Following' : 'Follow'}
               </button>
               <button
@@ -505,7 +504,7 @@ export function MobileArtistView({
                   hapticTap();
                   patchMut.mutate({ is_local_only: !isLocalOnly });
                 }}
-                className={`crate-press inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] ${
+                className={`crate-press inline-flex h-[28px] items-center gap-1.5 rounded-[6px] px-2.5 text-[12px] font-medium ${
                   isLocalOnly
                     ? 'border border-amber/40 bg-amber/15 text-amber'
                     : 'border border-hairline bg-desk text-ink-2'

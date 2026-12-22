@@ -3,7 +3,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowCircleUp,
   ArrowsClockwise,
-  Bell,
   Broadcast,
   Check,
   CheckCircle,
@@ -14,6 +13,7 @@ import {
   DownloadSimple,
   EyeSlash,
   FolderOpen,
+  Heart,
   MagnifyingGlass,
   Play,
   Square,
@@ -588,8 +588,8 @@ export function ShelfPage({
                         </span>
                       )}
                       {artist.track_discography && (
-                        <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded border border-white/15 bg-black/80 px-2 py-0.5 font-mono-spec text-[11.5px] uppercase text-zinc-200">
-                          <Bell size={12} weight="regular" />
+                        <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-[4px] border border-white/15 bg-black/80 px-2 py-0.5 font-mono-spec text-[11.5px] uppercase text-zinc-200">
+                          <Heart size={12} weight="fill" />
                           Following
                         </span>
                       )}
