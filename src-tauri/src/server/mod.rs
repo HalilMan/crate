@@ -153,7 +153,17 @@ async fn auth_middleware(State(st): State<AppState>, req: Request, next: Next) -
             .into_response();
     }
 
-    let supplied = extract_bearer_token(req.headers()).or_else(|| extract_query_token(req.uri()));
+    let allow_query_token = path == "/ws"
+        || path.starts_with("/ws/")
+        || path.starts_with("/api/v1/stream/")
+        || path.starts_with("/api/v1/artwork/");
+    let supplied = extract_bearer_token(req.headers()).or_else(|| {
+        if allow_query_token {
+            extract_query_token(req.uri())
+        } else {
+            None
+        }
+    });
     let authorized = supplied
         .as_deref()
         .map(|tok| !expected.is_empty() && constant_time_eq(tok, &expected))
@@ -200,12 +210,17 @@ fn is_allowed_origin(origin: &HeaderValue, cfg: &crate::config::AppConfig) -> bo
     ) {
         return true;
     }
-    if lower.starts_with("http://localhost:")
-        || lower.starts_with("https://localhost:")
-        || lower.starts_with("http://127.0.0.1:")
-        || lower == "http://127.0.0.1"
-    {
-        return true;
+    if let Ok(parsed) = reqwest::Url::parse(&lower) {
+        if matches!(parsed.scheme(), "http" | "https")
+            && matches!(parsed.host_str(), Some("localhost" | "127.0.0.1"))
+            && parsed.username().is_empty()
+            && parsed.password().is_none()
+            && parsed.path() == "/"
+            && parsed.query().is_none()
+            && parsed.fragment().is_none()
+        {
+            return true;
+        }
     }
     if let Some(configured) = extract_origin_root(&cfg.remote_public_url) {
         if lower == configured {
@@ -483,8 +498,8 @@ mod tests {
             .unwrap();
         assert_eq!(res_bearer.status(), StatusCode::OK);
 
-        // Valid query token succeeds (needed for WS / media URLs)
-        let res_query = app
+        // Query token is rejected on standard API routes
+        let res_query_api = app
             .clone()
             .oneshot(req_with_peer(
                 Method::GET,
@@ -494,7 +509,20 @@ mod tests {
             ))
             .await
             .unwrap();
-        assert_eq!(res_query.status(), StatusCode::OK);
+        assert_eq!(res_query_api.status(), StatusCode::UNAUTHORIZED);
+
+        // Query token is allowed on media/artwork/WS routes
+        let res_query_media = app
+            .clone()
+            .oneshot(req_with_peer(
+                Method::GET,
+                "/api/v1/artwork/album/999999?token=0123456789abcdef0123456789abcdef",
+                lo,
+                vec![("forwarded", "for=203.0.113.5;proto=https")],
+            ))
+            .await
+            .unwrap();
+        assert_ne!(res_query_media.status(), StatusCode::UNAUTHORIZED);
 
         // Pairing endpoint must still forbid proxied access even with valid token
         let res_pair_remote = app
@@ -552,5 +580,30 @@ mod tests {
                 .and_then(|v| v.to_str().ok()),
             Some("https://crate.example.com")
         );
+    }
+
+    #[test]
+    fn is_allowed_origin_validates_loopback_ports() {
+        let cfg = AppConfig::default();
+        assert!(is_allowed_origin(
+            &HeaderValue::from_static("http://localhost:5173"),
+            &cfg
+        ));
+        assert!(is_allowed_origin(
+            &HeaderValue::from_static("http://127.0.0.1:8080"),
+            &cfg
+        ));
+        assert!(!is_allowed_origin(
+            &HeaderValue::from_static("http://localhost:evil"),
+            &cfg
+        ));
+        assert!(!is_allowed_origin(
+            &HeaderValue::from_static("http://127.0.0.1:evil"),
+            &cfg
+        ));
+        assert!(!is_allowed_origin(
+            &HeaderValue::from_static("https://evil.example.com"),
+            &cfg
+        ));
     }
 }

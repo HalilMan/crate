@@ -55,6 +55,26 @@ pub fn render_filename_stem(
     }
 }
 
+fn unique_dest_path(dest_dir: &Path, file_stem: &str, ext: &str) -> PathBuf {
+    let base = dest_dir.join(format!("{}.{}", file_stem, ext));
+    if !base.exists() {
+        return base;
+    }
+    let ts = Utc::now().timestamp();
+    let candidate = dest_dir.join(format!("{} ({}).{}", file_stem, ts, ext));
+    if !candidate.exists() {
+        return candidate;
+    }
+    let mut counter: u32 = 1;
+    loop {
+        let next = dest_dir.join(format!("{} ({}-{}).{}", file_stem, ts, counter, ext));
+        if !next.exists() {
+            return next;
+        }
+        counter += 1;
+    }
+}
+
 pub struct ImportMetadata {
     pub artist: String,
     pub album: String,
@@ -151,7 +171,30 @@ pub async fn tag_and_import_file(
     })
     .await??;
 
-    // 2. If opt-in upgrade, safely move old file to .trash (keeping any .lrc/.elrc sidecars untouched!)
+    // 2. Build clean Noctis-compatible path and atomically move from .incoming -> Library FIRST
+    let artist_dir_name = resolve_existing_artist_dir(&lib_root, &meta.artist);
+    let album_dir_name = sanitize_windows_component(&meta.album);
+    let file_stem = render_filename_stem(
+        &cfg.filename_template,
+        &meta.artist,
+        &meta.album,
+        &meta.title,
+        meta.track_number,
+        meta.disc_number,
+    );
+
+    let dest_dir = lib_root.join(artist_dir_name).join(album_dir_name);
+    std::fs::create_dir_all(&dest_dir).context("create destination album directory")?;
+    let dest_file = unique_dest_path(&dest_dir, &file_stem, &ext);
+
+    if std::fs::rename(staging_file, &dest_file).is_err() {
+        // Cross-device fallback (copy then remove staging)
+        std::fs::copy(staging_file, &dest_file).context("copy staging file to library")?;
+        let _ = std::fs::remove_file(staging_file);
+    }
+
+    // 3. Only after the new file is safely placed, move any replaced old file to .trash
+    //    (keeping any .lrc/.elrc sidecars untouched!).
     if let Some(old_id) = meta.replace_local_track_id {
         let old_path_opt: Option<String> = db
             .run(move |conn| {
@@ -166,7 +209,7 @@ pub async fn tag_and_import_file(
 
         if let Some(old_path_str) = old_path_opt {
             let old_path = PathBuf::from(&old_path_str);
-            if old_path.exists() {
+            if old_path.exists() && old_path != dest_file {
                 let tdir = trash_dir(&lib_root);
                 std::fs::create_dir_all(&tdir)?;
                 let fname = old_path
@@ -178,31 +221,6 @@ pub async fn tag_and_import_file(
                     .context("move replaced file to .trash")?;
             }
         }
-    }
-
-    // 3. Build clean Noctis-compatible path and atomically move from .incoming -> Library
-    let artist_dir_name = resolve_existing_artist_dir(&lib_root, &meta.artist);
-    let album_dir_name = sanitize_windows_component(&meta.album);
-    let file_stem = render_filename_stem(
-        &cfg.filename_template,
-        &meta.artist,
-        &meta.album,
-        &meta.title,
-        meta.track_number,
-        meta.disc_number,
-    );
-
-    let dest_dir = lib_root.join(artist_dir_name).join(album_dir_name);
-    std::fs::create_dir_all(&dest_dir).context("create destination album directory")?;
-    let mut dest_file = dest_dir.join(format!("{}.{}", file_stem, ext));
-    if dest_file.exists() {
-        dest_file = dest_dir.join(format!("{} ({}).{}", file_stem, Utc::now().timestamp(), ext));
-    }
-
-    if let Err(_) = std::fs::rename(staging_file, &dest_file) {
-        // Cross-device fallback (copy then remove staging)
-        std::fs::copy(staging_file, &dest_file).context("copy staging file to library")?;
-        let _ = std::fs::remove_file(staging_file);
     }
 
     Ok(dest_file)
@@ -341,5 +359,24 @@ mod tests {
             render_filename_stem("{title}", "Artist", "Album", "Solo: Cut?", Some(2), None),
             "Solo Cut"
         );
+    }
+
+    #[test]
+    fn unique_dest_path_avoids_same_second_collisions() {
+        let dir = std::env::temp_dir().join(format!("mm_uniq_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let p1 = unique_dest_path(&dir, "01 - Track", "flac");
+        std::fs::write(&p1, b"a").unwrap();
+
+        let p2 = unique_dest_path(&dir, "01 - Track", "flac");
+        assert_ne!(p1, p2);
+        std::fs::write(&p2, b"b").unwrap();
+
+        let p3 = unique_dest_path(&dir, "01 - Track", "flac");
+        assert_ne!(p1, p3);
+        assert_ne!(p2, p3);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

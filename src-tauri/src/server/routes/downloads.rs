@@ -695,6 +695,15 @@ pub async fn approve_all_suspect_jobs(
     Ok(Json(serde_json::json!({ "approved": approved, "failed": errors })))
 }
 
+fn move_file_to_trash(fp: &std::path::Path, trash_dest: &std::path::Path) -> std::io::Result<()> {
+    if std::fs::rename(fp, trash_dest).is_ok() {
+        return Ok(());
+    }
+    std::fs::copy(fp, trash_dest)?;
+    std::fs::remove_file(fp)?;
+    Ok(())
+}
+
 pub async fn trash_and_repick_job(
     State(st): State<AppState>,
     Path(id): Path<String>,
@@ -742,9 +751,17 @@ pub async fn trash_and_repick_job(
                 .map(|n| n.to_string_lossy().to_string())
                 .unwrap_or_else(|| "trashed_import.bin".to_string());
             let trash_dest = tdir.join(format!("{}_{}", Utc::now().timestamp(), fname));
-            if std::fs::rename(&fp, &trash_dest).is_err() {
-                let _ = std::fs::copy(&fp, &trash_dest);
-                let _ = std::fs::remove_file(&fp);
+            if let Err(e) = move_file_to_trash(&fp, &trash_dest) {
+                tracing::warn!(
+                    "Failed to move {:?} to trash {:?}: {}",
+                    fp,
+                    trash_dest,
+                    e
+                );
+                return Err(ApiError(anyhow::anyhow!(
+                    "Failed to move imported file to .trash: {}",
+                    e
+                )));
             }
         }
         let fp_db = fp_str.clone();
@@ -1073,4 +1090,28 @@ pub async fn reset_all_peer_reputations(
         })
         .await?;
     Ok(Json(serde_json::json!({ "ok": true, "removed": removed })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn move_file_to_trash_preserves_source_if_copy_fails() {
+        let dir = std::env::temp_dir().join(format!("mm_trash_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let src = dir.join("song.flac");
+        std::fs::write(&src, b"keep-me").unwrap();
+
+        let bad_dest = dir.join("nonexistent_dir").join("song.flac");
+        assert!(move_file_to_trash(&src, &bad_dest).is_err());
+        assert!(src.exists(), "source file must remain if trash move/copy fails");
+
+        let ok_dest = dir.join("trashed.flac");
+        assert!(move_file_to_trash(&src, &ok_dest).is_ok());
+        assert!(!src.exists());
+        assert!(ok_dest.exists());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

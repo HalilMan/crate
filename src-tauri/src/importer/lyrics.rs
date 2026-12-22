@@ -1,7 +1,9 @@
 use reqwest::Client;
 use serde::Deserialize;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
+use tokio::io::AsyncWriteExt;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -113,18 +115,56 @@ pub async fn fetch_and_save_lyrics_if_missing(
         return false;
     };
 
-    if lrc_path.exists() || elrc_path.exists() {
+    if elrc_path.exists() {
         return false;
     }
 
-    match tokio::fs::write(&lrc_path, content).await {
-        Ok(()) => {
-            tracing::info!("Saved LRCLIB lyrics to {:?}", lrc_path);
-            true
-        }
+    write_lyrics_if_new(&lrc_path, &content).await
+}
+
+async fn write_lyrics_if_new(lrc_path: &Path, content: &str) -> bool {
+    match tokio::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(lrc_path)
+        .await
+    {
+        Ok(mut f) => match f.write_all(content.as_bytes()).await {
+            Ok(()) => {
+                tracing::info!("Saved LRCLIB lyrics to {:?}", lrc_path);
+                true
+            }
+            Err(e) => {
+                tracing::debug!("Failed writing lyrics file {:?}: {}", lrc_path, e);
+                false
+            }
+        },
+        Err(e) if e.kind() == ErrorKind::AlreadyExists => false,
         Err(e) => {
-            tracing::debug!("Failed writing lyrics file {:?}: {}", lrc_path, e);
+            tracing::debug!("Failed creating lyrics file {:?}: {}", lrc_path, e);
             false
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn write_lyrics_if_new_does_not_overwrite_existing_file() {
+        let dir = std::env::temp_dir().join(format!("mm_lyrics_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let lrc = dir.join("track.lrc");
+        std::fs::write(&lrc, b"[00:01.00] existing").unwrap();
+
+        assert!(!write_lyrics_if_new(&lrc, "[00:01.00] new").await);
+        assert_eq!(std::fs::read_to_string(&lrc).unwrap(), "[00:01.00] existing");
+
+        let lrc2 = dir.join("fresh.lrc");
+        assert!(write_lyrics_if_new(&lrc2, "[00:02.00] fresh").await);
+        assert_eq!(std::fs::read_to_string(&lrc2).unwrap(), "[00:02.00] fresh");
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
