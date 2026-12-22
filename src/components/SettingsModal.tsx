@@ -621,7 +621,7 @@ export function SettingsModal() {
                     })}
                   </div>
                   <p className="mt-2 text-[11px] text-muted">
-                    On Windows, the installer and pinned shortcut icons stay on the default Classic Crimson icon.
+                    On Windows, updates the window, tray, taskbar button, and Start Menu shortcuts live; the static installer/exe icon stays on the default until a new build.
                   </p>
                 </div>
 

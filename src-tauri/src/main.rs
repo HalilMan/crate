@@ -108,6 +108,103 @@ fn app_icon_tray_bytes(variant: &str) -> &'static [u8] {
     }
 }
 
+pub(crate) fn app_icon_file_name(variant: &str) -> &'static str {
+    match config::normalize_app_icon(variant) {
+        "icon2" => "icon2.ico",
+        "icon3" => "icon3.ico",
+        "icon4" => "icon4.ico",
+        _ => "icon1.ico",
+    }
+}
+
+#[cfg(windows)]
+fn app_icon_ico_bytes(variant: &str) -> &'static [u8] {
+    match config::normalize_app_icon(variant) {
+        "icon2" => include_bytes!("../icons/variants/icon2.ico"),
+        "icon3" => include_bytes!("../icons/variants/icon3.ico"),
+        "icon4" => include_bytes!("../icons/variants/icon4.ico"),
+        _ => include_bytes!("../icons/variants/icon1.ico"),
+    }
+}
+
+#[cfg(windows)]
+fn sync_windows_icon_files() -> Option<std::path::PathBuf> {
+    let dir = config::app_data_dir().join("icons");
+    if let Err(err) = std::fs::create_dir_all(&dir) {
+        tracing::warn!("Failed to create persistent icons dir: {}", err);
+        return None;
+    }
+    for id in ["icon1", "icon2", "icon3", "icon4"] {
+        let dest = dir.join(app_icon_file_name(id));
+        let bytes = app_icon_ico_bytes(id);
+        let needs_write = match std::fs::metadata(&dest) {
+            Ok(meta) => meta.len() != bytes.len() as u64,
+            Err(_) => true,
+        };
+        if needs_write {
+            if let Err(err) = std::fs::write(&dest, bytes) {
+                tracing::warn!("Failed to write icon variant {:?}: {}", dest, err);
+            }
+        }
+    }
+    Some(dir)
+}
+
+#[cfg(windows)]
+fn update_windows_shortcuts_and_refresh(variant: &str) {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+    let Some(dir) = sync_windows_icon_files() else {
+        return;
+    };
+    let target_ico = dir.join(app_icon_file_name(variant));
+    let target_loc = format!("{},0", target_ico.to_string_lossy().replace('\'', "''"));
+
+    let ps_script = format!(
+        r#"$ErrorActionPreference = 'SilentlyContinue'
+$targetLoc = '{target_loc}'
+$roots = @(
+    @{{ Path = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'; Recurse = $true }},
+    @{{ Path = Join-Path $env:APPDATA 'Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar'; Recurse = $false }},
+    @{{ Path = Join-Path $env:USERPROFILE 'Desktop'; Recurse = $false }}
+)
+$shell = New-Object -ComObject WScript.Shell
+$changed = $false
+foreach ($r in $roots) {{
+    if (Test-Path -LiteralPath $r.Path) {{
+        $items = if ($r.Recurse) {{
+            Get-ChildItem -LiteralPath $r.Path -Filter 'Crate*.lnk' -Recurse -File
+        }} else {{
+            Get-ChildItem -LiteralPath $r.Path -Filter 'Crate*.lnk' -File
+        }}
+        foreach ($f in $items) {{
+            try {{
+                $sc = $shell.CreateShortcut($f.FullName)
+                if ($sc.IconLocation -ne $targetLoc) {{
+                    $sc.IconLocation = $targetLoc
+                    $sc.Save()
+                    $changed = $true
+                }}
+            }} catch {{}}
+        }}
+    }}
+}}
+if ($changed) {{
+    Add-Type -Namespace CrateShell -Name Native -MemberDefinition '[DllImport("shell32.dll")] public static extern void SHChangeNotify(int wEventId, uint uFlags, IntPtr dwItem1, IntPtr dwItem2);'
+    [CrateShell.Native]::SHChangeNotify(0x08000000, 0x0000, [IntPtr]::Zero, [IntPtr]::Zero)
+    if (Get-Command 'ie4uinit.exe' -ErrorAction SilentlyContinue) {{
+        Start-Process -FilePath 'ie4uinit.exe' -ArgumentList '-show' -WindowStyle Hidden
+    }}
+}}"#
+    );
+
+    let _ = std::process::Command::new("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", &ps_script])
+        .creation_flags(CREATE_NO_WINDOW)
+        .status();
+}
+
 pub(crate) fn apply_app_icon(app: &tauri::AppHandle, variant: &str) {
     if let Some(win) = app.get_webview_window("main") {
         if let Ok(img) = tauri::image::Image::from_bytes(app_icon_window_bytes(variant)) {
@@ -122,6 +219,13 @@ pub(crate) fn apply_app_icon(app: &tauri::AppHandle, variant: &str) {
                 tracing::warn!("Failed to update tray icon: {}", err);
             }
         }
+    }
+    #[cfg(windows)]
+    {
+        let owned = variant.to_string();
+        std::thread::spawn(move || {
+            update_windows_shortcuts_and_refresh(&owned);
+        });
     }
 }
 
@@ -321,6 +425,14 @@ fn main() {
 
             win_builder.build()?;
 
+            #[cfg(windows)]
+            {
+                let startup_icon = cfg.app_icon.clone();
+                std::thread::spawn(move || {
+                    update_windows_shortcuts_and_refresh(&startup_icon);
+                });
+            }
+
             Ok(())
         })
         .on_window_event(move |window, event| match event {
@@ -348,4 +460,19 @@ fn main() {
         })
         .run(tauri::generate_context!())
         .expect("error running tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::app_icon_file_name;
+
+    #[test]
+    fn maps_icon_variants_to_ico_filenames() {
+        assert_eq!(app_icon_file_name("icon1"), "icon1.ico");
+        assert_eq!(app_icon_file_name("icon2"), "icon2.ico");
+        assert_eq!(app_icon_file_name("icon3"), "icon3.ico");
+        assert_eq!(app_icon_file_name("icon4"), "icon4.ico");
+        assert_eq!(app_icon_file_name("ICON2"), "icon2.ico");
+        assert_eq!(app_icon_file_name("unknown"), "icon1.ico");
+    }
 }
