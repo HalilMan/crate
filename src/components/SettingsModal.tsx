@@ -32,17 +32,12 @@ import {
 import { api } from '../api/client';
 import { formatSpeed } from '../state/downloadsUi';
 import {
-  ACCENT_PRESETS,
-  SPEC_FONT_OPTIONS,
   SURFACE_THEMES,
   UI_ZOOM_STEPS,
-  normalizeHexColor,
   useUiPrefsStore,
   type CardSize,
-  type GrainLevel,
   type SettingsTab,
   type ShelfViewMode,
-  type SpecFontStyle,
   type UiDensity,
   type UiZoom,
 } from '../state/uiPrefs';
@@ -83,18 +78,10 @@ export function SettingsModal() {
     setSettingsTab,
     theme,
     setTheme,
-    accentColor,
-    setAccentColor,
-    specFontStyle,
-    setSpecFontStyle,
     uiDensity,
     setUiDensity,
-    ambientGlow,
-    setAmbientGlow,
     uiZoom,
     setUiZoom,
-    grain,
-    setGrain,
     defaultShelfView,
     setDefaultShelfView,
     cardSize,
@@ -139,7 +126,6 @@ export function SettingsModal() {
   } = useUpdaterStore();
 
   // Form states synced from settings
-  const [hexInput, setHexInput] = useState(accentColor);
   const [libraryPath, setLibraryPath] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -184,10 +170,6 @@ export function SettingsModal() {
   }, []);
 
   const displayVersion = updateInfo?.current_version || appVersion;
-
-  useEffect(() => {
-    setHexInput(accentColor);
-  }, [accentColor]);
 
   useEffect(() => {
     if (!settings) return;
@@ -462,24 +444,24 @@ export function SettingsModal() {
   return (
     <div
       onClick={closeSettings}
-      className="crate-backdrop-in fixed inset-0 z-[70] flex items-center justify-center overflow-hidden bg-black/75 p-3 sm:p-6 backdrop-blur-sm"
+      className="crate-backdrop-in fixed inset-0 z-[70] flex items-center justify-center overflow-hidden bg-black/65 p-3 sm:p-6"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="crate-modal-in flex max-h-full min-h-0 w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-hairline-strong bg-rail shadow-2xl"
+        className="crate-modal-in flex max-h-full min-h-0 w-full max-w-4xl flex-col overflow-hidden rounded-[8px] border border-hairline-strong bg-rail shadow-2xl"
       >
         {/* Top bar */}
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-hairline px-5 py-3.5">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-hairline px-5 py-3">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-hairline bg-desk text-ink-2">
-              <RotaryDialIcon className="h-4 w-4" />
+            <div className="flex h-7 w-7 items-center justify-center rounded-[6px] border border-hairline bg-desk text-ink-2">
+              <RotaryDialIcon className="h-3.5 w-3.5" />
             </div>
             <div>
-              <h2 className="text-[17px] font-semibold tracking-[-0.02em] text-ink">
+              <h2 className="text-[16px] font-semibold tracking-[-0.015em] text-ink">
                 Crate Settings
               </h2>
               <p className="text-[12px] text-muted">
-                Theme engine, transfers, Soulseek shares, remote pairing &amp; system
+                Surface theme, transfers, Soulseek shares, remote pairing &amp; system
               </p>
             </div>
           </div>
@@ -487,10 +469,10 @@ export function SettingsModal() {
           <button
             type="button"
             onClick={closeSettings}
-            className="crate-press rounded-lg p-1.5 text-ink-2 hover:bg-hover hover:text-ink"
+            className="crate-press flex h-7 w-7 items-center justify-center rounded-[6px] text-ink-2 hover:bg-hover hover:text-ink"
             aria-label="Close settings"
           >
-            <X className="h-4.5 w-4.5" />
+            <X strokeWidth={1.5} className="h-4 w-4" />
           </button>
         </div>
 
@@ -499,7 +481,7 @@ export function SettingsModal() {
           {/* Left Rail (horizontal chips on narrow screens) */}
           <nav
             aria-label="Settings sections"
-            className="flex shrink-0 gap-1 overflow-x-auto border-b border-hairline bg-canvas/55 p-2.5 md:w-56 md:flex-col md:border-r md:border-b-0 md:p-3"
+            className="flex shrink-0 gap-1 overflow-x-auto border-b border-hairline bg-canvas p-2.5 md:w-56 md:flex-col md:border-r md:border-b-0 md:p-3"
           >
             {navItems.map(({ id, label, icon: Icon, badge }) => {
               const active = settingsTab === id;
@@ -508,19 +490,19 @@ export function SettingsModal() {
                   key={id}
                   type="button"
                   onClick={() => setSettingsTab(id)}
-                  className={`crate-press flex shrink-0 items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-[13px] font-medium transition-colors ${
+                  className={`crate-press flex h-[34px] shrink-0 items-center justify-between gap-2 rounded-[6px] border px-3 text-left text-[13px] font-medium transition-colors ${
                     active
-                      ? 'border-accent/30 bg-accent/15 text-accent'
+                      ? 'border-accent/35 bg-accent/15 text-accent'
                       : 'border-transparent text-ink-2 hover:bg-hover hover:text-ink'
                   }`}
                 >
                   <span className="flex items-center gap-2.5 whitespace-nowrap">
-                    <Icon className="h-4 w-4 shrink-0" />
+                    <Icon strokeWidth={1.5} className="h-4 w-4 shrink-0" />
                     <span>{label}</span>
                   </span>
                   {badge ? (
                     <span
-                      className={`rounded-md px-1.5 py-0.5 font-mono-spec text-[10.5px] leading-none ${
+                      className={`rounded-[4px] px-1.5 py-0.5 font-mono-spec text-[10.5px] leading-none ${
                         active
                           ? 'bg-accent/20 text-accent'
                           : 'bg-status-lossy/15 text-status-lossy'
@@ -540,11 +522,11 @@ export function SettingsModal() {
             {settingsTab === 'appearance' && (
               <div className="space-y-6">
                 <div>
-                  <h3 className="text-[14.5px] font-semibold text-ink">Surface Theme</h3>
-                  <p className="mt-0.5 text-[12.5px] text-ink-2">
-                    Stored per device so desktop and mobile can run independent themes.
+                  <h3 className="text-[14px] font-semibold text-ink">Surface Theme</h3>
+                  <p className="mt-0.5 text-[12px] text-ink-2">
+                    Calibrated surface layers, borders, and signal accent stored per device.
                   </p>
-                  <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                  <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                     {SURFACE_THEMES.map((t) => {
                       const active = theme === t.id;
                       return (
@@ -552,15 +534,15 @@ export function SettingsModal() {
                           key={t.id}
                           type="button"
                           onClick={() => setTheme(t.id)}
-                          className={`crate-press flex flex-col rounded-xl border p-2.5 text-left transition-all ${
+                          className={`crate-press flex flex-col rounded-[8px] border p-2.5 text-left transition-colors ${
                             active
-                              ? 'border-accent bg-accent/10 ring-1 ring-accent/40'
+                              ? 'border-accent bg-accent/10 ring-1 ring-accent/35'
                               : 'border-hairline bg-desk hover:border-hairline-strong'
                           }`}
                         >
-                          {/* Miniature hardware window preview */}
+                          {/* Miniature hardware chassis preview */}
                           <div
-                            className="mb-2 flex h-11 w-full overflow-hidden rounded-lg border border-black/15"
+                            className="mb-2 flex h-11 w-full overflow-hidden rounded-[6px] border border-black/20"
                             style={{ backgroundColor: t.canvas }}
                           >
                             <div
@@ -569,17 +551,17 @@ export function SettingsModal() {
                             />
                             <div className="flex flex-1 flex-col justify-between p-1.5">
                               <div
-                                className="h-1.5 w-8 rounded-full opacity-80"
+                                className="h-1.5 w-8 rounded-[2px] opacity-80"
                                 style={{ backgroundColor: t.ink }}
                               />
                               <div className="flex items-center gap-1">
                                 <span
-                                  className="h-2.5 flex-1 rounded"
+                                  className="h-2.5 flex-1 rounded-[2px]"
                                   style={{ backgroundColor: t.desk }}
                                 />
                                 <span
-                                  className="h-2.5 w-2.5 rounded-full"
-                                  style={{ backgroundColor: accentColor }}
+                                  className="h-2.5 w-2.5 rounded-[2px]"
+                                  style={{ backgroundColor: t.accent }}
                                 />
                               </div>
                             </div>
@@ -592,97 +574,9 @@ export function SettingsModal() {
                   </div>
                 </div>
 
-                <div>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <h3 className="text-[14.5px] font-semibold text-ink">Accent Swatch</h3>
-                      <p className="mt-0.5 text-[12.5px] text-ink-2">
-                        Pick a preset or enter any custom hex; foreground ink auto-adapts.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setAccentColor('#e8482c')}
-                      className="text-[12px] font-medium text-ink-2 hover:text-ink"
-                    >
-                      Reset default
-                    </button>
-                  </div>
-                  <div className="mt-3 flex flex-wrap items-center gap-2.5">
-                    {ACCENT_PRESETS.map((sw) => {
-                      const active = accentColor.toLowerCase() === sw.hex;
-                      return (
-                        <button
-                          key={sw.id}
-                          type="button"
-                          onClick={() => setAccentColor(sw.hex)}
-                          className={`crate-press inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-[12px] font-medium ${
-                            active
-                              ? 'border-accent bg-accent/12 text-ink'
-                              : 'border-hairline bg-desk text-ink-2 hover:text-ink'
-                          }`}
-                        >
-                          <span
-                            className="h-3.5 w-3.5 rounded-full border border-black/20"
-                            style={{ backgroundColor: sw.hex }}
-                          />
-                          <span>{sw.label}</span>
-                        </button>
-                      );
-                    })}
-
-                    <div className="flex items-center gap-1.5 rounded-xl border border-hairline bg-canvas px-2.5 py-1">
-                      <input
-                        type="color"
-                        value={accentColor}
-                        onChange={(e) => setAccentColor(e.target.value)}
-                        aria-label="Custom accent color picker"
-                        className="h-5 w-5 cursor-pointer rounded border-0 bg-transparent p-0"
-                      />
-                      <input
-                        value={hexInput}
-                        onChange={(e) => {
-                          setHexInput(e.target.value);
-                          const norm = normalizeHexColor(e.target.value);
-                          if (norm) setAccentColor(norm);
-                        }}
-                        placeholder="#e8482c"
-                        className="w-20 bg-transparent font-mono-spec text-[12px] text-ink focus:outline-none"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div>
-                  <h3 className="text-[14.5px] font-semibold text-ink">Spec Font Style</h3>
-                  <p className="mt-0.5 text-[12.5px] text-ink-2">
-                    Controls font family used strictly for codecs, speeds, counts, and paths.
-                  </p>
-                  <div className="mt-3 grid gap-2 sm:grid-cols-3">
-                    {SPEC_FONT_OPTIONS.map((opt) => {
-                      const active = specFontStyle === opt.id;
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => setSpecFontStyle(opt.id as SpecFontStyle)}
-                          className={`crate-press rounded-xl border p-3 text-left ${
-                            active
-                              ? 'border-accent bg-accent/12 text-ink'
-                              : 'border-hairline bg-desk text-ink-2 hover:text-ink'
-                          }`}
-                        >
-                          <p className="text-[12.5px] font-semibold text-ink">{opt.label}</p>
-                          <p className="mt-1 text-[11.5px] text-muted">{opt.description}</p>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
-                    <h3 className="text-[14px] font-semibold text-ink">UI Zoom</h3>
+                    <h3 className="text-[13.5px] font-semibold text-ink">UI Zoom</h3>
                     <p className="mt-0.5 text-[12px] text-ink-2">
                       Scales interface text &amp; spacing.
                     </p>
@@ -700,7 +594,7 @@ export function SettingsModal() {
                   </div>
 
                   <div>
-                    <h3 className="text-[14px] font-semibold text-ink">UI Density</h3>
+                    <h3 className="text-[13.5px] font-semibold text-ink">UI Density</h3>
                     <p className="mt-0.5 text-[12px] text-ink-2">Tightens track rows &amp; lists.</p>
                     <div className="mt-2">
                       <SegmentedControl<UiDensity>
@@ -716,23 +610,7 @@ export function SettingsModal() {
                   </div>
                 </div>
 
-                <div className="grid gap-4 sm:grid-cols-3">
-                  <div>
-                    <h3 className="text-[13.5px] font-semibold text-ink">Surface Grain</h3>
-                    <div className="mt-2">
-                      <SegmentedControl<GrainLevel>
-                        size="sm"
-                        value={grain}
-                        onChange={setGrain}
-                        options={[
-                          { value: 'off', label: 'Off' },
-                          { value: 'subtle', label: 'Subtle' },
-                          { value: 'tactile', label: 'Tactile' },
-                        ]}
-                      />
-                    </div>
-                  </div>
-
+                <div className="grid gap-4 sm:grid-cols-2">
                   <div>
                     <h3 className="text-[13.5px] font-semibold text-ink">Card Size</h3>
                     <div className="mt-2">
@@ -765,16 +643,10 @@ export function SettingsModal() {
                   </div>
                 </div>
 
-                <div className="grid gap-2.5 sm:grid-cols-2">
-                  <ToggleRow
-                    label="Ambient Cover Glow"
-                    description="Tint album and artist headers softly from cover art colors."
-                    checked={ambientGlow}
-                    onChange={setAmbientGlow}
-                  />
+                <div>
                   <ToggleRow
                     label="Reduce Motion"
-                    description="Disable view transitions, hover lifts, and skeleton shimmer."
+                    description="Disable view transitions and skeleton shimmer."
                     checked={reduceMotion}
                     onChange={setReduceMotion}
                   />

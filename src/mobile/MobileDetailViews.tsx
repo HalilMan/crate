@@ -16,8 +16,6 @@ import type { DownloadJob, ForensicsReport } from '../api/types';
 import { usePlayerStore } from '../components/MiniPlayerBar';
 import { QualityBadge } from '../components/QualityBadge';
 import { SkeletonBox, TrackListSkeleton } from '../components/Skeletons';
-import { useAmbientArtworkColor } from '../lib/artworkColor';
-import { useUiPrefsStore } from '../state/uiPrefs';
 import { mediaUrl, useConnectionStore } from '../state/connection';
 import {
   findJobForTrack,
@@ -94,8 +92,6 @@ export function MobileAlbumView({
   const coverSrc =
     catAlbum?.cover_url ??
     (effectiveLocalId ? mediaUrl(`/api/v1/artwork/album/${effectiveLocalId}`) : null);
-  const ambientGlow = useUiPrefsStore((s) => s.ambientGlow);
-  const albumAmbientRgb = useAmbientArtworkColor(coverSrc);
 
   const handleGrabMissing = async () => {
     const targets = missingTracks.length ? missingTracks : catTracks;
@@ -131,17 +127,8 @@ export function MobileAlbumView({
 
   return (
     <div className="space-y-4">
-      <div
-        className="flex gap-3.5 rounded-2xl border border-hairline bg-rail p-3.5"
-        style={
-          ambientGlow && albumAmbientRgb
-            ? {
-                backgroundImage: `radial-gradient(ellipse 85% 95% at 15% 25%, rgba(${albumAmbientRgb}, 0.14), transparent 72%)`,
-              }
-            : undefined
-        }
-      >
-        <div className="h-24 w-24 shrink-0 overflow-hidden rounded-xl bg-desk ring-1 ring-hairline-strong">
+      <div className="flex gap-3.5 rounded-[8px] border border-hairline bg-rail p-3.5">
+        <div className="h-24 w-24 shrink-0 overflow-hidden rounded-[8px] bg-desk ring-1 ring-hairline-strong">
           {coverSrc ? (
             <img src={coverSrc} alt={title} className="h-full w-full object-cover" />
           ) : (
@@ -456,8 +443,6 @@ export function MobileArtistView({
   const headerArt = effectiveLocalId
     ? mediaUrl(`/api/v1/artwork/artist/${effectiveLocalId}`)
     : (catalogQuery.data?.artist.image_url ?? null);
-  const ambientGlow = useUiPrefsStore((s) => s.ambientGlow);
-  const artistAmbientRgb = useAmbientArtworkColor(headerArt);
 
   const releases = catalogQuery.data
     ? [
@@ -478,17 +463,8 @@ export function MobileArtistView({
           </div>
         </div>
       ) : (
-        <div
-          className="flex items-center gap-3.5 rounded-2xl border border-hairline bg-rail p-4"
-          style={
-            ambientGlow && artistAmbientRgb
-              ? {
-                  backgroundImage: `radial-gradient(ellipse 85% 95% at 15% 25%, rgba(${artistAmbientRgb}, 0.14), transparent 72%)`,
-                }
-              : undefined
-          }
-        >
-        <div className="h-20 w-20 shrink-0 overflow-hidden rounded-2xl bg-desk ring-1 ring-hairline-strong">
+        <div className="flex items-center gap-3.5 rounded-[8px] border border-hairline bg-rail p-4">
+        <div className="h-20 w-20 shrink-0 overflow-hidden rounded-[8px] bg-desk ring-1 ring-hairline-strong">
           {headerArt ? (
             <img src={headerArt} alt={artistName} className="h-full w-full object-cover" />
           ) : (

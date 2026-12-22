@@ -8,14 +8,13 @@ import type { SurfaceTheme } from '../state/uiPrefs';
 export async function syncNativeThemeBar(theme: SurfaceTheme): Promise<void> {
   if (!Capacitor.isNativePlatform()) return;
   const bgMap: Record<SurfaceTheme, string> = {
-    charcoal: '#0e0d0c',
-    oled: '#000000',
-    slate: '#0f1318',
-    paper: '#f5f2eb',
+    obsidian: '#0c0c0b',
+    midnight: '#0b0e14',
+    linen: '#f4f2ec',
   };
   try {
-    await StatusBar.setStyle({ style: theme === 'paper' ? Style.Light : Style.Dark });
-    await StatusBar.setBackgroundColor({ color: bgMap[theme] ?? '#0e0d0c' });
+    await StatusBar.setStyle({ style: theme === 'linen' ? Style.Light : Style.Dark });
+    await StatusBar.setBackgroundColor({ color: bgMap[theme] ?? '#0c0c0b' });
   } catch {
     // ignore on unsupported WebViews
   }
@@ -30,8 +29,8 @@ export async function initMobileNative(): Promise<void> {
   nativeConfigured = true;
   try {
     await StatusBar.setStyle({ style: Style.Dark });
-    await StatusBar.setBackgroundColor({ color: '#0e0d0c' });
-    const storedTheme = (document.documentElement.dataset.theme as SurfaceTheme) || 'charcoal';
+    await StatusBar.setBackgroundColor({ color: '#0c0c0b' });
+    const storedTheme = (document.documentElement.dataset.theme as SurfaceTheme) || 'obsidian';
     await syncNativeThemeBar(storedTheme);
   } catch {
     // ignore on unsupported WebViews

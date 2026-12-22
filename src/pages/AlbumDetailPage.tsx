@@ -7,8 +7,6 @@ import { InlineAlbumAction, InlineTrackAction } from '../components/InlineDownlo
 import { usePlayerStore } from '../components/MiniPlayerBar';
 import { QualityBadge } from '../components/QualityBadge';
 import { DetailHeaderSkeleton, TrackListSkeleton } from '../components/Skeletons';
-import { useAmbientArtworkColor } from '../lib/artworkColor';
-import { useUiPrefsStore } from '../state/uiPrefs';
 import {
   albumOptimisticKey,
   findJobForTrack,
@@ -130,8 +128,6 @@ export function AlbumDetailPage({
       )
     : null;
   const coverSrc = coverBust > 0 ? localArtUrl : (catAlbum?.cover_url ?? localArtUrl);
-  const ambientGlow = useUiPrefsStore((s) => s.ambientGlow);
-  const ambientRgb = useAmbientArtworkColor(coverSrc);
   const needsCoverFix =
     !!effectiveLocalAlbumId && (!localQuery.data?.album.cover_path || coverBroken);
 
@@ -170,31 +166,10 @@ export function AlbumDetailPage({
 
   return (
     <div className="space-y-6">
-      {/* Warm sleeve-tinted header */}
-      <div
-        className="relative overflow-visible rounded-2xl border border-hairline bg-rail p-6"
-        style={
-          ambientGlow && ambientRgb
-            ? {
-                backgroundImage: `radial-gradient(ellipse 80% 90% at 15% 20%, rgba(${ambientRgb}, 0.14), transparent 72%)`,
-              }
-            : undefined
-        }
-      >
-        <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl">
-          {ambientGlow && coverSrc && !coverBroken && (
-            <img
-              src={coverSrc}
-              alt=""
-              aria-hidden="true"
-              className="h-full w-full scale-110 object-cover opacity-[0.12] blur-3xl"
-            />
-          )}
-          <div className="absolute inset-0 bg-gradient-to-t from-rail via-rail/70 to-transparent" />
-        </div>
-
+      {/* Flush studio album header */}
+      <div className="relative overflow-visible rounded-[8px] border border-hairline bg-rail p-5">
         <div className="relative flex flex-col gap-5 sm:flex-row sm:items-end">
-          <div className="h-32 w-32 shrink-0 overflow-hidden rounded-xl bg-desk shadow-xl ring-1 ring-hairline-strong">
+          <div className="h-32 w-32 shrink-0 overflow-hidden rounded-[8px] bg-desk ring-1 ring-hairline-strong">
             {coverSrc && !coverBroken && (
               <img
                 src={coverSrc}

@@ -100,11 +100,11 @@ export function HardwareLed({
 }) {
   const cls =
     tone === 'online'
-      ? 'bg-sage shadow-[0_0_8px_rgba(94,168,122,0.55)]'
+      ? 'bg-ok ring-ok/30'
       : tone === 'active'
-        ? 'bg-accent shadow-[0_0_8px_var(--crate-accent)]'
+        ? 'bg-accent ring-accent/35'
         : tone === 'paused'
-          ? 'bg-amber'
-          : 'bg-muted';
-  return <span className={`inline-block h-2 w-2 shrink-0 rounded-full ${cls}`} />;
+          ? 'bg-warn ring-warn/30'
+          : 'bg-muted ring-line-2';
+  return <span className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ring-1 ${cls}`} />;
 }

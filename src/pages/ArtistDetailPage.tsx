@@ -7,7 +7,6 @@ import type { CatalogAlbumResult } from '../api/types';
 import { InlineAlbumAction } from '../components/InlineDownloadControl';
 import { SegmentedControl } from '../components/SegmentedControl';
 import { AlbumGridSkeleton, DetailHeaderSkeleton } from '../components/Skeletons';
-import { useAmbientArtworkColor } from '../lib/artworkColor';
 import {
   albumOptimisticKey,
   findJobsForAlbum,
@@ -36,7 +35,6 @@ export function ArtistDetailPage({
   const qc = useQueryClient();
   const optimisticKeys = useDownloadsUiStore((s) => s.optimisticKeys);
   const cardSize = useUiPrefsStore((s) => s.cardSize);
-  const ambientGlow = useUiPrefsStore((s) => s.ambientGlow);
   const { data: jobs = [] } = useLiveDownloadJobs();
   const enqueueMut = useEnqueueDownloads();
 
@@ -124,7 +122,6 @@ export function ArtistDetailPage({
   const headerArt = effectiveLocalId
     ? mediaUrl(`/api/v1/artwork/artist/${effectiveLocalId}`)
     : (catalogQuery.data?.artist.image_url ?? null);
-  const ambientRgb = useAmbientArtworkColor(headerArt);
 
   const catalogLists = catalogQuery.data
     ? {
@@ -150,28 +147,9 @@ export function ArtistDetailPage({
 
   return (
     <div className="space-y-6">
-      <div
-        className="relative overflow-hidden rounded-2xl border border-hairline bg-rail p-6"
-        style={
-          ambientGlow && ambientRgb
-            ? {
-                backgroundImage: `radial-gradient(ellipse 80% 90% at 15% 20%, rgba(${ambientRgb}, 0.14), transparent 70%)`,
-              }
-            : undefined
-        }
-      >
-        {ambientGlow && headerArt && (
-          <img
-            src={headerArt}
-            alt=""
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-[0.14] blur-3xl"
-          />
-        )}
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-rail via-rail/70 to-transparent" />
-
+      <div className="relative overflow-hidden rounded-[8px] border border-hairline bg-rail p-5">
         <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center">
-          <div className="h-24 w-24 shrink-0 overflow-hidden rounded-2xl bg-desk ring-1 ring-hairline-strong">
+          <div className="h-24 w-24 shrink-0 overflow-hidden rounded-[8px] bg-desk ring-1 ring-hairline-strong">
             {headerArt ? (
               <img src={headerArt} alt={artistName} className="h-full w-full object-cover" />
             ) : (

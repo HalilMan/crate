@@ -18,11 +18,8 @@ import { HardwareLed, MasterStampIcon } from '../components/icons/CrateIcons';
 import { useConnectionStore } from '../state/connection';
 import { useOfflineQueueStore } from '../state/offlineQueue';
 import {
-  ACCENT_PRESETS,
-  SPEC_FONT_OPTIONS,
   SURFACE_THEMES,
   useUiPrefsStore,
-  type SpecFontStyle,
 } from '../state/uiPrefs';
 import { APP_VERSION, useUpdaterStore } from '../state/updater';
 import { hapticMedium, hapticTap } from './mobileNative';
@@ -283,16 +280,8 @@ export function MobileSettingsSheet({
   const {
     theme,
     setTheme,
-    accentColor,
-    setAccentColor,
-    specFontStyle,
-    setSpecFontStyle,
-    ambientGlow,
-    setAmbientGlow,
     autoCheckUpdates,
     setAutoCheckUpdates,
-    grain,
-    setGrain,
     reduceMotion,
     setReduceMotion,
     startTour,
@@ -423,10 +412,10 @@ export function MobileSettingsSheet({
             </div>
           )}
 
-          <div className="rounded-2xl border border-hairline bg-desk p-3.5 space-y-3.5">
+          <div className="rounded-[8px] border border-hairline bg-desk p-3.5 space-y-3.5">
             <div>
               <span className="text-[13px] font-semibold text-ink">Surface Theme</span>
-              <div className="mt-2 grid grid-cols-2 gap-2">
+              <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
                 {SURFACE_THEMES.map((t) => {
                   const active = theme === t.id;
                   return (
@@ -437,104 +426,29 @@ export function MobileSettingsSheet({
                         hapticTap();
                         setTheme(t.id);
                       }}
-                      className={`crate-press flex items-center gap-2 rounded-xl border px-2.5 py-2 text-left text-[12px] font-medium ${
+                      className={`crate-press flex items-center justify-between gap-2 rounded-[6px] border px-2.5 py-2 text-left text-[12px] font-medium ${
                         active
                           ? 'border-accent bg-accent/12 text-ink'
                           : 'border-hairline bg-rail text-ink-2'
                       }`}
                     >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span
+                          className="h-4 w-4 shrink-0 rounded-[4px] border border-black/20"
+                          style={{ backgroundColor: t.canvas }}
+                        />
+                        <span className="truncate">{t.label}</span>
+                      </span>
                       <span
-                        className="h-4 w-4 shrink-0 rounded-md border border-black/20"
-                        style={{ backgroundColor: t.canvas }}
+                        className="h-2.5 w-2.5 shrink-0 rounded-[2px]"
+                        style={{ backgroundColor: t.accent }}
                       />
-                      <span className="truncate">{t.label}</span>
                     </button>
                   );
                 })}
               </div>
             </div>
 
-            <div>
-              <span className="text-[13px] font-semibold text-ink">Accent Swatch</span>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {ACCENT_PRESETS.map((sw) => {
-                  const active = accentColor.toLowerCase() === sw.hex;
-                  return (
-                    <button
-                      key={sw.id}
-                      type="button"
-                      onClick={() => {
-                        hapticTap();
-                        setAccentColor(sw.hex);
-                      }}
-                      className={`crate-press inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11.5px] font-medium ${
-                        active
-                          ? 'border-accent bg-accent/15 text-ink'
-                          : 'border-hairline bg-rail text-ink-2'
-                      }`}
-                    >
-                      <span
-                        className="h-3 w-3 rounded-full"
-                        style={{ backgroundColor: sw.hex }}
-                      />
-                      {sw.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div>
-              <span className="text-[13px] font-semibold text-ink">Spec Font Style</span>
-              <div className="mt-2 grid grid-cols-3 gap-1.5">
-                {SPEC_FONT_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setSpecFontStyle(opt.id as SpecFontStyle)}
-                    className={`rounded-xl px-2 py-1.5 text-[11.5px] font-medium ${
-                      specFontStyle === opt.id
-                        ? 'bg-accent text-accent-ink'
-                        : 'bg-rail text-ink-2'
-                    }`}
-                  >
-                    {opt.id === 'soft_tech'
-                      ? 'Soft Tech'
-                      : opt.id === 'clean_sans'
-                        ? 'Clean Sans'
-                        : 'Classic Mono'}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between border-t border-hairline pt-2.5">
-              <span className="text-[13px] font-medium text-ink">Surface Grain</span>
-              <div className="flex gap-1">
-                {(['off', 'subtle', 'tactile'] as const).map((g) => (
-                  <button
-                    key={g}
-                    type="button"
-                    onClick={() => setGrain(g)}
-                    className={`rounded-lg px-2.5 py-1 text-[11.5px] font-medium capitalize ${
-                      grain === g ? 'bg-accent text-accent-ink' : 'bg-rail text-ink-2'
-                    }`}
-                  >
-                    {g}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <label className="flex items-center justify-between text-[13px] font-medium text-ink">
-              Ambient Cover Glow
-              <input
-                type="checkbox"
-                checked={ambientGlow}
-                onChange={(e) => setAmbientGlow(e.target.checked)}
-                className="h-4 w-4 accent-[var(--crate-accent)]"
-              />
-            </label>
             <label className="flex items-center justify-between text-[13px] font-medium text-ink">
               Reduce Motion
               <input

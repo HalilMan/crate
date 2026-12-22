@@ -312,7 +312,7 @@ export function ShelfPage({
             <select
               value={collectionScope}
               onChange={(e) => setCollectionScope(e.target.value as CollectionFilter)}
-              className="h-9 rounded-xl border border-hairline bg-rail px-3 font-mono-spec text-[12px] text-ink focus:border-accent/50 focus:outline-none"
+              className="h-[34px] rounded-[6px] border border-hairline bg-rail px-3 font-mono-spec text-[12px] text-ink focus:border-accent/50 focus:outline-none"
               aria-label="Filter collection scope"
             >
               <option value="all">Scope: All</option>
@@ -326,7 +326,7 @@ export function ShelfPage({
               <select
                 value={albumSort}
                 onChange={(e) => setAlbumSort(e.target.value as AlbumSortMode)}
-                className="h-9 rounded-xl border border-hairline bg-rail px-3 font-mono-spec text-[12px] text-ink focus:border-accent/50 focus:outline-none"
+                className="h-[34px] rounded-[6px] border border-hairline bg-rail px-3 font-mono-spec text-[12px] text-ink focus:border-accent/50 focus:outline-none"
                 aria-label="Sort albums"
               >
                 <option value="recent">Sort: Recently Added</option>
@@ -347,7 +347,7 @@ export function ShelfPage({
                     ? `Filter ${albums.length} albums or artists…`
                     : `Filter ${artists.length} artists in ${stats?.library_path ?? 'Shelf'}…`
                 }
-                className="h-9 w-full rounded-xl border border-hairline bg-rail pl-9 pr-3 text-[13.5px] text-ink placeholder:text-muted transition-colors duration-150 focus:border-accent/50 focus:outline-none"
+                className="h-[34px] w-full rounded-[6px] border border-hairline bg-rail pl-9 pr-3 text-[13.5px] text-ink placeholder:text-muted transition-colors duration-150 focus:border-accent/50 focus:outline-none"
               />
             </div>
 
@@ -355,7 +355,7 @@ export function ShelfPage({
               type="button"
               onClick={() => scanLibMut.mutate()}
               disabled={scanning || scanLibMut.isPending}
-              className="crate-press inline-flex h-9 items-center gap-2 rounded-xl border border-hairline bg-rail px-3.5 text-[12px] text-ink hover:bg-desk disabled:opacity-50"
+              className="crate-press inline-flex h-[34px] items-center gap-2 rounded-[6px] border border-hairline bg-rail px-3.5 text-[12px] text-ink hover:bg-desk disabled:opacity-50"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${scanning ? 'animate-spin text-accent' : ''}`} />
               {scanning ? `Scanning (${scanProgress?.scanned ?? 0})` : 'Rescan Disk'}
@@ -366,7 +366,7 @@ export function ShelfPage({
             albumsLoading ? (
               <AlbumGridSkeleton count={12} gridClass={gridClass} />
             ) : filteredAlbums.length === 0 ? (
-              <div className="rounded-xl border border-hairline bg-rail py-10 text-center text-[13.5px] text-ink-2">
+              <div className="rounded-[8px] border border-hairline bg-rail py-10 text-center text-[13.5px] text-ink-2">
                 No albums match your filter.
               </div>
             ) : (
@@ -384,7 +384,7 @@ export function ShelfPage({
                       key={alb.id}
                       type="button"
                       onClick={() => onOpenLocalAlbum(alb.id)}
-                      className="crate-card crate-press group rounded-xl p-2 text-left hover:bg-desk"
+                      className="crate-card crate-press group rounded-[8px] p-2 text-left hover:bg-desk"
                     >
                       <div className="relative aspect-square overflow-hidden rounded-lg bg-rail ring-1 ring-hairline-strong">
                         <img
@@ -456,7 +456,7 @@ export function ShelfPage({
                     key={artist.id}
                     type="button"
                     onClick={() => onOpenLocalArtist(artist.id)}
-                    className="crate-card crate-press group rounded-xl p-2 text-left hover:bg-desk"
+                    className="crate-card crate-press group rounded-[8px] p-2 text-left hover:bg-desk"
                   >
                     <div className="relative aspect-square overflow-hidden rounded-lg bg-rail ring-1 ring-hairline-strong">
                       <img
@@ -518,7 +518,7 @@ export function ShelfPage({
                   type="button"
                   onClick={() => approveAllSuspectMut.mutate()}
                   disabled={approveAllSuspectMut.isPending}
-                  className="crate-press inline-flex items-center gap-2 rounded-xl border border-sage/35 bg-sage/15 px-3.5 py-2 text-[12px] text-sage hover:bg-sage/25 disabled:opacity-50"
+                  className="crate-press inline-flex items-center gap-2 rounded-[6px] border border-sage/35 bg-sage/15 px-3.5 py-2 text-[12px] text-sage hover:bg-sage/25 disabled:opacity-50"
                 >
                   {approveAllSuspectMut.isPending ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -568,7 +568,7 @@ export function ShelfPage({
                     })
                   }
                   disabled={enqueueMut.isPending}
-                  className="crate-press inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 font-mono-spec text-[12px] font-medium uppercase text-accent-ink hover:bg-accent/90 disabled:opacity-50"
+                  className="crate-press inline-flex items-center gap-2 rounded-[6px] bg-accent px-4 py-2 font-mono-spec text-[12px] font-medium uppercase text-accent-ink hover:bg-accent/90 disabled:opacity-50"
                 >
                   <Download className="h-3.5 w-3.5" />
                   Grab Selected ({checkedMissingTracks.length})
@@ -580,7 +580,7 @@ export function ShelfPage({
           {missingLoading ? (
             <div className="py-12 text-center text-[14px] text-muted">Loading wanted queue…</div>
           ) : missingGroups.length === 0 ? (
-            <div className="rounded-xl border border-hairline bg-rail p-10 text-center text-[14px] text-ink-2">
+            <div className="rounded-[8px] border border-hairline bg-rail p-10 text-center text-[14px] text-ink-2">
               Zero missing tracks detected. Click{' '}
               <span className="font-medium text-ink">Scan Missing Now</span> to force a fresh Deezer check.
             </div>
@@ -607,7 +607,7 @@ export function ShelfPage({
                 return (
                   <div
                     key={group.catalog_album_id}
-                    className="overflow-hidden rounded-2xl border border-hairline bg-rail"
+                    className="overflow-hidden rounded-[8px] border border-hairline bg-rail"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline px-4 py-3">
                       <div className="flex items-center gap-3">
@@ -767,7 +767,7 @@ export function ShelfPage({
               type="button"
               onClick={() => batchAuditMut.mutate()}
               disabled={batchAuditMut.isPending}
-              className="crate-press inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-[12px] font-medium text-accent-ink hover:bg-accent/90 disabled:opacity-50"
+              className="crate-press inline-flex items-center gap-2 rounded-[6px] bg-accent px-4 py-2 text-[12px] font-medium text-accent-ink hover:bg-accent/90 disabled:opacity-50"
             >
               {batchAuditMut.isPending ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -785,7 +785,7 @@ export function ShelfPage({
           ) : (
             <>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <div className="rounded-xl border border-hairline bg-rail p-4">
+                <div className="rounded-[8px] border border-hairline bg-rail p-4">
                   <p className="text-[12px] uppercase text-muted font-medium">
                     24-Bit Hi-Res Masters
                   </p>
@@ -793,7 +793,7 @@ export function ShelfPage({
                     {auditData.verified_hires_count}
                   </p>
                 </div>
-                <div className="rounded-xl border border-hairline bg-rail p-4">
+                <div className="rounded-[8px] border border-hairline bg-rail p-4">
                   <p className="text-[12px] uppercase text-muted font-medium">
                     Verified 16-Bit CD
                   </p>
@@ -801,7 +801,7 @@ export function ShelfPage({
                     {auditData.verified_cd_count}
                   </p>
                 </div>
-                <div className="rounded-xl border border-hairline bg-rail p-4">
+                <div className="rounded-[8px] border border-hairline bg-rail p-4">
                   <p className="text-[12px] uppercase text-muted font-medium">
                     Upgradeable Lossy
                   </p>
@@ -809,7 +809,7 @@ export function ShelfPage({
                     {lossyTracks.length}
                   </p>
                 </div>
-                <div className="rounded-xl border border-hairline bg-rail p-4">
+                <div className="rounded-[8px] border border-hairline bg-rail p-4">
                   <p className="text-[12px] uppercase text-muted font-medium">
                     Suspect / Upsampled
                   </p>
@@ -824,7 +824,7 @@ export function ShelfPage({
                   <h2 className=" text-[12px] uppercase tracking-wider text-accent">
                     Suspect / Transcoded Files ({auditData.suspect_tracks.length})
                   </h2>
-                  <div className="divide-y divide-hairline rounded-2xl border border-accent/25 bg-rail">
+                  <div className="divide-y divide-hairline rounded-[8px] border border-accent/25 bg-rail">
                     {auditData.suspect_tracks.map((tr) => {
                       const job = findJobForTrack(jobs, {
                         replaceLocalTrackId: tr.id,
@@ -928,7 +928,7 @@ export function ShelfPage({
                     </button>
                   )}
                 </div>
-                <div className="max-h-96 divide-y divide-hairline overflow-y-auto rounded-2xl border border-hairline bg-rail">
+                <div className="max-h-96 divide-y divide-hairline overflow-y-auto rounded-[8px] border border-hairline bg-rail">
                   {lossyTracks.map((tr) => {
                     const job = findJobForTrack(jobs, {
                       replaceLocalTrackId: tr.id,

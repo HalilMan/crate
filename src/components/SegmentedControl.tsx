@@ -49,17 +49,18 @@ export function SegmentedControl<T extends string>({
     return () => ro.disconnect();
   }, [measure, options.length]);
 
-  const padCls = size === 'sm' ? 'px-2.5 py-1 text-[12px]' : 'px-3.5 py-1.5 text-[12.5px]';
+  const containerCls = size === 'sm' ? 'h-7 p-0.5' : 'h-[34px] p-0.5';
+  const padCls = size === 'sm' ? 'h-6 px-2.5 text-[12px]' : 'h-[28px] px-3 text-[13px]';
 
   return (
     <div
       ref={containerRef}
-      className={`relative inline-flex items-center rounded-xl border border-hairline bg-rail p-1 ${className}`}
+      className={`relative inline-flex items-center rounded-[8px] border border-hairline bg-canvas ${containerCls} ${className}`}
     >
       {indicator.ready && (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute top-1 bottom-1 left-0 rounded-lg bg-hover ring-1 ring-ink/[0.12] transition-[transform,width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
+          className="pointer-events-none absolute top-0.5 bottom-0.5 left-0 rounded-[6px] bg-desk ring-1 ring-hairline-strong transition-[transform,width] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]"
           style={{
             width: `${indicator.width}px`,
             transform: `translateX(${indicator.left}px)`,
@@ -77,7 +78,7 @@ export function SegmentedControl<T extends string>({
             }}
             type="button"
             onClick={() => onChange(opt.value)}
-            className={`crate-press relative z-10 inline-flex items-center gap-1.5 rounded-lg font-medium whitespace-nowrap transition-colors duration-150 ${padCls} ${
+            className={`crate-press relative z-10 inline-flex items-center gap-1.5 rounded-[6px] font-medium whitespace-nowrap transition-colors duration-140 ${padCls} ${
               active ? 'text-ink' : 'text-ink-2 hover:text-ink'
             }`}
           >
@@ -85,8 +86,8 @@ export function SegmentedControl<T extends string>({
             <span>{opt.label}</span>
             {opt.badge !== undefined && opt.badge !== null && (
               <span
-                className={`rounded px-1.5 py-0.5 font-mono-spec text-[11px] leading-none ${
-                  active ? 'bg-rail text-ink' : 'bg-canvas text-ink-2'
+                className={`rounded-[4px] px-1.5 py-0.5 font-mono-spec text-[10.5px] leading-none ${
+                  active ? 'bg-hover text-ink' : 'bg-rail text-ink-2'
                 }`}
               >
                 {opt.badge}

@@ -1,132 +1,125 @@
 @import "tailwindcss";
 
 @theme {
-  --color-canvas: var(--crate-canvas);
-  --color-rail: var(--crate-rail);
-  --color-desk: var(--crate-desk);
-  --color-hover: var(--crate-hover);
-  --color-ink: var(--crate-ink);
-  --color-ink-2: var(--crate-ink-secondary);
-  --color-muted: var(--crate-muted);
+  /* Crate v2 surface, line, ink & semantic tokens */
+  --color-surface-0: var(--crate-surface-0);
+  --color-surface-1: var(--crate-surface-1);
+  --color-surface-2: var(--crate-surface-2);
+  --color-surface-3: var(--crate-surface-3);
+  --color-line-1: var(--crate-line-1);
+  --color-line-2: var(--crate-line-2);
+  --color-ok: var(--crate-ok);
+  --color-hi: var(--crate-hi);
+  --color-warn: var(--crate-warn);
+  --color-err: var(--crate-err);
+
+  /* Semantic aliases (kept aligned to v2 tokens) */
+  --color-canvas: var(--crate-surface-0);
+  --color-rail: var(--crate-surface-1);
+  --color-desk: var(--crate-surface-2);
+  --color-hover: var(--crate-surface-3);
+  --color-ink: var(--crate-ink-1);
+  --color-ink-2: var(--crate-ink-2);
+  --color-muted: var(--crate-ink-3);
   --color-accent: var(--crate-accent);
   --color-accent-ink: var(--crate-accent-ink);
-  --color-brass: var(--crate-brass);
-  --color-sage: var(--crate-sage);
-  --color-amber: var(--crate-amber);
-  --color-status-hires: var(--crate-status-hires);
-  --color-status-verified: var(--crate-status-verified);
-  --color-status-lossy: var(--crate-status-lossy);
-  --color-status-warn: var(--crate-status-warn);
-  --color-hairline: var(--crate-hairline);
-  --color-hairline-strong: var(--crate-hairline-strong);
+  --color-brass: var(--crate-hi);
+  --color-sage: var(--crate-ok);
+  --color-amber: var(--crate-warn);
+  --color-status-hires: var(--crate-hi);
+  --color-status-verified: var(--crate-ok);
+  --color-status-lossy: var(--crate-warn);
+  --color-status-warn: var(--crate-err);
+  --color-hairline: var(--crate-line-1);
+  --color-hairline-strong: var(--crate-line-2);
+
+  /* Strict 3-step border radius scale */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
 }
 
 @layer base {
+  /* 1. Obsidian Studio (Default Dark — Warm Anodized Aluminum) */
   :root,
-  html[data-theme="charcoal"] {
+  html[data-theme="obsidian"] {
     color-scheme: dark;
-    --crate-canvas: #0e0d0c;
-    --crate-rail: #151412;
-    --crate-desk: #1b1917;
-    --crate-hover: #24211e;
-    --crate-hairline: rgba(243, 239, 230, 0.08);
-    --crate-hairline-strong: rgba(243, 239, 230, 0.16);
-    --crate-ink: #f3efe6;
-    --crate-ink-secondary: #a8a095;
-    --crate-muted: #6e675e;
-    --crate-ink-muted: #6e675e;
-    --crate-accent: #e8482c;
+    --crate-surface-0: #0c0c0b;
+    --crate-surface-1: #131311;
+    --crate-surface-2: #1a1917;
+    --crate-surface-3: #23221f;
+    --crate-line-1: rgba(244, 240, 232, 0.08);
+    --crate-line-2: rgba(244, 240, 232, 0.16);
+    --crate-ink-1: #f2efe9;
+    --crate-ink-2: #a6a096;
+    --crate-ink-3: #6c675f;
+    --crate-accent: #e05a3a;
     --crate-accent-ink: #ffffff;
+    --crate-ok: #5ea67d;
+    --crate-hi: #c9a65c;
+    --crate-warn: #d48c46;
+    --crate-err: #d95b52;
+
+    /* Legacy variable aliases for inline style callers */
+    --crate-canvas: var(--crate-surface-0);
+    --crate-rail: var(--crate-surface-1);
+    --crate-desk: var(--crate-surface-2);
+    --crate-hover: var(--crate-surface-3);
+    --crate-hairline: var(--crate-line-1);
+    --crate-hairline-strong: var(--crate-line-2);
+    --crate-ink: var(--crate-ink-1);
+    --crate-ink-secondary: var(--crate-ink-2);
+    --crate-muted: var(--crate-ink-3);
     --crate-vermilion: var(--crate-accent);
-    --crate-brass: #d4a853;
-    --crate-sage: #5ea87a;
-    --crate-amber: #d98a36;
-    --crate-status-hires: #c4a468;
-    --crate-status-verified: #6ea082;
-    --crate-status-lossy: #c28c56;
-    --crate-status-warn: #c96b63;
+
+    --crate-font-ui: "Instrument Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     --crate-font-spec: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-    --crate-row-h: 3rem;
+    --crate-row-h: 2.75rem;
     --ease-crate: cubic-bezier(0.22, 1, 0.36, 1);
   }
 
-  html[data-theme="oled"] {
+  /* 2. Midnight Rack (Cool Dark — Tinted Slate-Navy) */
+  html[data-theme="midnight"] {
     color-scheme: dark;
-    --crate-canvas: #000000;
-    --crate-rail: #080808;
-    --crate-desk: #111111;
-    --crate-hover: #1b1b1b;
-    --crate-hairline: rgba(255, 255, 255, 0.09);
-    --crate-hairline-strong: rgba(255, 255, 255, 0.18);
-    --crate-ink: #f5f2eb;
-    --crate-ink-secondary: #a8a095;
-    --crate-muted: #6e675e;
-    --crate-ink-muted: #6e675e;
-    --crate-brass: #d4a853;
-    --crate-sage: #5ea87a;
-    --crate-amber: #d98a36;
-    --crate-status-hires: #c4a468;
-    --crate-status-verified: #6ea082;
-    --crate-status-lossy: #c28c56;
-    --crate-status-warn: #c96b63;
+    --crate-surface-0: #0b0e14;
+    --crate-surface-1: #11161f;
+    --crate-surface-2: #171e2a;
+    --crate-surface-3: #202938;
+    --crate-line-1: rgba(226, 234, 248, 0.08);
+    --crate-line-2: rgba(226, 234, 248, 0.17);
+    --crate-ink-1: #e9eef7;
+    --crate-ink-2: #98a5ba;
+    --crate-ink-3: #616e82;
+    --crate-accent: #4c9aff;
+    --crate-accent-ink: #08111f;
+    --crate-ok: #4db887;
+    --crate-hi: #d4b46a;
+    --crate-warn: #e09b4b;
+    --crate-err: #e06363;
   }
 
-  html[data-theme="slate"] {
-    color-scheme: dark;
-    --crate-canvas: #111419;
-    --crate-rail: #171b22;
-    --crate-desk: #1e232c;
-    --crate-hover: #282e39;
-    --crate-hairline: rgba(237, 240, 245, 0.09);
-    --crate-hairline-strong: rgba(237, 240, 245, 0.18);
-    --crate-ink: #edf0f5;
-    --crate-ink-secondary: #9aa3b2;
-    --crate-muted: #697384;
-    --crate-ink-muted: #697384;
-    --crate-brass: #d4a853;
-    --crate-sage: #5ea87a;
-    --crate-amber: #d98a36;
-    --crate-status-hires: #c4a468;
-    --crate-status-verified: #6ea082;
-    --crate-status-lossy: #c28c56;
-    --crate-status-warn: #c96b63;
-  }
-
-  html[data-theme="paper"] {
+  /* 3. Archival Linen (Light — Daylight Sleeve Stock) */
+  html[data-theme="linen"] {
     color-scheme: light;
-    --crate-canvas: #f3efe6;
-    --crate-rail: #ebe5d8;
-    --crate-desk: #faf7f0;
-    --crate-hover: #e2dac9;
-    --crate-hairline: rgba(24, 22, 19, 0.10);
-    --crate-hairline-strong: rgba(24, 22, 19, 0.20);
-    --crate-ink: #181613;
-    --crate-ink-secondary: #534d44;
-    --crate-muted: #70695f;
-    --crate-ink-muted: #70695f;
-    --crate-brass: #8c6311;
-    --crate-sage: #246c43;
-    --crate-amber: #a3520c;
-    --crate-status-hires: #825e1e;
-    --crate-status-verified: #2b6845;
-    --crate-status-lossy: #94541a;
-    --crate-status-warn: #a63d35;
-  }
-
-  html[data-font-style="soft_tech"] {
-    --crate-font-spec: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-  }
-
-  html[data-font-style="clean_sans"] {
-    --crate-font-spec: "Instrument Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  }
-
-  html[data-font-style="classic_mono"] {
-    --crate-font-spec: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    --crate-surface-0: #f4f2ec;
+    --crate-surface-1: #eae6dc;
+    --crate-surface-2: #faf9f5;
+    --crate-surface-3: #e2ddd2;
+    --crate-line-1: rgba(24, 22, 18, 0.10);
+    --crate-line-2: rgba(24, 22, 18, 0.20);
+    --crate-ink-1: #181715;
+    --crate-ink-2: #57524a;
+    --crate-ink-3: #7a746a;
+    --crate-accent: #c93f22;
+    --crate-accent-ink: #ffffff;
+    --crate-ok: #1f6f47;
+    --crate-hi: #8a6414;
+    --crate-warn: #a65a12;
+    --crate-err: #b8352d;
   }
 
   html[data-density="compact"] {
-    --crate-row-h: 2.45rem;
+    --crate-row-h: 2.35rem;
   }
 
   .crate-track-row {
@@ -135,56 +128,33 @@
 
   html {
     scroll-behavior: smooth;
+    user-select: none;
+    -webkit-user-select: none;
   }
 
   body {
-    background-color: var(--crate-canvas);
-    color: var(--crate-ink);
-    font-family: "Instrument Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    font-size: 14.5px;
+    background-color: var(--crate-surface-0);
+    color: var(--crate-ink-1);
+    font-family: var(--crate-font-ui);
+    font-size: 14px;
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
     overflow-x: hidden;
-    transition: background-color 180ms var(--ease-crate), color 180ms var(--ease-crate);
+    user-select: none;
+    -webkit-user-select: none;
+    transition: background-color 160ms var(--ease-crate), color 160ms var(--ease-crate);
   }
 
-  /* Tiled 128x128 micro-grain (never stretched across the viewport) */
-  body::before {
-    content: "";
-    position: fixed;
-    inset: 0;
-    pointer-events: none;
-    z-index: 9999;
-    opacity: 0.032;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='128' viewBox='0 0 128 128'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.6' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='128' height='128' filter='url(%23n)'/%3E%3C/svg%3E");
-    background-size: 128px 128px;
-    background-repeat: repeat;
-  }
-
-  html[data-theme="paper"] body::before {
-    opacity: 0.02;
-  }
-
-  html[data-grain="off"] body::before {
-    display: none;
-  }
-
-  html[data-grain="subtle"] body::before {
-    opacity: 0.032;
-  }
-
-  html[data-theme="paper"][data-grain="subtle"] body::before {
-    opacity: 0.02;
-  }
-
-  html[data-grain="tactile"] body::before {
-    opacity: 0.062;
-  }
-
-  html[data-theme="paper"][data-grain="tactile"] body::before {
-    opacity: 0.038;
+  input,
+  textarea,
+  [contenteditable="true"],
+  code,
+  pre,
+  .selectable {
+    user-select: text;
+    -webkit-user-select: text;
   }
 
   code,
@@ -204,19 +174,64 @@
   }
 
   ::-webkit-scrollbar-thumb {
-    background: var(--crate-hairline-strong);
-    border-radius: 9999px;
+    background: var(--crate-line-2);
+    border-radius: 4px;
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    background: var(--crate-muted);
+    background: var(--crate-ink-3);
   }
+}
+
+/* Custom hairline range slider (Mini Player volume) */
+.crate-range {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.crate-range::-webkit-slider-runnable-track {
+  height: 2px;
+  border-radius: 2px;
+  background: var(--crate-line-2);
+}
+
+.crate-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 10px;
+  height: 10px;
+  margin-top: -4px;
+  border-radius: 2px;
+  background: var(--crate-ink-1);
+  border: 1px solid var(--crate-surface-0);
+  transition: transform 120ms var(--ease-crate), background-color 120ms var(--ease-crate);
+}
+
+.crate-range:hover::-webkit-slider-thumb {
+  background: var(--crate-accent);
+  transform: scale(1.1);
+}
+
+.crate-range::-moz-range-track {
+  height: 2px;
+  border-radius: 2px;
+  background: var(--crate-line-2);
+}
+
+.crate-range::-moz-range-thumb {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--crate-ink-1);
+  border: 1px solid var(--crate-surface-0);
 }
 
 @keyframes crate-view-enter {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(4px);
   }
   to {
     opacity: 1;
@@ -236,7 +251,7 @@
 @keyframes crate-modal-in {
   from {
     opacity: 0;
-    transform: scale(0.97) translateY(4px);
+    transform: scale(0.985) translateY(4px);
   }
   to {
     opacity: 1;
@@ -247,34 +262,34 @@
 @keyframes crate-drawer-in {
   from {
     opacity: 0;
-    transform: translateX(28px);
+    transform: translateY(12px);
   }
   to {
     opacity: 1;
-    transform: translateX(0);
+    transform: translateY(0);
   }
 }
 
 .crate-view-enter {
-  animation: crate-view-enter 180ms var(--ease-crate) both;
+  animation: crate-view-enter 160ms var(--ease-crate) both;
 }
 
 .crate-backdrop-in {
-  animation: crate-backdrop-in 160ms var(--ease-crate) both;
+  animation: crate-backdrop-in 140ms var(--ease-crate) both;
 }
 
 .crate-modal-in {
-  animation: crate-modal-in 190ms var(--ease-crate) both;
+  animation: crate-modal-in 170ms var(--ease-crate) both;
 }
 
 .crate-drawer-in {
-  animation: crate-drawer-in 210ms var(--ease-crate) both;
+  animation: crate-drawer-in 180ms var(--ease-crate) both;
 }
 
 @keyframes crate-sheet-in {
   from {
     opacity: 0;
-    transform: translateY(28px);
+    transform: translateY(24px);
   }
   to {
     opacity: 1;
@@ -283,7 +298,7 @@
 }
 
 .crate-sheet-in {
-  animation: crate-sheet-in 220ms var(--ease-crate) both;
+  animation: crate-sheet-in 200ms var(--ease-crate) both;
 }
 
 .safe-top {
@@ -296,27 +311,22 @@
 
 .crate-press {
   transition:
-    transform 120ms var(--ease-crate),
-    background-color 150ms var(--ease-crate),
-    border-color 150ms var(--ease-crate),
-    color 150ms var(--ease-crate),
-    opacity 150ms var(--ease-crate);
+    transform 100ms var(--ease-crate),
+    background-color 140ms var(--ease-crate),
+    border-color 140ms var(--ease-crate),
+    color 140ms var(--ease-crate),
+    opacity 140ms var(--ease-crate);
 }
 
 .crate-press:active:not(:disabled) {
-  transform: scale(0.97);
+  transform: scale(0.98);
 }
 
+/* Flush studio card — surface/border shift only, never bouncy vertical lift */
 .crate-card {
   transition:
-    transform 180ms var(--ease-crate),
-    background-color 150ms var(--ease-crate),
-    border-color 150ms var(--ease-crate),
-    box-shadow 180ms var(--ease-crate);
-}
-
-.crate-card:hover {
-  transform: translateY(-2px);
+    background-color 140ms var(--ease-crate),
+    border-color 140ms var(--ease-crate);
 }
 
 @keyframes crate-skeleton-pulse {

@@ -225,7 +225,7 @@ export function DeskPage({
     <div className="space-y-8">
       {/* Quick Attention Strip */}
       {(suspectCount > 0 || failedCount > 0 || awaitingCount > 0) && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber/35 bg-amber/10 px-5 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[8px] border border-amber/35 bg-amber/10 px-5 py-3">
           <div className="flex items-center gap-2.5 text-[13px] text-ink">
             <AlertTriangle className="h-4 w-4 shrink-0 text-amber" />
             <span>
@@ -247,7 +247,7 @@ export function DeskPage({
                 type="button"
                 onClick={() => approveAllSuspectMut.mutate()}
                 disabled={approveAllSuspectMut.isPending}
-                className="crate-press inline-flex items-center gap-1.5 rounded-xl bg-sage px-3 py-1.5 text-[11.5px] font-medium text-canvas hover:bg-sage/90 disabled:opacity-50"
+                className="crate-press inline-flex items-center gap-1.5 rounded-[6px] bg-sage px-3 py-1.5 text-[11.5px] font-medium text-canvas hover:bg-sage/90 disabled:opacity-50"
               >
                 <CheckCircle2 className="h-3.5 w-3.5" />
                 Approve All Suspect ({suspectCount})
@@ -258,7 +258,7 @@ export function DeskPage({
                 type="button"
                 onClick={() => retryFailedMut.mutate()}
                 disabled={retryFailedMut.isPending}
-                className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-hairline-strong bg-rail px-3 py-1.5 text-[11.5px] text-ink hover:bg-desk disabled:opacity-50"
+                className="crate-press inline-flex items-center gap-1.5 rounded-[6px] border border-hairline-strong bg-rail px-3 py-1.5 text-[11.5px] text-ink hover:bg-desk disabled:opacity-50"
               >
                 <RotateCcw className="h-3.5 w-3.5 text-accent" />
                 Retry Failed ({failedCount})
@@ -267,7 +267,7 @@ export function DeskPage({
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
-              className="crate-press rounded-xl border border-hairline-strong bg-rail px-3 py-1.5 text-[11.5px] text-ink-2 hover:text-ink"
+              className="crate-press rounded-[6px] border border-hairline-strong bg-rail px-3 py-1.5 text-[11.5px] text-ink-2 hover:text-ink"
             >
               Open Deck
             </button>
@@ -276,7 +276,7 @@ export function DeskPage({
       )}
 
       {/* Compact Single-Row Hardware Telemetry Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-hairline bg-rail px-5 py-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-[8px] border border-hairline bg-rail px-5 py-3.5">
         <div className="flex flex-wrap items-center gap-x-7 gap-y-2">
           <div>
             <p className="text-[12px] uppercase tracking-wider text-muted font-medium">
@@ -347,7 +347,7 @@ export function DeskPage({
         <button
           type="button"
           onClick={onOpenDig}
-          className="crate-press inline-flex items-center gap-2 rounded-xl border border-hairline bg-desk px-3.5 py-2 text-[13px] font-medium text-ink hover:border-accent/40 hover:bg-hover"
+          className="crate-press inline-flex items-center gap-2 rounded-[6px] border border-hairline bg-desk px-3.5 py-2 text-[13px] font-medium text-ink hover:border-accent/40 hover:bg-hover"
         >
           Dig New Releases
           <ArrowRight className="h-3.5 w-3.5 text-accent" />
@@ -357,7 +357,7 @@ export function DeskPage({
       {/* New Releases Radar */}
       {(radarReleases.length > 0 || (radar?.followed_artists ?? 0) > 0) &&
         (!radarLoading && radarReleases.length === 0 ? (
-          <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hairline bg-rail px-4 py-2.5">
+          <section className="flex flex-wrap items-center justify-between gap-3 rounded-[8px] border border-hairline bg-rail px-4 py-2.5">
             <div className="flex min-w-0 items-center gap-2 text-[13px]">
               <Radio className="h-4 w-4 shrink-0 text-muted" />
               <span className="font-semibold text-ink">New Drops</span>
@@ -397,7 +397,7 @@ export function DeskPage({
                 type="button"
                 onClick={() => refreshRadarMut.mutate()}
                 disabled={refreshRadarMut.isPending}
-                className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-hairline bg-rail px-3 py-1.5 text-[11.5px] text-ink-2 hover:text-ink disabled:opacity-50"
+                className="crate-press inline-flex items-center gap-1.5 rounded-[8px] border border-hairline bg-rail px-3 py-1.5 text-[11.5px] text-ink-2 hover:text-ink disabled:opacity-50"
               >
                 {refreshRadarMut.isPending ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" />
@@ -418,7 +418,7 @@ export function DeskPage({
                 {radarReleases.map((rel) => (
                   <div
                     key={`${rel.provider}-${rel.id}`}
-                    className="crate-card group relative flex w-44 shrink-0 flex-col rounded-xl border border-hairline bg-rail p-2.5 hover:border-hairline-strong hover:bg-desk"
+                    className="crate-card group relative flex w-44 shrink-0 flex-col rounded-[8px] border border-hairline bg-rail p-2.5 hover:border-hairline-strong hover:bg-desk"
                   >
                     <button
                       type="button"
@@ -499,7 +499,7 @@ export function DeskPage({
             gridClass="grid-cols-2 gap-3.5 sm:grid-cols-4 lg:grid-cols-8"
           />
         ) : recentAlbums.length === 0 ? (
-          <div className="rounded-xl border border-hairline bg-rail px-5 py-8 text-center text-[13.5px] text-ink-2">
+          <div className="rounded-[8px] border border-hairline bg-rail px-5 py-8 text-center text-[13.5px] text-ink-2">
             No indexed albums found yet. Open Shelf to rescan your music folder.
           </div>
         ) : (
@@ -509,7 +509,7 @@ export function DeskPage({
                 key={alb.id}
                 type="button"
                 onClick={() => onOpenLocalAlbum(alb.id)}
-                className="crate-card crate-press group rounded-xl p-2 text-left hover:bg-desk"
+                className="crate-card crate-press group rounded-[8px] p-2 text-left hover:bg-desk"
               >
                 <div className="relative aspect-square overflow-hidden rounded-lg bg-rail ring-1 ring-hairline-strong">
                   <img
@@ -569,7 +569,7 @@ export function DeskPage({
         </div>
 
         {incompleteGroups.length === 0 ? (
-          <div className="rounded-xl border border-hairline bg-rail px-5 py-8 text-center text-[13.5px] text-ink-2">
+          <div className="rounded-[8px] border border-hairline bg-rail px-5 py-8 text-center text-[13.5px] text-ink-2">
             All tracked records are complete.{' '}
             <button type="button" onClick={onOpenDig} className="underline hover:text-ink">
               Search Catalog
@@ -597,7 +597,7 @@ export function DeskPage({
               return (
                 <div
                   key={group.catalog_album_id}
-                  className="crate-card group flex flex-col justify-between rounded-xl border border-hairline bg-rail p-4 hover:border-hairline-strong hover:bg-desk"
+                  className="crate-card group flex flex-col justify-between rounded-[8px] border border-hairline bg-rail p-4 hover:border-hairline-strong hover:bg-desk"
                 >
                   <button
                     type="button"
@@ -660,7 +660,7 @@ export function DeskPage({
 
       {/* Lossless Upgrade Spotlight */}
       {upgradePreview.length > 0 && (
-        <section className="rounded-2xl border border-hairline bg-rail p-5">
+        <section className="rounded-[8px] border border-hairline bg-rail p-5">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3">
             <div className="flex items-center gap-2">
               <ArrowUpCircle className="h-4.5 w-4.5 text-amber" />
@@ -759,7 +759,7 @@ export function DeskPage({
 
       {/* Bottom Dual Panels: Active Hunts + Recent Verified Imports */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <section className="rounded-2xl border border-hairline bg-rail p-5">
+        <section className="rounded-[8px] border border-hairline bg-rail p-5">
           <div className="flex items-center justify-between border-b border-hairline pb-3">
             <div className="flex items-center gap-2">
               <HardwareLed tone={activeJobs.length > 0 ? 'active' : 'offline'} />
@@ -833,7 +833,7 @@ export function DeskPage({
           )}
         </section>
 
-        <section className="rounded-2xl border border-hairline bg-rail p-5">
+        <section className="rounded-[8px] border border-hairline bg-rail p-5">
           <div className="flex items-center justify-between border-b border-hairline pb-3">
             <div className="flex items-center gap-2">
               <MasteringOscIcon className="h-4.5 w-4.5 text-brass" />

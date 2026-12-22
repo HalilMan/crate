@@ -6,7 +6,6 @@ import { useBackendWebSocket } from './api/ws';
 import { CandidatePickerModal, useCandidatePickerStore } from './components/CandidatePickerModal';
 import { CommandPalette } from './components/CommandPalette';
 import {
-  CrateMarkIcon,
   DeskIcon,
   DigIcon,
   HardwareLed,
@@ -498,61 +497,46 @@ function Shell() {
 
   return (
     <div className="min-h-screen bg-canvas text-ink">
-      {/* Sticky 56px Top Console Bar */}
-      <header className="sticky top-0 z-30 h-14 border-b border-hairline bg-rail/90 backdrop-blur-xl">
-        <div className="mx-auto flex h-full max-w-[1440px] items-center justify-between gap-3 px-6 lg:px-10">
-          {/* Left: Brand + Back/Forward chevrons */}
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => pushView({ tab: 'desk' })}
-              className="crate-press flex items-center gap-2.5 rounded-xl pr-1.5 text-left"
-            >
-              <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-hairline bg-desk text-ink">
-                <CrateMarkIcon className="h-5 w-5" />
-              </div>
-              <span className="text-[16px] font-semibold tracking-[-0.025em] text-ink">
-                Crate
-              </span>
-            </button>
-
-            <span className="h-4 w-px bg-ink/[0.08]" />
-
-            <div className="inline-flex items-center rounded-lg border border-hairline bg-desk p-0.5">
+      {/* Sticky 44px Flush Top Console Bar */}
+      <header className="sticky top-0 z-30 h-11 border-b border-hairline bg-rail">
+        <div className="mx-auto flex h-full max-w-[1440px] items-center justify-between gap-3 px-4 lg:px-8">
+          {/* Left: Compact Back/Forward Navigation Pair */}
+          <div className="flex items-center">
+            <div className="inline-flex h-7 items-center rounded-[6px] border border-hairline bg-desk">
               <button
                 type="button"
                 onClick={goBack}
                 disabled={!canGoBack}
                 title="Back (Mouse 4 / Alt+Left)"
                 aria-label="Back"
-                className={`crate-press flex h-7 w-7 items-center justify-center rounded-md ${
+                className={`crate-press flex h-full w-7 items-center justify-center rounded-l-[5px] ${
                   canGoBack
                     ? 'text-ink hover:bg-hover'
                     : 'cursor-not-allowed text-muted/40'
                 }`}
               >
-                <ChevronLeft className="h-4 w-4" />
+                <ChevronLeft strokeWidth={1.5} className="h-3.5 w-3.5" />
               </button>
-              <span className="h-3.5 w-px bg-ink/[0.08]" />
+              <span className="h-3.5 w-px bg-hairline" />
               <button
                 type="button"
                 onClick={goForward}
                 disabled={!canGoForward}
                 title="Forward (Mouse 5 / Alt+Right)"
                 aria-label="Forward"
-                className={`crate-press flex h-7 w-7 items-center justify-center rounded-md ${
+                className={`crate-press flex h-full w-7 items-center justify-center rounded-r-[5px] ${
                   canGoForward
                     ? 'text-ink hover:bg-hover'
                     : 'cursor-not-allowed text-muted/40'
                 }`}
               >
-                <ChevronRight className="h-4 w-4" />
+                <ChevronRight strokeWidth={1.5} className="h-3.5 w-3.5" />
               </button>
             </div>
           </div>
 
           {/* Center: Sliding Primary Segmented Control + Compact Command Search Trigger */}
-          <div className="hidden items-center gap-2.5 sm:flex">
+          <div className="hidden items-center gap-2 sm:flex">
             <SegmentedControl<RootTab>
               size="sm"
               value={activeRoot}
@@ -571,29 +555,29 @@ function Shell() {
               type="button"
               onClick={openCommandPalette}
               title="Open Quick Search & Commands (Ctrl+K)"
-              className="crate-press inline-flex items-center gap-2.5 rounded-xl border border-hairline bg-desk px-3 py-1.5 text-[12.5px] text-ink-2 hover:border-hairline-strong hover:text-ink"
+              className="crate-press inline-flex h-7 items-center gap-2 rounded-[6px] border border-hairline bg-desk px-2.5 text-[12px] text-ink-2 hover:border-hairline-strong hover:text-ink"
             >
-              <Search className="h-3.5 w-3.5 text-muted" />
+              <Search strokeWidth={1.5} className="h-3.5 w-3.5 text-muted" />
               <span className="hidden md:inline">Search</span>
-              <kbd className="rounded border border-hairline bg-canvas px-1.5 py-0.5 font-mono-spec text-[11px] text-ink-2">
+              <kbd className="rounded-[4px] border border-hairline bg-canvas px-1.5 py-0.5 font-mono-spec text-[10.5px] leading-none text-ink-2">
                 Ctrl K
               </kbd>
             </button>
           </div>
 
-          {/* Right: Live Transfers + Soulseek Status LED + Settings Dial */}
-          <div className="flex items-center gap-2">
+          {/* Right: Live Transfers + Soulseek Status + Settings */}
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               data-tour-id="deck"
               onClick={() => setDrawerOpen(true)}
               title="Open Tape Deck transfers drawer (T)"
-              className="crate-press inline-flex items-center gap-2 rounded-xl border border-hairline bg-desk px-3 py-1.5 text-[12px] font-medium text-ink hover:bg-hover"
+              className="crate-press inline-flex h-7 items-center gap-1.5 rounded-[6px] border border-hairline bg-desk px-2.5 text-[12px] font-medium text-ink hover:border-hairline-strong hover:bg-hover"
             >
               <TransferTapeIcon className="h-3.5 w-3.5 text-accent" />
               <span className="hidden lg:inline">Tape Deck</span>
               <span
-                className={`rounded px-1.5 py-0.5 font-mono-spec text-[11.5px] leading-none ${
+                className={`rounded-[4px] px-1.5 py-0.5 font-mono-spec text-[11px] leading-none ${
                   activeJobs > 0
                     ? 'bg-accent/20 font-medium text-accent'
                     : 'bg-canvas text-ink-2'
@@ -602,7 +586,7 @@ function Shell() {
                 {activeJobs}
               </span>
               {totalLiveSpeed > 0 && (
-                <span className="hidden font-mono-spec text-sage md:inline">
+                <span className="hidden font-mono-spec text-[11px] text-ok md:inline">
                   {formatSpeed(totalLiveSpeed)}
                 </span>
               )}
@@ -616,15 +600,15 @@ function Shell() {
                   ? `Soulseek daemon: ${slskd.error}`
                   : 'Soulseek daemon status & Nicotine+ pause'
               }
-              className="crate-press hidden items-center gap-2 rounded-xl border border-hairline bg-desk px-2.5 py-1.5 text-[12px] text-ink-2 hover:border-hairline-strong hover:text-ink lg:inline-flex"
+              className="crate-press hidden h-7 items-center gap-1.5 rounded-[6px] border border-hairline bg-desk px-2.5 text-[12px] text-ink-2 hover:border-hairline-strong hover:text-ink lg:inline-flex"
             >
               <HardwareLed tone={ledTone} />
               <span>
                 {slskd?.logged_in
-                  ? 'ONLINE'
+                  ? 'Online'
                   : slskd?.paused_by_user
-                    ? 'PAUSED'
-                    : 'OFFLINE'}
+                    ? 'Paused'
+                    : 'Offline'}
               </span>
             </button>
 
@@ -635,9 +619,9 @@ function Shell() {
                   type="button"
                   onClick={() => openSettings('updates')}
                   title={`Update available: Crate v${updaterInfo.version}`}
-                  className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-brass/45 bg-brass/15 px-2.5 py-1.5 font-mono-spec text-[11.5px] font-medium text-brass hover:bg-brass/25"
+                  className="crate-press inline-flex h-7 items-center gap-1.5 rounded-[6px] border border-hi/40 bg-hi/15 px-2.5 font-mono-spec text-[11px] font-medium text-hi hover:bg-hi/25"
                 >
-                  <span className="h-1.5 w-1.5 rounded-full bg-brass" />
+                  <span className="h-1.5 w-1.5 rounded-full bg-hi" />
                   <span>v{updaterInfo.version}</span>
                 </button>
               )}
@@ -647,9 +631,9 @@ function Shell() {
               onClick={() => openSettings('appearance')}
               title="Settings (Ctrl+,)"
               aria-label="Open Settings"
-              className="crate-press flex h-8 w-8 items-center justify-center rounded-xl border border-hairline bg-desk text-ink-2 hover:border-hairline-strong hover:text-ink"
+              className="crate-press flex h-7 w-7 items-center justify-center rounded-[6px] border border-hairline bg-desk text-ink-2 hover:border-hairline-strong hover:text-ink"
             >
-              <RotaryDialIcon className="h-4 w-4" />
+              <RotaryDialIcon className="h-3.5 w-3.5" />
             </button>
           </div>
         </div>
@@ -657,8 +641,8 @@ function Shell() {
 
       {/* Main Centered Canvas */}
       <main
-        className={`mx-auto max-w-[1440px] px-6 py-6 lg:px-10 ${
-          drawerOpen && tapeDeckPinned ? 'pb-[48vh]' : 'pb-28'
+        className={`mx-auto max-w-[1440px] px-4 py-5 lg:px-8 ${
+          drawerOpen && tapeDeckPinned ? 'pb-[48vh]' : 'pb-20'
         }`}
       >
         <div key={viewKey} className="crate-view-enter">
@@ -736,7 +720,7 @@ function Shell() {
       </main>
 
       {/* Compact Mobile Bottom Nav */}
-      <nav className="fixed bottom-0 left-0 right-0 z-30 grid grid-cols-4 border-t border-hairline bg-rail/95 py-1.5 backdrop-blur-xl sm:hidden">
+      <nav className="fixed bottom-0 left-0 right-0 z-30 grid grid-cols-4 border-t border-hairline bg-rail py-1.5 sm:hidden">
         {(
           [
             { id: 'desk', label: 'Desk', icon: DeskIcon },
@@ -767,7 +751,7 @@ function Shell() {
           onClick={openCommandPalette}
           className="crate-press flex flex-col items-center gap-0.5 py-1 text-[12px] text-ink-2"
         >
-          <Search className="h-4 w-4" />
+          <Search strokeWidth={1.5} className="h-4 w-4" />
           <span>Search</span>
         </button>
       </nav>

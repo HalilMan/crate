@@ -59,12 +59,12 @@ export function ToggleRow({
 }) {
   return (
     <label
-      className={`flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-hairline bg-desk p-3.5 transition-colors hover:border-hairline-strong ${
+      className={`flex cursor-pointer items-center justify-between gap-4 rounded-[8px] border border-hairline bg-desk px-3.5 py-3 transition-colors hover:border-hairline-strong ${
         disabled ? 'pointer-events-none opacity-60' : ''
       }`}
     >
       <div className="min-w-0">
-        <p className="text-[13.5px] font-medium text-ink">{label}</p>
+        <p className="text-[13px] font-medium text-ink">{label}</p>
         <p className="mt-0.5 text-[12px] leading-snug text-ink-2">{description}</p>
       </div>
       <Toggle checked={checked} onChange={onChange} disabled={disabled} ariaLabel={label} />
@@ -123,15 +123,16 @@ export function SelectDropdown<T extends string | number>({
         aria-expanded={open}
         aria-label={ariaLabel}
         onClick={() => setOpen((v) => !v)}
-        className={`crate-press flex h-10 w-full items-center justify-between gap-2 rounded-xl border bg-canvas px-3 text-left text-[13px] text-ink transition-colors focus:outline-none ${
+        className={`crate-press flex h-[34px] w-full items-center justify-between gap-2 rounded-[6px] border bg-canvas px-3 text-left text-[13px] text-ink transition-colors focus:outline-none ${
           open
-            ? 'border-accent/50 ring-1 ring-accent/25'
-            : 'border-hairline hover:border-hairline-strong focus:border-accent/50'
+            ? 'border-accent/60 ring-1 ring-accent/25'
+            : 'border-hairline hover:border-hairline-strong focus:border-accent/60'
         }`}
       >
         <span className="truncate">{selected?.label ?? ''}</span>
         <ChevronDown
-          className={`h-4 w-4 shrink-0 text-muted transition-transform duration-150 ${
+          strokeWidth={1.5}
+          className={`h-3.5 w-3.5 shrink-0 text-muted transition-transform duration-150 ${
             open ? 'rotate-180 text-ink' : ''
           }`}
         />
@@ -141,7 +142,7 @@ export function SelectDropdown<T extends string | number>({
         <div
           role="listbox"
           aria-label={ariaLabel}
-          className="absolute right-0 left-0 top-full z-30 mt-1.5 overflow-hidden rounded-xl border border-hairline-strong bg-rail p-1 shadow-xl"
+          className="absolute right-0 left-0 top-full z-30 mt-1 overflow-hidden rounded-[8px] border border-hairline-strong bg-rail p-1 shadow-lg"
         >
           {options.map((opt) => {
             const active = opt.value === value;
@@ -155,14 +156,14 @@ export function SelectDropdown<T extends string | number>({
                   onChange(opt.value);
                   setOpen(false);
                 }}
-                className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-[12.5px] transition-colors ${
+                className={`flex h-7 w-full items-center justify-between gap-2 rounded-[4px] px-2.5 text-left text-[12.5px] transition-colors ${
                   active
                     ? 'bg-hover font-medium text-ink'
-                    : 'text-ink-2 hover:bg-hover/60 hover:text-ink'
+                    : 'text-ink-2 hover:bg-hover/70 hover:text-ink'
                 }`}
               >
                 <span className="truncate">{opt.label}</span>
-                {active && <Check className="h-3.5 w-3.5 shrink-0 text-accent" />}
+                {active && <Check strokeWidth={1.5} className="h-3.5 w-3.5 shrink-0 text-accent" />}
               </button>
             );
           })}
