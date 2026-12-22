@@ -19,6 +19,7 @@ import { MiniPlayerBar, usePlayerStore } from './components/MiniPlayerBar';
 import { QuickTourOverlay } from './components/QuickTourOverlay';
 import { SegmentedControl } from './components/SegmentedControl';
 import { SettingsModal } from './components/SettingsModal';
+import { Titlebar, getInitialCustomTitlebar, isTauriDesktop } from './components/Titlebar';
 import { ToastHost } from './components/ToastHost';
 import { TransferDrawer } from './components/TransferDrawer';
 import { LAST_SEEN_VERSION_KEY, WhatsNewModal } from './components/WhatsNewModal';
@@ -494,11 +495,17 @@ function Shell() {
           : 'offline';
 
   const viewKey = hashForView(view);
+  const showCustomTitlebar =
+    isTauriDesktop() && (settingsData?.custom_titlebar ?? getInitialCustomTitlebar());
 
   return (
     <div className="min-h-screen bg-canvas text-ink">
+      {showCustomTitlebar && <Titlebar />}
+
       {/* Sticky 44px Flush Top Console Bar */}
-      <header className="sticky top-0 z-30 h-11 border-b border-hairline bg-rail">
+      <header
+        className={`sticky ${showCustomTitlebar ? 'top-8' : 'top-0'} z-30 h-11 border-b border-hairline bg-rail`}
+      >
         <div className="mx-auto flex h-full max-w-[1440px] items-center justify-between gap-3 px-4 lg:px-8">
           {/* Left: Compact Back/Forward Navigation Pair */}
           <div className="flex items-center">

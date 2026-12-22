@@ -223,6 +223,7 @@ pub struct UpdateSettingsBody {
     pub launch_at_startup: Option<bool>,
     pub remote_public_url: Option<String>,
     pub remote_access_enabled: Option<bool>,
+    pub custom_titlebar: Option<bool>,
 }
 
 pub async fn update_settings(
@@ -231,6 +232,7 @@ pub async fn update_settings(
 ) -> Result<Json<PublicSettings>, ApiError> {
     let mut needs_slskd_restart = false;
     let mut launch_changed: Option<bool> = None;
+    let mut custom_titlebar_changed: Option<bool> = None;
     let mut lib_path_changed = false;
     let updated = {
         let mut cfg = st.cfg.write().unwrap();
@@ -337,6 +339,12 @@ pub async fn update_settings(
         if let Some(ra) = body.remote_access_enabled {
             cfg.remote_access_enabled = ra;
         }
+        if let Some(ct) = body.custom_titlebar {
+            if cfg.custom_titlebar != ct {
+                cfg.custom_titlebar = ct;
+                custom_titlebar_changed = Some(ct);
+            }
+        }
         save_config(&cfg)?;
         cfg.clone()
     };
@@ -357,6 +365,17 @@ pub async fn update_settings(
             let res = if enable { al.enable() } else { al.disable() };
             if let Err(err) = res {
                 tracing::warn!("Failed to update Windows startup registration: {}", err);
+            }
+        }
+    }
+
+    if let Some(use_custom) = custom_titlebar_changed {
+        use tauri::Manager;
+        if let Some(handle) = st.app_handle.read().unwrap().as_ref() {
+            if let Some(win) = handle.get_webview_window("main") {
+                if let Err(err) = win.set_decorations(!use_custom) {
+                    tracing::warn!("Failed to update window decorations: {}", err);
+                }
             }
         }
     }
@@ -388,6 +407,71 @@ pub async fn set_ui_zoom(
         }
     }
     Json(serde_json::json!({ "applied_native": applied_native, "zoom": clamped }))
+}
+
+pub async fn get_window_state(
+    State(st): State<AppState>,
+    headers: HeaderMap,
+    OptionalPeerAddr(peer): OptionalPeerAddr,
+) -> axum::response::Response {
+    use tauri::Manager;
+    if !is_direct_local_request(peer, &headers) {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(serde_json::json!({ "error": "Window state is only available from local desktop" })),
+        )
+            .into_response();
+    }
+    let mut maximized = false;
+    if let Some(handle) = st.app_handle.read().unwrap().as_ref() {
+        if let Some(win) = handle.get_webview_window("main") {
+            maximized = win.is_maximized().unwrap_or(false);
+        }
+    }
+    Json(serde_json::json!({ "maximized": maximized })).into_response()
+}
+
+#[derive(Deserialize)]
+pub struct WindowActionBody {
+    pub action: String,
+}
+
+pub async fn window_action(
+    State(st): State<AppState>,
+    headers: HeaderMap,
+    OptionalPeerAddr(peer): OptionalPeerAddr,
+    Json(body): Json<WindowActionBody>,
+) -> axum::response::Response {
+    use tauri::Manager;
+    if !is_direct_local_request(peer, &headers) {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(serde_json::json!({ "error": "Window controls are only available from local desktop" })),
+        )
+            .into_response();
+    }
+    let Some(handle) = st.app_handle.read().unwrap().clone() else {
+        return Json(serde_json::json!({ "ok": false, "maximized": false })).into_response();
+    };
+    let Some(win) = handle.get_webview_window("main") else {
+        return Json(serde_json::json!({ "ok": false, "maximized": false })).into_response();
+    };
+
+    let ok = match body.action.as_str() {
+        "minimize" => win.minimize().is_ok(),
+        "toggle_maximize" => {
+            if win.is_maximized().unwrap_or(false) {
+                win.unmaximize().is_ok()
+            } else {
+                win.maximize().is_ok()
+            }
+        }
+        "close" => win.close().is_ok(),
+        "start_dragging" => win.start_dragging().is_ok(),
+        _ => false,
+    };
+    let maximized = win.is_maximized().unwrap_or(false);
+    Json(serde_json::json!({ "ok": ok, "maximized": maximized })).into_response()
 }
 
 pub async fn get_health() -> Json<serde_json::Value> {

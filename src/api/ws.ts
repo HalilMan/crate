@@ -21,9 +21,11 @@ interface RealtimeState {
   scanning: boolean;
   scanProgress: WsScanProgress | null;
   lastEvent: WsEventPayload | null;
+  windowMaximized: boolean;
   setConnected: (v: boolean) => void;
   setScanning: (v: boolean, progress?: WsScanProgress | null) => void;
   setLastEvent: (e: WsEventPayload) => void;
+  setWindowMaximized: (v: boolean) => void;
 }
 
 export const useRealtimeStore = create<RealtimeState>((set) => ({
@@ -31,9 +33,11 @@ export const useRealtimeStore = create<RealtimeState>((set) => ({
   scanning: false,
   scanProgress: null,
   lastEvent: null,
+  windowMaximized: false,
   setConnected: (connected) => set({ connected }),
   setScanning: (scanning, scanProgress = null) => set({ scanning, scanProgress }),
   setLastEvent: (lastEvent) => set({ lastEvent }),
+  setWindowMaximized: (windowMaximized) => set({ windowMaximized }),
 }));
 
 export function useBackendWebSocket(opts?: { enabled?: boolean }) {
@@ -153,6 +157,11 @@ export function useBackendWebSocket(opts?: { enabled?: boolean }) {
             queryClient.invalidateQueries({ queryKey: ['slskd'] });
           } else if (msg.type === 'updater_progress') {
             useUpdaterStore.getState().applyProgress((msg.data ?? {}) as UpdaterProgressEvent);
+          } else if (msg.type === 'window_state') {
+            const max = (msg.data as { maximized?: boolean } | undefined)?.maximized;
+            if (typeof max === 'boolean') {
+              useRealtimeStore.getState().setWindowMaximized(max);
+            }
           }
         } catch {
           // ignore malformed messages

@@ -1,1 +1,1 @@
-{"default":{"identifier":"default","description":"Default capabilities for Music Manager main window","local":true,"windows":["main"],"permissions":["core:default","core:window:default","core:tray:default"]}}
+{"default":{"identifier":"default","description":"Default capabilities for Music Manager main window","remote":{"urls":["http://127.0.0.1:*","http://localhost:*"]},"local":true,"windows":["main"],"permissions":["core:default","core:window:default","core:window:allow-start-dragging","core:window:allow-internal-toggle-maximize","core:tray:default"]}}

@@ -45,6 +45,7 @@ import { APP_VERSION, GITHUB_REPO, getAppVersion, useUpdaterStore } from '../sta
 import { HardwareLed, RotaryDialIcon } from './icons/CrateIcons';
 import { SelectDropdown, ToggleRow } from './HardwareControls';
 import { SegmentedControl } from './SegmentedControl';
+import { getInitialCustomTitlebar, isTauriDesktop } from './Titlebar';
 
 const FILENAME_PRESETS = [
   { label: '01 - Track Title', value: '{track} - {title}' },
@@ -150,6 +151,7 @@ export function SettingsModal() {
   const [desktopNotif, setDesktopNotif] = useState(true);
   const [remotePublicUrl, setRemotePublicUrl] = useState('');
   const [remoteAccessEnabled, setRemoteAccessEnabled] = useState(true);
+  const [customTitlebar, setCustomTitlebar] = useState(getInitialCustomTitlebar);
   const [showToken, setShowToken] = useState(false);
   const [qrSvg, setQrSvg] = useState('');
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
@@ -193,6 +195,7 @@ export function SettingsModal() {
     setDesktopNotif(settings.desktop_notifications_on_import ?? true);
     setRemotePublicUrl(settings.remote_public_url);
     setRemoteAccessEnabled(settings.remote_access_enabled);
+    setCustomTitlebar(settings.custom_titlebar ?? true);
   }, [settings]);
 
   const effectiveRemoteUrl = (remotePublicUrl || pairing?.url || '').trim().replace(/\/+$/, '');
@@ -248,9 +251,10 @@ export function SettingsModal() {
       const { _section, ...rest } = payload;
       return api.updateSettings(rest);
     },
-    onSuccess: (_data, vars) => {
+    onSuccess: (data, vars) => {
       setPassword('');
       flashSaved(vars._section ?? 'general');
+      qc.setQueryData(['settings'], data);
       qc.invalidateQueries({ queryKey: ['settings'] });
       qc.invalidateQueries({ queryKey: ['slskd'] });
       qc.invalidateQueries({ queryKey: ['remote-pairing'] });
@@ -643,7 +647,21 @@ export function SettingsModal() {
                   </div>
                 </div>
 
-                <div>
+                <div className="space-y-2.5">
+                  {isTauriDesktop() && (
+                    <ToggleRow
+                      label="Custom Titlebar"
+                      description="Use Crate's frameless studio titlebar instead of the native OS window bar."
+                      checked={customTitlebar}
+                      onChange={(checked) => {
+                        setCustomTitlebar(checked);
+                        (
+                          window as unknown as { __CRATE_CUSTOM_TITLEBAR__?: boolean }
+                        ).__CRATE_CUSTOM_TITLEBAR__ = checked;
+                        patchMut.mutate({ custom_titlebar: checked, _section: 'appearance' });
+                      }}
+                    />
+                  )}
                   <ToggleRow
                     label="Reduce Motion"
                     description="Disable view transitions and skeleton shimmer."

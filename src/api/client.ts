@@ -293,6 +293,12 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ zoom }),
     }),
+  getWindowState: () => apiFetch<{ maximized: boolean }>('/api/v1/ui/window/state'),
+  windowAction: (action: 'minimize' | 'toggle_maximize' | 'close' | 'start_dragging') =>
+    apiFetch<{ ok: boolean; maximized: boolean }>('/api/v1/ui/window/action', {
+      method: 'POST',
+      body: JSON.stringify({ action }),
+    }),
   pickLibraryFolder: () => apiFetch<{ path: string | null }>('/api/v1/system/pick-folder', { method: 'POST' }),
   cleanupStaging: () =>
     apiFetch<{ removed_files: number; freed_bytes: number }>('/api/v1/system/cleanup-staging', {

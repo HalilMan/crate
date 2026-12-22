@@ -32,6 +32,7 @@ pub struct AppConfig {
     pub remote_api_token: String,
     pub remote_public_url: String,
     pub remote_access_enabled: bool,
+    pub custom_titlebar: bool,
 }
 
 impl Default for AppConfig {
@@ -67,6 +68,7 @@ impl Default for AppConfig {
             remote_api_token: generate_hex_key(32),
             remote_public_url: String::new(),
             remote_access_enabled: true,
+            custom_titlebar: true,
         }
     }
 }
@@ -96,6 +98,7 @@ pub struct PublicSettings {
     pub desktop_notifications_on_import: bool,
     pub remote_public_url: String,
     pub remote_access_enabled: bool,
+    pub custom_titlebar: bool,
 }
 
 impl From<&AppConfig> for PublicSettings {
@@ -124,6 +127,7 @@ impl From<&AppConfig> for PublicSettings {
             desktop_notifications_on_import: c.desktop_notifications_on_import,
             remote_public_url: c.remote_public_url.clone(),
             remote_access_enabled: c.remote_access_enabled,
+            custom_titlebar: c.custom_titlebar,
         }
     }
 }

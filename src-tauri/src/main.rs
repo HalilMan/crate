@@ -21,6 +21,7 @@ use soulseek::client::{new_search_limiter, SharedSearchLimiter};
 use soulseek::daemon::SlskdManager;
 use soulseek::orchestrator::spawn_download_orchestrator;
 use std::net::SocketAddr;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, TrayIconBuilder, TrayIconEvent};
@@ -163,6 +164,8 @@ fn main() {
     let slskd_exit = slskd.clone();
     let cfg_close = cfg_arc.clone();
     let slskd_close = slskd.clone();
+    let events_window = events_tx.clone();
+    let last_maximized = Arc::new(AtomicBool::new(false));
 
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -262,10 +265,13 @@ fn main() {
                 .inner_size(1360.0, 880.0)
                 .min_inner_size(900.0, 640.0)
                 .resizable(true)
-                .decorations(true)
+                .decorations(!cfg.custom_titlebar)
                 .visible(!start_minimized)
                 .center()
-                .initialization_script("window.__CRATE_TAURI__ = true;")
+                .initialization_script(format!(
+                    "window.__CRATE_TAURI__ = true; window.__CRATE_CUSTOM_TITLEBAR__ = {};",
+                    cfg.custom_titlebar
+                ))
                 .background_color(tauri::window::Color(14, 13, 12, 255));
 
             if let Some(win_icon) = app.default_window_icon() {
@@ -276,8 +282,8 @@ fn main() {
 
             Ok(())
         })
-        .on_window_event(move |window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event {
+        .on_window_event(move |window, event| match event {
+            WindowEvent::CloseRequested { api, .. } => {
                 let minimize = cfg_close.read().unwrap().minimize_to_tray_on_close;
                 if minimize {
                     api.prevent_close();
@@ -286,6 +292,18 @@ fn main() {
                     slskd_close.stop();
                 }
             }
+            WindowEvent::Resized(_) => {
+                if let Ok(is_max) = window.is_maximized() {
+                    let prev = last_maximized.swap(is_max, Ordering::Relaxed);
+                    if prev != is_max {
+                        let _ = events_window.send(serde_json::json!({
+                            "type": "window_state",
+                            "data": { "maximized": is_max }
+                        }));
+                    }
+                }
+            }
+            _ => {}
         })
         .run(tauri::generate_context!())
         .expect("error running tauri application");

@@ -353,6 +353,8 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/v1/system/pick-folder", post(routes::audit::pick_library_folder))
         .route("/api/v1/system/cleanup-staging", post(routes::audit::cleanup_staging))
         .route("/api/v1/ui/zoom", post(routes::audit::set_ui_zoom))
+        .route("/api/v1/ui/window/state", get(routes::audit::get_window_state))
+        .route("/api/v1/ui/window/action", post(routes::audit::window_action))
         .route("/api/v1/updater/check", get(routes::audit::check_desktop_update))
         .route("/api/v1/updater/install", post(routes::audit::install_desktop_update))
         .fallback(static_handler)

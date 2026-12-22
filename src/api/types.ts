@@ -398,6 +398,7 @@ export interface AppSettings {
   filename_template: string;
   remote_public_url: string;
   remote_access_enabled: boolean;
+  custom_titlebar: boolean;
 }
 
 export interface PeerReputationItem {

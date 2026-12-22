@@ -3,9 +3,14 @@
   "identifier": "default",
   "description": "Default capabilities for Music Manager main window",
   "windows": ["main"],
+  "remote": {
+    "urls": ["http://127.0.0.1:*", "http://localhost:*"]
+  },
   "permissions": [
     "core:default",
     "core:window:default",
+    "core:window:allow-start-dragging",
+    "core:window:allow-internal-toggle-maximize",
     "core:tray:default"
   ]
 }
