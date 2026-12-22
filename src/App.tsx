@@ -19,7 +19,12 @@ import { MiniPlayerBar, usePlayerStore } from './components/MiniPlayerBar';
 import { QuickTourOverlay } from './components/QuickTourOverlay';
 import { SegmentedControl } from './components/SegmentedControl';
 import { SettingsModal } from './components/SettingsModal';
-import { Titlebar, getInitialCustomTitlebar, isTauriDesktop } from './components/Titlebar';
+import {
+  WindowControls,
+  getInitialCustomTitlebar,
+  isTauriDesktop,
+  useWindowDragRegion,
+} from './components/Titlebar';
 import { ToastHost } from './components/ToastHost';
 import { TransferDrawer } from './components/TransferDrawer';
 import { LAST_SEEN_VERSION_KEY, WhatsNewModal } from './components/WhatsNewModal';
@@ -497,19 +502,27 @@ function Shell() {
   const viewKey = hashForView(view);
   const showCustomTitlebar =
     isTauriDesktop() && (settingsData?.custom_titlebar ?? getInitialCustomTitlebar());
+  const dragHandlers = useWindowDragRegion(showCustomTitlebar);
+  const dragProps = showCustomTitlebar ? { 'data-tauri-drag-region': '' } : {};
 
   return (
     <div className="min-h-screen bg-canvas text-ink">
-      {showCustomTitlebar && <Titlebar />}
-
-      {/* Sticky 44px Flush Top Console Bar */}
+      {/* Unified Sticky 44px Top Console & Window Bar */}
       <header
-        className={`sticky ${showCustomTitlebar ? 'top-8' : 'top-0'} z-30 h-11 border-b border-hairline bg-rail`}
+        {...dragProps}
+        onMouseDown={dragHandlers.onMouseDown}
+        onDoubleClick={dragHandlers.onDoubleClick}
+        className="sticky top-0 z-30 flex h-11 w-full select-none items-center border-b border-line-1 bg-surface-1"
       >
-        <div className="mx-auto flex h-full max-w-[1440px] items-center justify-between gap-3 px-4 lg:px-8">
-          {/* Left: Compact Back/Forward Navigation Pair */}
-          <div className="flex items-center">
-            <div className="inline-flex h-7 items-center rounded-[6px] border border-hairline bg-desk">
+        <div
+          {...dragProps}
+          className={`flex h-full w-full items-center justify-between gap-2 ${
+            showCustomTitlebar ? 'pl-4 lg:pl-6' : 'mx-auto max-w-[1440px] px-4 lg:px-8'
+          }`}
+        >
+          {/* Left: Compact Back/Forward Navigation Pair + flexible drag spacer */}
+          <div {...dragProps} className="flex h-full min-w-0 flex-1 items-center">
+            <div className="inline-flex h-7 shrink-0 items-center rounded-[6px] border border-hairline bg-desk">
               <button
                 type="button"
                 onClick={goBack}
@@ -540,10 +553,11 @@ function Shell() {
                 <ChevronRight strokeWidth={1.5} className="h-3.5 w-3.5" />
               </button>
             </div>
+            <div {...dragProps} className="h-full flex-1" />
           </div>
 
           {/* Center: Sliding Primary Segmented Control + Compact Command Search Trigger */}
-          <div className="hidden items-center gap-2 sm:flex">
+          <div className="hidden shrink-0 items-center gap-2 sm:flex">
             <SegmentedControl<RootTab>
               size="sm"
               value={activeRoot}
@@ -572,76 +586,87 @@ function Shell() {
             </button>
           </div>
 
-          {/* Right: Live Transfers + Soulseek Status + Settings */}
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              data-tour-id="deck"
-              onClick={() => setDrawerOpen(true)}
-              title="Open Tape Deck transfers drawer (T)"
-              className="crate-press inline-flex h-7 items-center gap-1.5 rounded-[6px] border border-hairline bg-desk px-2.5 text-[12px] font-medium text-ink hover:border-hairline-strong hover:bg-hover"
-            >
-              <TransferTapeIcon className="h-3.5 w-3.5 text-accent" />
-              <span className="hidden lg:inline">Tape Deck</span>
-              <span
-                className={`rounded-[4px] px-1.5 py-0.5 font-mono-spec text-[11px] leading-none ${
-                  activeJobs > 0
-                    ? 'bg-accent/20 font-medium text-accent'
-                    : 'bg-canvas text-ink-2'
-                }`}
+          {/* Right: flexible drag spacer + Live Transfers + Soulseek Status + Settings + Window Controls */}
+          <div {...dragProps} className="flex h-full min-w-0 flex-1 items-center justify-end">
+            <div {...dragProps} className="h-full flex-1" />
+
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                data-tour-id="deck"
+                onClick={() => setDrawerOpen(true)}
+                title="Open Tape Deck transfers drawer (T)"
+                className="crate-press inline-flex h-7 items-center gap-1.5 rounded-[6px] border border-hairline bg-desk px-2.5 text-[12px] font-medium text-ink hover:border-hairline-strong hover:bg-hover"
               >
-                {activeJobs}
-              </span>
-              {totalLiveSpeed > 0 && (
-                <span className="hidden font-mono-spec text-[11px] text-ok md:inline">
-                  {formatSpeed(totalLiveSpeed)}
-                </span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => openSettings('soulseek')}
-              title={
-                slskd?.error
-                  ? `Soulseek daemon: ${slskd.error}`
-                  : 'Soulseek daemon status & Nicotine+ pause'
-              }
-              className="crate-press hidden h-7 items-center gap-1.5 rounded-[6px] border border-hairline bg-desk px-2.5 text-[12px] text-ink-2 hover:border-hairline-strong hover:text-ink lg:inline-flex"
-            >
-              <HardwareLed tone={ledTone} />
-              <span>
-                {slskd?.logged_in
-                  ? 'Online'
-                  : slskd?.paused_by_user
-                    ? 'Paused'
-                    : 'Offline'}
-              </span>
-            </button>
-
-            {updaterInfo?.available &&
-              updaterInfo.version &&
-              updaterInfo.version !== skippedUpdateVersion && (
-                <button
-                  type="button"
-                  onClick={() => openSettings('updates')}
-                  title={`Update available: Crate v${updaterInfo.version}`}
-                  className="crate-press inline-flex h-7 items-center gap-1.5 rounded-[6px] border border-hi/40 bg-hi/15 px-2.5 font-mono-spec text-[11px] font-medium text-hi hover:bg-hi/25"
+                <TransferTapeIcon className="h-3.5 w-3.5 text-accent" />
+                <span className="hidden lg:inline">Tape Deck</span>
+                <span
+                  className={`rounded-[4px] px-1.5 py-0.5 font-mono-spec text-[11px] leading-none ${
+                    activeJobs > 0
+                      ? 'bg-accent/20 font-medium text-accent'
+                      : 'bg-canvas text-ink-2'
+                  }`}
                 >
-                  <span className="h-1.5 w-1.5 rounded-full bg-hi" />
-                  <span>v{updaterInfo.version}</span>
-                </button>
-              )}
+                  {activeJobs}
+                </span>
+                {totalLiveSpeed > 0 && (
+                  <span className="hidden font-mono-spec text-[11px] text-ok md:inline">
+                    {formatSpeed(totalLiveSpeed)}
+                  </span>
+                )}
+              </button>
 
-            <button
-              type="button"
-              onClick={() => openSettings('appearance')}
-              title="Settings (Ctrl+,)"
-              aria-label="Open Settings"
-              className="crate-press flex h-7 w-7 items-center justify-center rounded-[6px] border border-hairline bg-desk text-ink-2 hover:border-hairline-strong hover:text-ink"
-            >
-              <RotaryDialIcon className="h-3.5 w-3.5" />
-            </button>
+              <button
+                type="button"
+                onClick={() => openSettings('soulseek')}
+                title={
+                  slskd?.error
+                    ? `Soulseek daemon: ${slskd.error}`
+                    : 'Soulseek daemon status & Nicotine+ pause'
+                }
+                className="crate-press hidden h-7 items-center gap-1.5 rounded-[6px] border border-hairline bg-desk px-2.5 text-[12px] text-ink-2 hover:border-hairline-strong hover:text-ink lg:inline-flex"
+              >
+                <HardwareLed tone={ledTone} />
+                <span>
+                  {slskd?.logged_in
+                    ? 'Online'
+                    : slskd?.paused_by_user
+                      ? 'Paused'
+                      : 'Offline'}
+                </span>
+              </button>
+
+              {updaterInfo?.available &&
+                updaterInfo.version &&
+                updaterInfo.version !== skippedUpdateVersion && (
+                  <button
+                    type="button"
+                    onClick={() => openSettings('updates')}
+                    title={`Update available: Crate v${updaterInfo.version}`}
+                    className="crate-press inline-flex h-7 items-center gap-1.5 rounded-[6px] border border-hi/40 bg-hi/15 px-2.5 font-mono-spec text-[11px] font-medium text-hi hover:bg-hi/25"
+                  >
+                    <span className="h-1.5 w-1.5 rounded-full bg-hi" />
+                    <span>v{updaterInfo.version}</span>
+                  </button>
+                )}
+
+              <button
+                type="button"
+                onClick={() => openSettings('appearance')}
+                title="Settings (Ctrl+,)"
+                aria-label="Open Settings"
+                className="crate-press flex h-7 w-7 items-center justify-center rounded-[6px] border border-hairline bg-desk text-ink-2 hover:border-hairline-strong hover:text-ink"
+              >
+                <RotaryDialIcon className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            {showCustomTitlebar && (
+              <>
+                <span aria-hidden="true" className="ml-2.5 h-5 w-px shrink-0 bg-line-1" />
+                <WindowControls />
+              </>
+            )}
           </div>
         </div>
       </header>
