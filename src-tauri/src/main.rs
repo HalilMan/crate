@@ -88,6 +88,43 @@ fn start_backend_services(
     });
 }
 
+pub(crate) const MAIN_TRAY_ID: &str = "main-tray";
+
+fn app_icon_window_bytes(variant: &str) -> &'static [u8] {
+    match config::normalize_app_icon(variant) {
+        "icon2" => include_bytes!("../icons/variants/icon2.png"),
+        "icon3" => include_bytes!("../icons/variants/icon3.png"),
+        "icon4" => include_bytes!("../icons/variants/icon4.png"),
+        _ => include_bytes!("../icons/variants/icon1.png"),
+    }
+}
+
+fn app_icon_tray_bytes(variant: &str) -> &'static [u8] {
+    match config::normalize_app_icon(variant) {
+        "icon2" => include_bytes!("../icons/variants/icon2-32.png"),
+        "icon3" => include_bytes!("../icons/variants/icon3-32.png"),
+        "icon4" => include_bytes!("../icons/variants/icon4-32.png"),
+        _ => include_bytes!("../icons/variants/icon1-32.png"),
+    }
+}
+
+pub(crate) fn apply_app_icon(app: &tauri::AppHandle, variant: &str) {
+    if let Some(win) = app.get_webview_window("main") {
+        if let Ok(img) = tauri::image::Image::from_bytes(app_icon_window_bytes(variant)) {
+            if let Err(err) = win.set_icon(img) {
+                tracing::warn!("Failed to update window icon: {}", err);
+            }
+        }
+    }
+    if let Some(tray) = app.tray_by_id(MAIN_TRAY_ID) {
+        if let Ok(img) = tauri::image::Image::from_bytes(app_icon_tray_bytes(variant)) {
+            if let Err(err) = tray.set_icon(Some(img)) {
+                tracing::warn!("Failed to update tray icon: {}", err);
+            }
+        }
+    }
+}
+
 fn focus_main_window(app: &tauri::AppHandle) {
     if let Some(win) = app.get_webview_window("main") {
         let _ = win.show();
@@ -214,10 +251,10 @@ fn main() {
             let quit_item = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show_item, &pause_item, &quit_item])?;
 
-            let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/32x32.png"))
+            let icon = tauri::image::Image::from_bytes(app_icon_tray_bytes(&cfg.app_icon))
                 .expect("load tray icon");
 
-            TrayIconBuilder::new()
+            TrayIconBuilder::with_id(MAIN_TRAY_ID)
                 .icon(icon)
                 .tooltip("Crate (Running)")
                 .menu(&menu)
@@ -274,7 +311,11 @@ fn main() {
                 ))
                 .background_color(tauri::window::Color(14, 13, 12, 255));
 
-            if let Some(win_icon) = app.default_window_icon() {
+            if let Ok(win_icon) =
+                tauri::image::Image::from_bytes(app_icon_window_bytes(&cfg.app_icon))
+            {
+                win_builder = win_builder.icon(win_icon)?;
+            } else if let Some(win_icon) = app.default_window_icon() {
                 win_builder = win_builder.icon(win_icon.clone())?;
             }
 

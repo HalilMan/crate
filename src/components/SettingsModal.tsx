@@ -47,6 +47,13 @@ import { SelectDropdown, ToggleRow } from './HardwareControls';
 import { SegmentedControl } from './SegmentedControl';
 import { getInitialCustomTitlebar, isTauriDesktop } from './Titlebar';
 
+const APP_ICON_OPTIONS = [
+  { id: 'icon1', label: 'Classic Crimson', src: '/app-icons/icon1.png' },
+  { id: 'icon2', label: 'Obsidian Silver', src: '/app-icons/icon2.png' },
+  { id: 'icon3', label: 'Bone & Oxblood', src: '/app-icons/icon3.png' },
+  { id: 'icon4', label: 'Aubergine', src: '/app-icons/icon4.png' },
+] as const;
+
 const FILENAME_PRESETS = [
   { label: '01 - Track Title', value: '{track} - {title}' },
   { label: 'Artist - Track Title', value: '{artist} - {title}' },
@@ -152,6 +159,7 @@ export function SettingsModal() {
   const [remotePublicUrl, setRemotePublicUrl] = useState('');
   const [remoteAccessEnabled, setRemoteAccessEnabled] = useState(true);
   const [customTitlebar, setCustomTitlebar] = useState(getInitialCustomTitlebar);
+  const [appIcon, setAppIcon] = useState('icon1');
   const [showToken, setShowToken] = useState(false);
   const [qrSvg, setQrSvg] = useState('');
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
@@ -196,6 +204,7 @@ export function SettingsModal() {
     setRemotePublicUrl(settings.remote_public_url);
     setRemoteAccessEnabled(settings.remote_access_enabled);
     setCustomTitlebar(settings.custom_titlebar ?? true);
+    setAppIcon(settings.app_icon || 'icon1');
   }, [settings]);
 
   const effectiveRemoteUrl = (remotePublicUrl || pairing?.url || '').trim().replace(/\/+$/, '');
@@ -576,6 +585,44 @@ export function SettingsModal() {
                       );
                     })}
                   </div>
+                </div>
+
+                <div>
+                  <h3 className="text-[14px] font-semibold text-ink">App Icon</h3>
+                  <p className="mt-0.5 text-[12px] text-ink-2">
+                    Updates the desktop window and system tray icon immediately.
+                  </p>
+                  <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                    {APP_ICON_OPTIONS.map((opt) => {
+                      const active = appIcon === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => {
+                            setAppIcon(opt.id);
+                            patchMut.mutate({ app_icon: opt.id, _section: 'appearance' });
+                          }}
+                          className={`crate-press flex flex-col items-center rounded-[8px] border p-2.5 text-center transition-colors ${
+                            active
+                              ? 'border-accent bg-accent/10 ring-1 ring-accent/35'
+                              : 'border-hairline bg-desk hover:border-hairline-strong'
+                          }`}
+                        >
+                          <img
+                            src={opt.src}
+                            alt={opt.label}
+                            className="mb-2 h-12 w-12 rounded-[6px] object-cover"
+                            draggable={false}
+                          />
+                          <p className="text-[12px] font-medium text-ink">{opt.label}</p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="mt-2 text-[11px] text-muted">
+                    On Windows, the installer and pinned shortcut icons stay on the default Classic Crimson icon.
+                  </p>
                 </div>
 
                 <div className="grid gap-4 sm:grid-cols-2">

@@ -224,6 +224,7 @@ pub struct UpdateSettingsBody {
     pub remote_public_url: Option<String>,
     pub remote_access_enabled: Option<bool>,
     pub custom_titlebar: Option<bool>,
+    pub app_icon: Option<String>,
 }
 
 pub async fn update_settings(
@@ -233,6 +234,7 @@ pub async fn update_settings(
     let mut needs_slskd_restart = false;
     let mut launch_changed: Option<bool> = None;
     let mut custom_titlebar_changed: Option<bool> = None;
+    let mut app_icon_changed: Option<String> = None;
     let mut lib_path_changed = false;
     let updated = {
         let mut cfg = st.cfg.write().unwrap();
@@ -345,6 +347,13 @@ pub async fn update_settings(
                 custom_titlebar_changed = Some(ct);
             }
         }
+        if let Some(ai) = body.app_icon {
+            let norm = crate::config::normalize_app_icon(&ai).to_string();
+            if cfg.app_icon != norm {
+                cfg.app_icon = norm.clone();
+                app_icon_changed = Some(norm);
+            }
+        }
         save_config(&cfg)?;
         cfg.clone()
     };
@@ -377,6 +386,12 @@ pub async fn update_settings(
                     tracing::warn!("Failed to update window decorations: {}", err);
                 }
             }
+        }
+    }
+
+    if let Some(variant) = app_icon_changed {
+        if let Some(handle) = st.app_handle.read().unwrap().as_ref() {
+            crate::apply_app_icon(handle, &variant);
         }
     }
 

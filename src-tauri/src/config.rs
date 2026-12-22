@@ -33,6 +33,7 @@ pub struct AppConfig {
     pub remote_public_url: String,
     pub remote_access_enabled: bool,
     pub custom_titlebar: bool,
+    pub app_icon: String,
 }
 
 impl Default for AppConfig {
@@ -69,6 +70,7 @@ impl Default for AppConfig {
             remote_public_url: String::new(),
             remote_access_enabled: true,
             custom_titlebar: true,
+            app_icon: "icon1".to_string(),
         }
     }
 }
@@ -99,6 +101,7 @@ pub struct PublicSettings {
     pub remote_public_url: String,
     pub remote_access_enabled: bool,
     pub custom_titlebar: bool,
+    pub app_icon: String,
 }
 
 impl From<&AppConfig> for PublicSettings {
@@ -128,7 +131,17 @@ impl From<&AppConfig> for PublicSettings {
             remote_public_url: c.remote_public_url.clone(),
             remote_access_enabled: c.remote_access_enabled,
             custom_titlebar: c.custom_titlebar,
+            app_icon: normalize_app_icon(&c.app_icon).to_string(),
         }
+    }
+}
+
+pub fn normalize_app_icon(raw: &str) -> &'static str {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "icon2" => "icon2",
+        "icon3" => "icon3",
+        "icon4" => "icon4",
+        _ => "icon1",
     }
 }
 
