@@ -13,6 +13,10 @@
   --color-brass: var(--crate-brass);
   --color-sage: var(--crate-sage);
   --color-amber: var(--crate-amber);
+  --color-status-hires: var(--crate-status-hires);
+  --color-status-verified: var(--crate-status-verified);
+  --color-status-lossy: var(--crate-status-lossy);
+  --color-status-warn: var(--crate-status-warn);
   --color-hairline: var(--crate-hairline);
   --color-hairline-strong: var(--crate-hairline-strong);
 }
@@ -37,6 +41,10 @@
     --crate-brass: #d4a853;
     --crate-sage: #5ea87a;
     --crate-amber: #d98a36;
+    --crate-status-hires: #c4a468;
+    --crate-status-verified: #6ea082;
+    --crate-status-lossy: #c28c56;
+    --crate-status-warn: #c96b63;
     --crate-font-spec: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
     --crate-row-h: 3rem;
     --ease-crate: cubic-bezier(0.22, 1, 0.36, 1);
@@ -57,6 +65,10 @@
     --crate-brass: #d4a853;
     --crate-sage: #5ea87a;
     --crate-amber: #d98a36;
+    --crate-status-hires: #c4a468;
+    --crate-status-verified: #6ea082;
+    --crate-status-lossy: #c28c56;
+    --crate-status-warn: #c96b63;
   }
 
   html[data-theme="slate"] {
@@ -74,6 +86,10 @@
     --crate-brass: #d4a853;
     --crate-sage: #5ea87a;
     --crate-amber: #d98a36;
+    --crate-status-hires: #c4a468;
+    --crate-status-verified: #6ea082;
+    --crate-status-lossy: #c28c56;
+    --crate-status-warn: #c96b63;
   }
 
   html[data-theme="paper"] {
@@ -91,6 +107,10 @@
     --crate-brass: #8c6311;
     --crate-sage: #246c43;
     --crate-amber: #a3520c;
+    --crate-status-hires: #825e1e;
+    --crate-status-verified: #2b6845;
+    --crate-status-lossy: #94541a;
+    --crate-status-warn: #a63d35;
   }
 
   html[data-font-style="soft_tech"] {

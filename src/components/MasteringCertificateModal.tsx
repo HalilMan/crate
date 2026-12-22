@@ -200,12 +200,12 @@ export function MasteringCertificateModal() {
 
   const verdictAccent =
     report.verdict === 'Fail'
-      ? 'text-accent border-accent/30 bg-accent/10'
+      ? 'text-status-warn border-status-warn/32 bg-status-warn/10'
       : report.verdict === 'Suspect'
-        ? 'text-amber border-amber/30 bg-amber/10'
+        ? 'text-status-lossy border-status-lossy/30 bg-status-lossy/10'
         : isHiRes
-          ? 'text-brass border-brass/30 bg-brass/10'
-          : 'text-sage border-sage/30 bg-sage/10';
+          ? 'text-status-hires border-status-hires/30 bg-status-hires/10'
+          : 'text-status-verified border-status-verified/30 bg-status-verified/10';
 
   const handleClose = () => {
     setClosingNonce((n) => n + 1);

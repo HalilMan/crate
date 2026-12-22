@@ -56,18 +56,18 @@ export function QualityBadge({
     const b = bitDepth && bitDepth >= 24 ? bitDepth : 24;
     const k = sampleRate ? Math.round(sampleRate / 1000) : 96;
     label = `${b}·${k} MASTER`;
-    pillCls = 'border-brass/35 bg-brass/10 text-brass';
+    pillCls = 'border-status-hires/28 bg-status-hires/8 text-status-hires';
   } else if (tier === 'cd_verified') {
     const b = bitDepth ?? 16;
     const k = sampleRate ? Math.round(sampleRate / 1000) : 44;
     label = `${b}·${k} CD`;
-    pillCls = 'border-sage/35 bg-sage/10 text-sage';
+    pillCls = 'border-status-verified/28 bg-status-verified/8 text-status-verified';
   } else if (tier === 'lossy_upgradeable') {
     label = bitrateKbps ? `MP3 ${bitrateKbps}K` : `${(codec ?? 'MP3').toUpperCase()} LOSSY`;
-    pillCls = 'border-amber/35 bg-amber/10 text-amber';
+    pillCls = 'border-status-lossy/28 bg-status-lossy/8 text-status-lossy';
   } else if (tier === 'suspect') {
     label = `SUSPECT · ${label}`;
-    pillCls = 'border-accent/40 bg-accent/12 text-accent';
+    pillCls = 'border-status-warn/32 bg-status-warn/10 text-status-warn';
   }
 
   const clickable = !!(onClick || certTrack);

@@ -1034,6 +1034,11 @@ pub async fn list_peer_reputations(
     Ok(Json(rows))
 }
 
+#[derive(Deserialize)]
+pub struct ResetPeersQuery {
+    pub scope: Option<String>,
+}
+
 pub async fn reset_peer_reputation(
     State(st): State<AppState>,
     Path(username): Path<String>,
@@ -1045,4 +1050,27 @@ pub async fn reset_peer_reputation(
         })
         .await?;
     Ok(Json(serde_json::json!({ "ok": true })))
+}
+
+pub async fn reset_all_peer_reputations(
+    State(st): State<AppState>,
+    Query(q): Query<ResetPeersQuery>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let only_cooldown = q.scope.as_deref() == Some("cooldown");
+    let now = Utc::now().timestamp();
+    let removed = st
+        .db
+        .run(move |conn| {
+            let n = if only_cooldown {
+                conn.execute(
+                    "DELETE FROM peer_reputation WHERE cooldown_until > ?1",
+                    params![now],
+                )?
+            } else {
+                conn.execute("DELETE FROM peer_reputation", [])?
+            };
+            Ok(n)
+        })
+        .await?;
+    Ok(Json(serde_json::json!({ "ok": true, "removed": removed })))
 }

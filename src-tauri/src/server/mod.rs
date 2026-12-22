@@ -330,7 +330,11 @@ pub fn build_router(state: AppState) -> Router {
             "/api/v1/downloads/clear-failed",
             post(routes::downloads::clear_failed_jobs),
         )
-        .route("/api/v1/downloads/peers", get(routes::downloads::list_peer_reputations))
+        .route(
+            "/api/v1/downloads/peers",
+            get(routes::downloads::list_peer_reputations)
+                .delete(routes::downloads::reset_all_peer_reputations),
+        )
         .route(
             "/api/v1/downloads/peers/{username}",
             delete(routes::downloads::reset_peer_reputation),

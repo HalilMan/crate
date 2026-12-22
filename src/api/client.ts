@@ -254,6 +254,11 @@ export const api = {
     apiFetch<{ ok: boolean }>(`/api/v1/downloads/peers/${encodeURIComponent(username)}`, {
       method: 'DELETE',
     }),
+  resetAllPeerReputations: (scope?: 'cooldown' | 'all') =>
+    apiFetch<{ ok: boolean; removed: number }>(
+      `/api/v1/downloads/peers${scope === 'cooldown' ? '?scope=cooldown' : ''}`,
+      { method: 'DELETE' },
+    ),
 
   // Direct Soulseek
   searchSoulseekDirect: (q: string) =>

@@ -401,12 +401,12 @@ export function ShelfPage({
                           <Disc3 className="h-9 w-9" />
                         </div>
                         <span
-                          className={`absolute right-2 bottom-2 rounded px-1.5 py-0.5 font-mono-spec text-[11.5px] font-medium leading-none backdrop-blur-md ${
+                          className={`absolute right-2 bottom-2 rounded border border-white/10 px-1.5 py-0.5 font-mono-spec text-[11.5px] font-medium leading-none backdrop-blur-md ${
                             alb.hires_count > 0 && alb.mp3_count === 0
-                              ? 'bg-black/80 text-[#e5bc69]'
+                              ? 'bg-black/80 text-[#cdb37c]'
                               : alb.mp3_count > 0 && alb.flac_count === 0
-                                ? 'bg-black/80 text-[#eba04d]'
-                                : 'bg-black/80 text-[#74c390]'
+                                ? 'bg-black/80 text-[#cf9d6b]'
+                                : 'bg-black/80 text-[#7eab8f]'
                           }`}
                         >
                           {alb.quality_summary}
@@ -478,7 +478,7 @@ export function ShelfPage({
                         </span>
                       )}
                       {artist.track_discography && (
-                        <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded bg-black/80 px-2 py-0.5 font-mono-spec text-[11.5px] uppercase text-[#ff6448]">
+                        <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded border border-white/15 bg-black/80 px-2 py-0.5 font-mono-spec text-[11.5px] uppercase text-zinc-200">
                           <Bell className="h-3 w-3" />
                           Following
                         </span>

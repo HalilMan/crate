@@ -21,6 +21,7 @@ import {
   RefreshCw,
   RotateCcw,
   Save,
+  Search,
   Server,
   ShieldAlert,
   Smartphone,
@@ -43,9 +44,11 @@ import {
   type ShelfViewMode,
   type SpecFontStyle,
   type UiDensity,
+  type UiZoom,
 } from '../state/uiPrefs';
 import { APP_VERSION, GITHUB_REPO, getAppVersion, useUpdaterStore } from '../state/updater';
 import { HardwareLed, RotaryDialIcon } from './icons/CrateIcons';
+import { SelectDropdown, ToggleRow } from './HardwareControls';
 import { SegmentedControl } from './SegmentedControl';
 
 const FILENAME_PRESETS = [
@@ -55,6 +58,13 @@ const FILENAME_PRESETS = [
   { label: 'Track Title only', value: '{title}' },
 ];
 
+const AUTO_CLEAR_OPTIONS = [
+  { value: 0, label: 'Never (Keep all)' },
+  { value: 30, label: 'After 30 minutes' },
+  { value: 120, label: 'After 2 hours' },
+  { value: 1440, label: 'After 24 hours' },
+] as const;
+
 function renderTemplatePreview(tpl: string): string {
   const safe = (tpl || '{track} - {title}')
     .replace(/\{track\}/gi, '04')
@@ -62,40 +72,6 @@ function renderTemplatePreview(tpl: string): string {
     .replace(/\{title\}/gi, 'Capable of love')
     .replace(/\{album\}/gi, 'Heaven knows');
   return `${safe}.flac`;
-}
-
-function ToggleRow({
-  label,
-  description,
-  checked,
-  onChange,
-  disabled,
-}: {
-  label: string;
-  description: string;
-  checked: boolean;
-  onChange: (next: boolean) => void;
-  disabled?: boolean;
-}) {
-  return (
-    <label
-      className={`flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-hairline bg-desk p-3.5 transition-colors hover:border-hairline-strong ${
-        disabled ? 'pointer-events-none opacity-60' : ''
-      }`}
-    >
-      <div className="min-w-0">
-        <p className="text-[13.5px] font-medium text-ink">{label}</p>
-        <p className="mt-0.5 text-[12px] text-ink-2">{description}</p>
-      </div>
-      <input
-        type="checkbox"
-        checked={checked}
-        disabled={disabled}
-        onChange={(e) => onChange(e.target.checked)}
-        className="h-4 w-4 shrink-0 accent-[var(--crate-accent)]"
-      />
-    </label>
-  );
 }
 
 export function SettingsModal() {
@@ -194,6 +170,8 @@ export function SettingsModal() {
   const [stagingNotice, setStagingNotice] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<'caddy' | 'code' | 'token' | null>(null);
   const [appVersion, setAppVersion] = useState(APP_VERSION);
+  const [peerSearch, setPeerSearch] = useState('');
+  const [peerFilter, setPeerFilter] = useState<'cooldown' | 'history'>('cooldown');
 
   useEffect(() => {
     let alive = true;
@@ -334,6 +312,13 @@ export function SettingsModal() {
     },
   });
 
+  const resetAllPeersMut = useMutation({
+    mutationFn: (scope: 'cooldown' | 'all') => api.resetAllPeerReputations(scope),
+    onSuccess: () => {
+      void refetchPeers();
+    },
+  });
+
   const regenTokenMut = useMutation({
     mutationFn: api.regenerateRemoteToken,
     onSuccess: () => {
@@ -341,13 +326,78 @@ export function SettingsModal() {
     },
   });
 
-  const cooledPeers = useMemo(
+  const activeCooldownPeers = useMemo(
+    () => peers.filter((p) => p.is_cooled_down),
+    [peers],
+  );
+
+  const historyPeers = useMemo(
     () =>
       peers.filter(
         (p) => p.is_cooled_down || p.reject_count > 0 || p.stall_count > 0 || p.fake_count > 0,
       ),
     [peers],
   );
+
+  const visiblePeers = useMemo(() => {
+    const base = peerFilter === 'cooldown' ? activeCooldownPeers : historyPeers;
+    const q = peerSearch.trim().toLowerCase();
+    if (!q) return base;
+    return base.filter((p) => p.username.toLowerCase().includes(q));
+  }, [activeCooldownPeers, historyPeers, peerFilter, peerSearch]);
+
+  const downloadsDirty = useMemo(() => {
+    if (!settings) return false;
+    const savedTpl = settings.filename_template || '{track} - {title}';
+    const currentTpl = filenameTemplate.trim() || '{track} - {title}';
+    const savedForensics = settings.forensics_mode === 'strict' ? 'strict' : 'smart';
+    return (
+      maxConcurrent !== (settings.max_concurrent_downloads ?? 3) ||
+      minSpeedKbps !== (settings.min_peer_speed_kbps ?? 0) ||
+      autoClearMins !== (settings.auto_clear_completed_mins ?? 0) ||
+      currentTpl !== savedTpl ||
+      preferHires !== settings.prefer_hires_24bit ||
+      allowLossy !== settings.allow_lossy_fallback ||
+      manualSource !== settings.manual_source_selection ||
+      forensicsMode !== savedForensics
+    );
+  }, [
+    settings,
+    maxConcurrent,
+    minSpeedKbps,
+    autoClearMins,
+    filenameTemplate,
+    preferHires,
+    allowLossy,
+    manualSource,
+    forensicsMode,
+  ]);
+
+  const soulseekDirty = useMemo(() => {
+    if (!settings) return false;
+    const savedShares = settings.excluded_share_dirs ?? [];
+    const sharesChanged =
+      excludedShares.length !== savedShares.length ||
+      excludedShares.some((dir, idx) => dir !== savedShares[idx]);
+    return (
+      username !== (settings.soulseek_username ?? '') ||
+      password.length > 0 ||
+      listenPort !== settings.listen_port ||
+      upnp !== settings.upnp_enabled ||
+      sharesChanged
+    );
+  }, [settings, username, password, listenPort, upnp, excludedShares]);
+
+  const remoteUrlDirty = useMemo(() => {
+    if (!settings) return false;
+    return remotePublicUrl.trim() !== (settings.remote_public_url ?? '').trim();
+  }, [settings, remotePublicUrl]);
+
+  const libraryPathDirty = useMemo(() => {
+    if (!settings) return false;
+    const trimmed = libraryPath.trim();
+    return trimmed.length > 0 && trimmed !== (settings.library_path ?? '').trim();
+  }, [settings, libraryPath]);
 
   const copyText = (key: 'caddy' | 'code' | 'token', text: string) => {
     navigator.clipboard.writeText(text);
@@ -421,7 +471,7 @@ export function SettingsModal() {
         {/* Top bar */}
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-hairline px-5 py-3.5">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-hairline bg-desk text-accent">
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-hairline bg-desk text-ink-2">
               <RotaryDialIcon className="h-4 w-4" />
             </div>
             <div>
@@ -458,10 +508,10 @@ export function SettingsModal() {
                   key={id}
                   type="button"
                   onClick={() => setSettingsTab(id)}
-                  className={`crate-press flex shrink-0 items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-[13px] font-medium transition-colors ${
+                  className={`crate-press flex shrink-0 items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-[13px] font-medium transition-colors ${
                     active
-                      ? 'bg-accent text-accent-ink shadow-sm'
-                      : 'text-ink-2 hover:bg-hover hover:text-ink'
+                      ? 'border-accent/30 bg-accent/15 text-accent'
+                      : 'border-transparent text-ink-2 hover:bg-hover hover:text-ink'
                   }`}
                 >
                   <span className="flex items-center gap-2.5 whitespace-nowrap">
@@ -471,7 +521,9 @@ export function SettingsModal() {
                   {badge ? (
                     <span
                       className={`rounded-md px-1.5 py-0.5 font-mono-spec text-[10.5px] leading-none ${
-                        active ? 'bg-black/20 text-accent-ink' : 'bg-brass/20 text-brass'
+                        active
+                          ? 'bg-accent/20 text-accent'
+                          : 'bg-status-lossy/15 text-status-lossy'
                       }`}
                     >
                       {badge}
@@ -630,25 +682,20 @@ export function SettingsModal() {
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
-                    <div className="flex items-baseline justify-between">
-                      <h3 className="text-[14px] font-semibold text-ink">UI Zoom</h3>
-                      <span className="font-mono-spec text-[12.5px] text-brass">{uiZoom}%</span>
-                    </div>
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      {UI_ZOOM_STEPS.map((step) => (
-                        <button
-                          key={step}
-                          type="button"
-                          onClick={() => setUiZoom(step)}
-                          className={`crate-press rounded-xl border px-3 py-1.5 font-mono-spec text-[12px] ${
-                            uiZoom === step
-                              ? 'border-accent/50 bg-accent/15 text-ink'
-                              : 'border-hairline bg-desk text-ink-2 hover:text-ink'
-                          }`}
-                        >
-                          {step}%
-                        </button>
-                      ))}
+                    <h3 className="text-[14px] font-semibold text-ink">UI Zoom</h3>
+                    <p className="mt-0.5 text-[12px] text-ink-2">
+                      Scales interface text &amp; spacing.
+                    </p>
+                    <div className="mt-2">
+                      <SegmentedControl<`${UiZoom}`>
+                        size="sm"
+                        value={`${uiZoom}` as `${UiZoom}`}
+                        onChange={(v) => setUiZoom(Number(v) as UiZoom)}
+                        options={UI_ZOOM_STEPS.map((step) => ({
+                          value: `${step}` as `${UiZoom}`,
+                          label: `${step}%`,
+                        }))}
+                      />
                     </div>
                   </div>
 
@@ -657,6 +704,7 @@ export function SettingsModal() {
                     <p className="mt-0.5 text-[12px] text-ink-2">Tightens track rows &amp; lists.</p>
                     <div className="mt-2">
                       <SegmentedControl<UiDensity>
+                        size="sm"
                         value={uiDensity}
                         onChange={setUiDensity}
                         options={[
@@ -737,13 +785,14 @@ export function SettingsModal() {
             {/* 2. DOWNLOADS & NAMING */}
             {settingsTab === 'downloads' && (
               <div className="space-y-6">
-                <div className="grid gap-4 sm:grid-cols-3">
+                <div className="grid items-end gap-4 sm:grid-cols-3">
                   <div>
                     <h3 className="text-[13.5px] font-semibold text-ink">Concurrent Transfers</h3>
                     <p className="mt-0.5 text-[12px] text-ink-2">Parallel peer slots (1–4).</p>
-                    <div className="mt-2">
+                    <div className="mt-2.5">
                       <SegmentedControl<'1' | '2' | '3' | '4'>
                         size="sm"
+                        className="h-10"
                         value={String(Math.min(4, Math.max(1, maxConcurrent))) as '1' | '2' | '3' | '4'}
                         onChange={(v) => setMaxConcurrent(Number(v))}
                         options={[
@@ -756,9 +805,11 @@ export function SettingsModal() {
                     </div>
                   </div>
 
-                  <label className="block text-[13px]">
-                    <span className="font-semibold text-ink">Min Peer Speed (KB/s)</span>
-                    <span className="mt-0.5 block text-[11.5px] text-ink-2">
+                  <label className="block">
+                    <span className="block text-[13.5px] font-semibold text-ink">
+                      Min Peer Speed (KB/s)
+                    </span>
+                    <span className="mt-0.5 block text-[12px] text-ink-2">
                       0 = allow any speed
                     </span>
                     <input
@@ -767,23 +818,62 @@ export function SettingsModal() {
                       step={50}
                       value={minSpeedKbps}
                       onChange={(e) => setMinSpeedKbps(Math.max(0, Number(e.target.value) || 0))}
-                      className="mt-2 w-full rounded-xl border border-hairline bg-canvas px-3 py-2 font-mono-spec text-[13px] text-ink focus:border-accent/50 focus:outline-none"
+                      className="mt-2.5 h-10 w-full rounded-xl border border-hairline bg-canvas px-3 font-mono-spec text-[13px] text-ink focus:border-accent/50 focus:outline-none"
                     />
                   </label>
 
                   <div>
                     <h3 className="text-[13.5px] font-semibold text-ink">Auto-Clear Done</h3>
                     <p className="mt-0.5 text-[12px] text-ink-2">Prune completed Deck rows.</p>
-                    <select
-                      value={autoClearMins}
-                      onChange={(e) => setAutoClearMins(Number(e.target.value))}
-                      className="mt-2 h-9.5 w-full rounded-xl border border-hairline bg-canvas px-3 text-[13px] text-ink focus:border-accent/50 focus:outline-none"
-                    >
-                      <option value={0}>Never (Keep all)</option>
-                      <option value={30}>After 30 minutes</option>
-                      <option value={120}>After 2 hours</option>
-                      <option value={1440}>After 24 hours</option>
-                    </select>
+                    <div className="mt-2.5">
+                      <SelectDropdown<number>
+                        ariaLabel="Auto-clear completed downloads"
+                        value={autoClearMins}
+                        onChange={setAutoClearMins}
+                        options={AUTO_CLEAR_OPTIONS}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Quality & Selection Preferences */}
+                <div className="space-y-4">
+                  <div className="grid gap-2.5 sm:grid-cols-2">
+                    <ToggleRow
+                      label="Prefer 24-Bit Hi-Res"
+                      description="Target 24/96 studio masters when the swarm offers them."
+                      checked={preferHires}
+                      onChange={setPreferHires}
+                    />
+                    <ToggleRow
+                      label="Allow Lossy Fallback"
+                      description="Grab 320k MP3 when no lossless FLAC copy exists."
+                      checked={allowLossy}
+                      onChange={setAllowLossy}
+                    />
+                    <ToggleRow
+                      label="Ask Source on Grab"
+                      description="Open Pick Source instead of auto-selecting a peer."
+                      checked={manualSource}
+                      onChange={setManualSource}
+                    />
+                  </div>
+
+                  <div>
+                    <h3 className="text-[13.5px] font-semibold text-ink">Spectral Forensics Policy</h3>
+                    <p className="mt-0.5 text-[12px] text-ink-2">
+                      Smart mode accepts ~19.8 kHz FLAC masters with valid MD5 or peer consensus while blocking 128k transcodes and fake 24-bit upsamples.
+                    </p>
+                    <div className="mt-2">
+                      <SegmentedControl<'smart' | 'strict'>
+                        value={forensicsMode}
+                        onChange={setForensicsMode}
+                        options={[
+                          { value: 'smart', label: 'Smart (Recommended)' },
+                          { value: 'strict', label: 'Strict (Pause ~19.8k)' },
+                        ]}
+                      />
+                    </div>
                   </div>
                 </div>
 
@@ -806,7 +896,7 @@ export function SettingsModal() {
                         onClick={() => setFilenameTemplate(p.value)}
                         className={`crate-press rounded-lg border px-2.5 py-1 text-[12px] ${
                           filenameTemplate === p.value
-                            ? 'border-accent/50 bg-accent/15 font-medium text-ink'
+                            ? 'border-accent/40 bg-accent/12 font-medium text-accent'
                             : 'border-hairline bg-rail text-ink-2 hover:text-ink'
                         }`}
                       >
@@ -820,10 +910,16 @@ export function SettingsModal() {
                       value={filenameTemplate}
                       onChange={(e) => setFilenameTemplate(e.target.value)}
                       placeholder="{track} - {title}"
-                      className="rounded-xl border border-hairline bg-canvas px-3.5 py-2 font-mono-spec text-[13px] text-ink focus:border-accent/50 focus:outline-none"
+                      className="h-10 rounded-xl border border-hairline bg-canvas px-3.5 font-mono-spec text-[13px] text-ink focus:border-accent/50 focus:outline-none"
                     />
-                    <div className="flex items-center rounded-xl border border-hairline bg-canvas px-3.5 py-2">
-                      <span className="truncate font-mono-spec text-[12.5px] text-sage">
+                    <div
+                      aria-label="Filename template preview"
+                      className="flex h-10 items-center gap-2 rounded-xl border border-dashed border-hairline bg-rail/55 px-3.5 select-all"
+                    >
+                      <span className="shrink-0 font-mono-spec text-[10.5px] uppercase tracking-wider text-muted">
+                        Preview
+                      </span>
+                      <span className="truncate font-mono-spec text-[12.5px] text-ink-2">
                         {renderTemplatePreview(filenameTemplate)}
                       </span>
                     </div>
@@ -832,23 +928,31 @@ export function SettingsModal() {
 
                 <div className="flex items-center justify-end gap-3">
                   {savedNotice === 'downloads' && (
-                    <span className="inline-flex items-center gap-1 text-[12.5px] text-sage">
+                    <span className="inline-flex items-center gap-1 text-[12.5px] text-status-verified">
                       <Check className="h-3.5 w-3.5" /> Saved download settings
                     </span>
                   )}
                   <button
                     type="button"
-                    disabled={patchMut.isPending}
+                    disabled={patchMut.isPending || !downloadsDirty}
                     onClick={() =>
                       patchMut.mutate({
                         max_concurrent_downloads: maxConcurrent,
                         min_peer_speed_kbps: minSpeedKbps,
                         auto_clear_completed_mins: autoClearMins,
                         filename_template: filenameTemplate.trim() || '{track} - {title}',
+                        prefer_hires_24bit: preferHires,
+                        allow_lossy_fallback: allowLossy,
+                        manual_source_selection: manualSource,
+                        forensics_mode: forensicsMode,
                         _section: 'downloads',
                       })
                     }
-                    className="crate-press inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-[13px] font-medium text-accent-ink hover:bg-accent/90"
+                    className={`crate-press inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-[13px] font-medium transition-colors ${
+                      downloadsDirty
+                        ? 'bg-accent text-accent-ink hover:bg-accent/90 disabled:opacity-60'
+                        : 'cursor-not-allowed border border-hairline bg-desk text-muted'
+                    }`}
                   >
                     <Save className="h-3.5 w-3.5" />
                     Save Transfers &amp; Naming
@@ -856,34 +960,93 @@ export function SettingsModal() {
                 </div>
 
                 {/* Blocked / Cooled-down Peers Manager */}
-                <div className="border-t border-hairline pt-5">
-                  <div className="flex items-center justify-between gap-2">
+                <div className="border-t border-hairline pt-5 space-y-3">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
                       <h3 className="flex items-center gap-1.5 text-[14px] font-semibold text-ink">
-                        <ShieldAlert className="h-4 w-4 text-amber" />
-                        Cooled-Down &amp; Flagged Peers ({cooledPeers.length})
+                        <ShieldAlert className="h-4 w-4 text-status-lossy" />
+                        Cooled-Down &amp; Flagged Peers ({historyPeers.length})
                       </h3>
                       <p className="text-[12px] text-ink-2">
                         Peers placed on 30-minute cooldown after rejections, stalls, or bad DSP.
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => void refetchPeers()}
-                      className="crate-press inline-flex items-center gap-1 rounded-lg border border-hairline bg-desk px-2.5 py-1 text-[12px] text-ink-2 hover:text-ink"
-                    >
-                      <RefreshCw className="h-3 w-3" />
-                      Refresh
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      {(peerFilter === 'cooldown' ? activeCooldownPeers.length : historyPeers.length) > 0 && (
+                        <button
+                          type="button"
+                          disabled={resetAllPeersMut.isPending}
+                          onClick={() =>
+                            resetAllPeersMut.mutate(peerFilter === 'cooldown' ? 'cooldown' : 'all')
+                          }
+                          className="crate-press inline-flex items-center gap-1 rounded-lg border border-status-warn/30 bg-status-warn/10 px-2.5 py-1 text-[12px] font-medium text-status-warn hover:bg-status-warn/18 disabled:opacity-50"
+                        >
+                          <RotateCcw className="h-3 w-3" />
+                          {peerFilter === 'cooldown' ? 'Unblock All' : 'Reset All'}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => void refetchPeers()}
+                        className="crate-press inline-flex items-center gap-1 rounded-lg border border-hairline bg-desk px-2.5 py-1 text-[12px] text-ink-2 hover:text-ink"
+                      >
+                        <RefreshCw className="h-3 w-3" />
+                        Refresh
+                      </button>
+                    </div>
                   </div>
 
-                  {cooledPeers.length === 0 ? (
-                    <p className="mt-3 rounded-xl border border-hairline bg-desk/40 px-4 py-3 text-[12.5px] text-muted">
-                      No cooled-down or flagged peers recorded right now.
+                  <div className="flex flex-wrap items-center justify-between gap-2.5">
+                    <SegmentedControl<'cooldown' | 'history'>
+                      size="sm"
+                      value={peerFilter}
+                      onChange={setPeerFilter}
+                      options={[
+                        {
+                          value: 'cooldown',
+                          label: 'Active Cooldown',
+                          badge: activeCooldownPeers.length,
+                        },
+                        {
+                          value: 'history',
+                          label: 'History',
+                          badge: historyPeers.length,
+                        },
+                      ]}
+                    />
+
+                    <div className="relative min-w-[180px] flex-1 sm:max-w-[240px]">
+                      <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
+                      <input
+                        value={peerSearch}
+                        onChange={(e) => setPeerSearch(e.target.value)}
+                        placeholder="Search peers…"
+                        className="h-9 w-full rounded-xl border border-hairline bg-canvas pr-7 pl-8 text-[12.5px] text-ink placeholder:text-muted focus:border-accent/50 focus:outline-none"
+                      />
+                      {peerSearch && (
+                        <button
+                          type="button"
+                          onClick={() => setPeerSearch('')}
+                          aria-label="Clear peer search"
+                          className="absolute top-1/2 right-2 -translate-y-1/2 text-muted hover:text-ink"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {visiblePeers.length === 0 ? (
+                    <p className="rounded-xl border border-hairline bg-desk/40 px-4 py-3 text-[12.5px] text-muted">
+                      {peerSearch.trim()
+                        ? `No peers matching "${peerSearch.trim()}".`
+                        : peerFilter === 'cooldown'
+                          ? 'No peers are currently on active cooldown.'
+                          : 'No cooled-down or flagged peers recorded right now.'}
                     </p>
                   ) : (
-                    <div className="mt-3 max-h-56 divide-y divide-hairline overflow-y-auto rounded-xl border border-hairline bg-desk/50">
-                      {cooledPeers.map((peer) => (
+                    <div className="max-h-56 divide-y divide-hairline overflow-y-auto rounded-xl border border-hairline bg-desk/50">
+                      {visiblePeers.map((peer) => (
                         <div
                           key={peer.username}
                           className="flex items-center justify-between gap-3 px-3.5 py-2.5"
@@ -894,7 +1057,7 @@ export function SettingsModal() {
                                 {peer.username}
                               </span>
                               {peer.is_cooled_down && (
-                                <span className="rounded bg-accent/15 px-1.5 py-0.5 text-[10.5px] font-medium text-accent">
+                                <span className="rounded border border-status-warn/30 bg-status-warn/10 px-1.5 py-0.5 text-[10.5px] font-medium text-status-warn">
                                   Cooldown
                                 </span>
                               )}
@@ -982,7 +1145,7 @@ export function SettingsModal() {
                       </p>
                     )}
                     {slskd?.error && (
-                      <p className="mt-1 rounded-lg border border-accent/30 bg-accent/10 px-2.5 py-1.5 font-mono-spec text-[11.5px] text-accent break-all">
+                      <p className="mt-1 rounded-lg border border-status-warn/30 bg-status-warn/10 px-2.5 py-1.5 font-mono-spec text-[11.5px] text-status-warn break-all">
                         {slskd.error}
                       </p>
                     )}
@@ -1048,44 +1211,6 @@ export function SettingsModal() {
                     checked={upnp}
                     onChange={setUpnp}
                   />
-                </div>
-
-                <div className="grid gap-2.5 sm:grid-cols-3">
-                  <ToggleRow
-                    label="Prefer 24-Bit Hi-Res"
-                    description="Target 24/96 when swarm offers it."
-                    checked={preferHires}
-                    onChange={setPreferHires}
-                  />
-                  <ToggleRow
-                    label="Allow Lossy Fallback"
-                    description="Grab 320k MP3 when no lossless exists."
-                    checked={allowLossy}
-                    onChange={setAllowLossy}
-                  />
-                  <ToggleRow
-                    label="Ask Source on Grab"
-                    description="Open Pick Source instead of auto-grab."
-                    checked={manualSource}
-                    onChange={setManualSource}
-                  />
-                </div>
-
-                <div>
-                  <h3 className="text-[13.5px] font-semibold text-ink">Spectral Forensics Policy</h3>
-                  <p className="mt-0.5 text-[12px] text-ink-2">
-                    Smart mode accepts ~19.8 kHz FLAC masters with valid MD5 or peer consensus while blocking 128k transcodes and fake 24-bit upsamples.
-                  </p>
-                  <div className="mt-2">
-                    <SegmentedControl<'smart' | 'strict'>
-                      value={forensicsMode}
-                      onChange={setForensicsMode}
-                      options={[
-                        { value: 'smart', label: 'Smart (Recommended)' },
-                        { value: 'strict', label: 'Strict (Pause ~19.8k)' },
-                      ]}
-                    />
-                  </div>
                 </div>
 
                 {/* Excluded Share Folders */}
@@ -1158,28 +1283,28 @@ export function SettingsModal() {
 
                 <div className="flex items-center justify-end gap-3">
                   {savedNotice === 'soulseek' && (
-                    <span className="inline-flex items-center gap-1 text-[12.5px] text-sage">
+                    <span className="inline-flex items-center gap-1 text-[12.5px] text-status-verified">
                       <Check className="h-3.5 w-3.5" /> Saved &amp; synced slskd
                     </span>
                   )}
                   <button
                     type="button"
-                    disabled={patchMut.isPending}
+                    disabled={patchMut.isPending || !soulseekDirty}
                     onClick={() =>
                       patchMut.mutate({
                         soulseek_username: username,
                         ...(password ? { soulseek_password: password } : {}),
                         listen_port: listenPort,
                         upnp_enabled: upnp,
-                        allow_lossy_fallback: allowLossy,
-                        prefer_hires_24bit: preferHires,
-                        manual_source_selection: manualSource,
-                        forensics_mode: forensicsMode,
                         excluded_share_dirs: excludedShares,
                         _section: 'soulseek',
                       })
                     }
-                    className="crate-press inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-[13px] font-medium text-accent-ink hover:bg-accent/90 disabled:opacity-50"
+                    className={`crate-press inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-[13px] font-medium transition-colors ${
+                      soulseekDirty
+                        ? 'bg-accent text-accent-ink hover:bg-accent/90 disabled:opacity-60'
+                        : 'cursor-not-allowed border border-hairline bg-desk text-muted'
+                    }`}
                   >
                     <Save className="h-3.5 w-3.5" />
                     Save Soulseek Settings
@@ -1213,14 +1338,18 @@ export function SettingsModal() {
                       />
                       <button
                         type="button"
-                        disabled={patchMut.isPending}
+                        disabled={patchMut.isPending || !remoteUrlDirty}
                         onClick={() =>
                           patchMut.mutate({
                             remote_public_url: remotePublicUrl.trim(),
                             _section: 'remote',
                           })
                         }
-                        className="crate-press inline-flex items-center gap-1.5 rounded-xl bg-accent px-3.5 py-2 text-[12.5px] font-medium text-accent-ink hover:bg-accent/90"
+                        className={`crate-press inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-[12.5px] font-medium transition-colors ${
+                          remoteUrlDirty
+                            ? 'bg-accent text-accent-ink hover:bg-accent/90 disabled:opacity-60'
+                            : 'cursor-not-allowed border border-hairline bg-desk text-muted'
+                        }`}
                       >
                         <Save className="h-3.5 w-3.5" />
                         Save URL
@@ -1233,8 +1362,8 @@ export function SettingsModal() {
                 </div>
 
                 {/* Pairing QR + Token */}
-                <div className="grid gap-5 rounded-xl border border-hairline bg-desk/50 p-4 sm:grid-cols-[200px_1fr]">
-                  <div className="flex flex-col items-center justify-center rounded-xl bg-white p-3">
+                <div className="grid items-center gap-5 rounded-xl border border-hairline bg-desk/50 p-4 sm:grid-cols-[200px_1fr]">
+                  <div className="mx-auto flex flex-col items-center justify-center rounded-xl bg-white p-3 sm:mx-0">
                     {qrSvg ? (
                       <div
                         className="h-44 w-44 [&>svg]:h-full [&>svg]:w-full"
@@ -1297,7 +1426,7 @@ export function SettingsModal() {
                         type="button"
                         disabled={regenTokenMut.isPending}
                         onClick={() => regenTokenMut.mutate()}
-                        className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-amber/35 bg-amber/10 px-3 py-1.5 text-[12px] font-medium text-amber hover:bg-amber/20"
+                        className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-status-lossy/30 bg-status-lossy/10 px-3 py-1.5 text-[12px] font-medium text-status-lossy hover:bg-status-lossy/18"
                       >
                         <RefreshCw className="h-3.5 w-3.5" />
                         Regenerate Token
@@ -1348,14 +1477,18 @@ export function SettingsModal() {
                     </button>
                     <button
                       type="button"
-                      disabled={patchMut.isPending}
+                      disabled={patchMut.isPending || !libraryPathDirty}
                       onClick={() =>
                         patchMut.mutate({
                           library_path: libraryPath.trim(),
                           _section: 'system',
                         })
                       }
-                      className="crate-press inline-flex items-center gap-1.5 rounded-xl bg-accent px-3.5 py-2 text-[12.5px] font-medium text-accent-ink hover:bg-accent/90"
+                      className={`crate-press inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-[12.5px] font-medium transition-colors ${
+                        libraryPathDirty
+                          ? 'bg-accent text-accent-ink hover:bg-accent/90 disabled:opacity-60'
+                          : 'cursor-not-allowed border border-hairline bg-desk text-muted'
+                      }`}
                     >
                       <Save className="h-3.5 w-3.5" />
                       Apply Path
@@ -1570,7 +1703,7 @@ export function SettingsModal() {
                 )}
 
                 {updateError && (
-                  <p className="rounded-xl border border-accent/35 bg-accent/10 px-4 py-2.5 text-[12.5px] text-accent">
+                  <p className="rounded-xl border border-status-warn/30 bg-status-warn/10 px-4 py-2.5 text-[12.5px] text-status-warn">
                     {updateError}
                   </p>
                 )}
@@ -1595,7 +1728,7 @@ export function SettingsModal() {
                     onClick={() => startTour(0)}
                     className="crate-press flex items-center gap-3 rounded-xl border border-hairline bg-desk p-3.5 text-left hover:border-hairline-strong hover:bg-hover"
                   >
-                    <Sparkles className="h-5 w-5 shrink-0 text-accent" />
+                    <Sparkles className="h-5 w-5 shrink-0 text-ink-2" />
                     <div>
                       <p className="text-[13.5px] font-semibold text-ink">Start Quick Tour</p>
                       <p className="text-[12px] text-ink-2">
