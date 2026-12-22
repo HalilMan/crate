@@ -42,6 +42,8 @@ struct ExtractedTrack {
     title: String,
     album_title: String,
     artist_display: String,
+    album_artist: Option<String>,
+    is_compilation: bool,
     track_number: Option<i64>,
     disc_number: Option<i64>,
     isrc: Option<String>,
@@ -112,6 +114,8 @@ fn extract_track_readonly(root: &Path, path: &Path) -> Option<ExtractedTrack> {
         .unwrap_or_else(|| filename.clone());
     let mut album_title = album_folder_name.clone();
     let mut artist_display = artist_folder.clone();
+    let mut album_artist: Option<String> = None;
+    let mut is_compilation = false;
     let mut track_number = parse_leading_track_num(&filename);
     let mut disc_number = None;
     let mut isrc = None;
@@ -140,6 +144,21 @@ fn extract_track_readonly(root: &Path, path: &Path) -> Option<ExtractedTrack> {
                 if let Some(a) = tag.album() {
                     if !a.trim().is_empty() {
                         album_title = a.trim().to_string();
+                    }
+                }
+                if let Some(aa) = tag.get_string(&lofty::tag::ItemKey::AlbumArtist) {
+                    let trimmed = aa.trim();
+                    if !trimmed.is_empty() {
+                        album_artist = Some(trimmed.to_string());
+                    }
+                }
+                if let Some(comp) = tag.get_string(&lofty::tag::ItemKey::FlagCompilation) {
+                    let val = comp.trim();
+                    if val == "1"
+                        || val.eq_ignore_ascii_case("true")
+                        || val.eq_ignore_ascii_case("yes")
+                    {
+                        is_compilation = true;
                     }
                 }
                 if let Some(ar) = tag
@@ -189,6 +208,8 @@ fn extract_track_readonly(root: &Path, path: &Path) -> Option<ExtractedTrack> {
         title,
         album_title,
         artist_display,
+        album_artist,
+        is_compilation,
         track_number,
         disc_number,
         isrc,
@@ -203,6 +224,46 @@ fn parse_leading_track_num(filename: &str) -> Option<i64> {
         None
     } else {
         prefix.parse::<i64>().ok()
+    }
+}
+
+pub fn normalize_key_part(s: &str) -> String {
+    s.trim()
+        .to_ascii_lowercase()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Computes a safe compilation `group_key` for an album.
+/// Only returns `Some` when `is_compilation` is explicitly set (e.g. `COMPILATION=1`)
+/// OR when `album_artist` is explicitly set AND the same `(album_artist, album_title)`
+/// spans multiple distinct artist folders.
+/// Never groups by album title alone.
+pub fn compute_compilation_group_key(
+    album_title: &str,
+    album_artist: Option<&str>,
+    is_compilation: bool,
+    appears_across_multiple_artists: bool,
+) -> Option<String> {
+    let title_norm = normalize_key_part(album_title);
+    if title_norm.is_empty() {
+        return None;
+    }
+    let aa_trimmed = album_artist.map(str::trim).filter(|s| !s.is_empty());
+    if is_compilation {
+        let artist_norm = aa_trimmed
+            .map(normalize_key_part)
+            .unwrap_or_else(|| "various artists".to_string());
+        Some(format!("{}::{}", artist_norm, title_norm))
+    } else if let Some(aa) = aa_trimmed {
+        if appears_across_multiple_artists {
+            Some(format!("{}::{}", normalize_key_part(aa), title_norm))
+        } else {
+            None
+        }
+    } else {
+        None
     }
 }
 
@@ -288,6 +349,7 @@ pub async fn scan_library(
 
         let mut artist_ids: HashMap<String, i64> = HashMap::new();
         let mut album_ids: HashMap<String, i64> = HashMap::new();
+        let mut album_meta: HashMap<i64, (i64, String, Option<String>, bool)> = HashMap::new();
         let mut seen_paths: HashSet<String> = HashSet::with_capacity(extracted.len());
 
         // Preserve existing artist flags & catalog bindings
@@ -367,16 +429,25 @@ pub async fn scan_library(
             };
 
             let album_id = if let Some(&id) = album_ids.get(&tr.album_folder_path) {
+                if let Some(entry) = album_meta.get_mut(&id) {
+                    if entry.2.is_none() && tr.album_artist.is_some() {
+                        entry.2 = tr.album_artist.clone();
+                    }
+                    if tr.is_compilation {
+                        entry.3 = true;
+                    }
+                }
                 id
             } else {
                 let cover = find_album_cover(Path::new(&tr.album_folder_path));
                 tx.execute(
-                    "INSERT INTO local_albums (artist_id, folder_path, title, release_year, cover_path, updated_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                    "INSERT INTO local_albums (artist_id, folder_path, title, release_year, cover_path, album_artist, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
                      ON CONFLICT(folder_path) DO UPDATE SET
                         title = excluded.title,
                         cover_path = COALESCE(excluded.cover_path, local_albums.cover_path),
                         release_year = COALESCE(local_albums.release_year, excluded.release_year),
+                        album_artist = COALESCE(excluded.album_artist, local_albums.album_artist),
                         updated_at = excluded.updated_at",
                     params![
                         artist_id,
@@ -384,6 +455,7 @@ pub async fn scan_library(
                         tr.album_title,
                         tr.release_year,
                         cover,
+                        tr.album_artist,
                         now
                     ],
                 )?;
@@ -393,6 +465,10 @@ pub async fn scan_library(
                     |r| r.get(0),
                 )?;
                 album_ids.insert(tr.album_folder_path.clone(), id);
+                album_meta.insert(
+                    id,
+                    (artist_id, tr.album_title.clone(), tr.album_artist.clone(), tr.is_compilation),
+                );
                 id
             };
 
@@ -474,6 +550,34 @@ pub async fn scan_library(
             )",
             [],
         )?;
+
+        // Compute safe compilation group keys across distinct artist folders
+        let mut aa_title_artists: HashMap<(String, String), HashSet<i64>> = HashMap::new();
+        for (art_id, title, aa, _is_comp) in album_meta.values() {
+            if let Some(aa_str) = aa.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                let key = (normalize_key_part(aa_str), normalize_key_part(title));
+                aa_title_artists.entry(key).or_default().insert(*art_id);
+            }
+        }
+        for (alb_id, (_art_id, title, aa, is_comp)) in &album_meta {
+            let multi = aa
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(|aa_str| {
+                    let key = (normalize_key_part(aa_str), normalize_key_part(title));
+                    aa_title_artists
+                        .get(&key)
+                        .map(|set| set.len() > 1)
+                        .unwrap_or(false)
+                })
+                .unwrap_or(false);
+            let group_key = compute_compilation_group_key(title, aa.as_deref(), *is_comp, multi);
+            tx.execute(
+                "UPDATE local_albums SET album_artist = ?1, group_key = ?2 WHERE id = ?3",
+                params![aa, group_key, alb_id],
+            )?;
+        }
 
         // Rebuild FTS5 index cleanly
         tx.execute("DELETE FROM tracks_fts", [])?;
@@ -567,13 +671,38 @@ pub async fn upsert_single_local_file(
             )?;
 
             let cover = find_album_cover(Path::new(&tr.album_folder_path));
+            let inc_group_key = if tr.is_compilation {
+                compute_compilation_group_key(&tr.album_title, tr.album_artist.as_deref(), true, false)
+            } else if let Some(aa_str) = tr.album_artist.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                let aa_norm = normalize_key_part(aa_str);
+                let title_norm = normalize_key_part(&tr.album_title);
+                let other_count: i64 = tx
+                    .query_row(
+                        "SELECT COUNT(DISTINCT artist_id) FROM local_albums
+                         WHERE LOWER(TRIM(COALESCE(album_artist, ''))) = ?1
+                           AND LOWER(TRIM(title)) = ?2
+                           AND artist_id != ?3",
+                        params![aa_norm, title_norm, artist_id],
+                        |r| r.get(0),
+                    )
+                    .unwrap_or(0);
+                if other_count > 0 {
+                    compute_compilation_group_key(&tr.album_title, Some(aa_str), false, true)
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
             tx.execute(
-                "INSERT INTO local_albums (artist_id, folder_path, title, release_year, cover_path, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                "INSERT INTO local_albums (artist_id, folder_path, title, release_year, cover_path, album_artist, group_key, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
                  ON CONFLICT(folder_path) DO UPDATE SET
                     title = excluded.title,
                     cover_path = COALESCE(excluded.cover_path, local_albums.cover_path),
                     release_year = COALESCE(local_albums.release_year, excluded.release_year),
+                    album_artist = COALESCE(excluded.album_artist, local_albums.album_artist),
+                    group_key = COALESCE(excluded.group_key, local_albums.group_key),
                     updated_at = excluded.updated_at",
                 params![
                     artist_id,
@@ -581,6 +710,8 @@ pub async fn upsert_single_local_file(
                     tr.album_title,
                     tr.release_year,
                     cover,
+                    tr.album_artist,
+                    inc_group_key,
                     now
                 ],
             )?;
@@ -803,5 +934,72 @@ mod tests {
         .unwrap();
 
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn compilation_across_multiple_artist_folders_groups_into_one_entry() {
+        use super::compute_compilation_group_key;
+        use crate::server::routes::library::query_library_albums;
+
+        let gk_aa = compute_compilation_group_key("JACKBOYS 2", Some("JACKBOYS"), false, true);
+        assert_eq!(gk_aa.as_deref(), Some("jackboys::jackboys 2"));
+
+        let gk_comp = compute_compilation_group_key("Summer Mix", None, true, false);
+        assert_eq!(gk_comp.as_deref(), Some("various artists::summer mix"));
+
+        let db = Database::open_in_memory().unwrap();
+        db.with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO local_artists (id, folder_name, display_name, updated_at) VALUES (1, 'Travis Scott', 'Travis Scott', 1), (2, 'Don Toliver', 'Don Toliver', 1)",
+                [],
+            )?;
+            conn.execute(
+                "INSERT INTO local_albums (id, artist_id, folder_path, title, owned_tracks, album_artist, group_key, updated_at)
+                 VALUES (1, 1, 'C:/Music/Travis Scott/JACKBOYS 2', 'JACKBOYS 2', 3, 'JACKBOYS', 'jackboys::jackboys 2', 10),
+                        (2, 2, 'C:/Music/Don Toliver/JACKBOYS 2', 'JACKBOYS 2', 2, 'JACKBOYS', 'jackboys::jackboys 2', 20)",
+                [],
+            )?;
+            let albums = query_library_albums(conn, "", "recent", None)?;
+            assert_eq!(albums.len(), 1);
+            assert_eq!(albums[0].title, "JACKBOYS 2");
+            assert_eq!(albums[0].artist_name, "JACKBOYS");
+            assert_eq!(albums[0].owned_tracks, 5);
+            assert_eq!(albums[0].grouped_album_ids.len(), 2);
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    fn same_album_title_without_album_artist_or_compilation_stays_separate() {
+        use super::compute_compilation_group_key;
+        use crate::server::routes::library::query_library_albums;
+
+        assert_eq!(
+            compute_compilation_group_key("Greatest Hits", None, false, false),
+            None
+        );
+        assert_eq!(
+            compute_compilation_group_key("Greatest Hits", Some("Queen"), false, false),
+            None
+        );
+
+        let db = Database::open_in_memory().unwrap();
+        db.with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO local_artists (id, folder_name, display_name, updated_at) VALUES (1, 'Queen', 'Queen', 1), (2, 'ABBA', 'ABBA', 1)",
+                [],
+            )?;
+            conn.execute(
+                "INSERT INTO local_albums (id, artist_id, folder_path, title, owned_tracks, album_artist, group_key, updated_at)
+                 VALUES (1, 1, 'C:/Music/Queen/Greatest Hits', 'Greatest Hits', 17, NULL, NULL, 10),
+                        (2, 2, 'C:/Music/ABBA/Greatest Hits', 'Greatest Hits', 15, NULL, NULL, 20)",
+                [],
+            )?;
+            let albums = query_library_albums(conn, "", "recent", None)?;
+            assert_eq!(albums.len(), 2);
+            Ok(())
+        })
+        .unwrap();
     }
 }

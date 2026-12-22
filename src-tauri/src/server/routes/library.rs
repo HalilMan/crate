@@ -220,6 +220,9 @@ pub async fn get_artist_detail(
                     auto_fill: r.get::<_, i64>(13)? != 0,
                     effective_owned_tracks: None,
                     paired_album_ids: vec![],
+                    album_artist: None,
+                    group_key: None,
+                    grouped_album_ids: vec![],
                 })
             })?;
             let mut albums_vec = rows.flatten().collect::<Vec<_>>();
@@ -331,7 +334,8 @@ pub fn query_library_albums(
                 COALESCE(SUM(CASE WHEN t.bit_depth >= 24 OR t.sample_rate > 48000 THEN 1 ELSE 0 END), 0) AS hires_count,
                 MAX(t.bit_depth) AS max_bit_depth,
                 MAX(t.sample_rate) AS max_sample_rate,
-                COALESCE(MAX(t.codec), '') AS primary_codec
+                COALESCE(MAX(t.codec), '') AS primary_codec,
+                al.album_artist, al.group_key
          FROM local_albums al
          JOIN local_artists ar ON ar.id = al.artist_id
          LEFT JOIN local_tracks t ON t.album_id = al.id
@@ -394,6 +398,9 @@ pub fn query_library_albums(
             max_sample_rate,
             primary_codec,
             quality_summary,
+            album_artist: r.get(24)?,
+            group_key: r.get(25)?,
+            grouped_album_ids: vec![],
         })
     })?;
 
@@ -411,11 +418,85 @@ pub fn query_library_albums(
         }
     }
 
+    // Group albums sharing a non-null group_key into a single summary entry
+    let mut grouped_albums: Vec<LocalAlbumSummary> = Vec::with_capacity(all_albums.len());
+    let mut group_idx_by_key: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    for alb in all_albums {
+        if let Some(ref gk) = alb.group_key {
+            if let Some(&idx) = group_idx_by_key.get(gk) {
+                let rep = &mut grouped_albums[idx];
+                rep.grouped_album_ids.push(alb.id);
+                rep.owned_tracks += alb.owned_tracks;
+                rep.effective_owned_tracks += alb.effective_owned_tracks;
+                rep.flac_count += alb.flac_count;
+                rep.wav_count += alb.wav_count;
+                rep.mp3_count += alb.mp3_count;
+                rep.hires_count += alb.hires_count;
+                if alb.latest_mtime > rep.latest_mtime {
+                    rep.latest_mtime = alb.latest_mtime;
+                }
+                if alb.max_bit_depth > rep.max_bit_depth {
+                    rep.max_bit_depth = alb.max_bit_depth;
+                }
+                if alb.max_sample_rate > rep.max_sample_rate {
+                    rep.max_sample_rate = alb.max_sample_rate;
+                }
+                if rep.cover_path.is_none() && alb.cover_path.is_some() {
+                    rep.cover_path = alb.cover_path;
+                }
+                if rep.cover_url.is_none() && alb.cover_url.is_some() {
+                    rep.cover_url = alb.cover_url;
+                }
+                if rep.release_year.is_none() && alb.release_year.is_some() {
+                    rep.release_year = alb.release_year;
+                }
+                let display_artist = rep
+                    .album_artist
+                    .as_deref()
+                    .or(alb.album_artist.as_deref())
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("Various Artists")
+                    .to_string();
+                rep.artist_name = display_artist.clone();
+                if rep.album_artist.is_none() {
+                    rep.album_artist = Some(display_artist);
+                }
+                rep.quality_summary = if rep.hires_count > 0 && rep.mp3_count == 0 {
+                    let bits = rep.max_bit_depth.unwrap_or(24).max(24);
+                    let khz = (rep.max_sample_rate.unwrap_or(96000) + 500) / 1000;
+                    format!("{}·{}", bits, khz)
+                } else if rep.flac_count > 0 && rep.mp3_count == 0 {
+                    "FLAC".to_string()
+                } else if rep.wav_count > 0 && rep.mp3_count == 0 {
+                    "WAV".to_string()
+                } else if rep.mp3_count > 0 && (rep.flac_count + rep.wav_count) == 0 {
+                    "MP3".to_string()
+                } else if rep.mp3_count > 0 {
+                    "MIXED".to_string()
+                } else if !rep.primary_codec.is_empty() {
+                    rep.primary_codec.to_ascii_uppercase()
+                } else {
+                    "—".to_string()
+                };
+            } else {
+                let key = gk.clone();
+                let mut rep = alb;
+                rep.grouped_album_ids = vec![rep.id];
+                let idx = grouped_albums.len();
+                group_idx_by_key.insert(key, idx);
+                grouped_albums.push(rep);
+            }
+        } else {
+            grouped_albums.push(alb);
+        }
+    }
+
     let q_lc = q.trim().to_ascii_lowercase();
     let mut filtered = if q_lc.is_empty() {
-        all_albums
+        grouped_albums
     } else {
-        all_albums
+        grouped_albums
             .into_iter()
             .filter(|a| {
                 a.title.to_ascii_lowercase().contains(&q_lc)
@@ -511,7 +592,8 @@ pub async fn get_album_detail(
             let album = conn.query_row(
                 "SELECT al.id, al.artist_id, ar.display_name, al.folder_path, al.title,
                         al.catalog_provider, al.catalog_id, al.release_type, al.release_year,
-                        al.expected_tracks, al.owned_tracks, al.cover_path, al.cover_url, al.auto_fill
+                        al.expected_tracks, al.owned_tracks, al.cover_path, al.cover_url, al.auto_fill,
+                        al.album_artist, al.group_key
                  FROM local_albums al
                  JOIN local_artists ar ON ar.id = al.artist_id
                  WHERE al.id = ?1",
@@ -534,10 +616,41 @@ pub async fn get_album_detail(
                         auto_fill: r.get::<_, i64>(13)? != 0,
                         effective_owned_tracks: None,
                         paired_album_ids: vec![],
+                        album_artist: r.get(14)?,
+                        group_key: r.get(15)?,
+                        grouped_album_ids: vec![],
                     })
                 },
             )?;
             let mut album = album;
+            let track_album_ids: Vec<i64> = if let Some(ref gk) = album.group_key {
+                let mut st_grp = conn.prepare(
+                    "SELECT id, owned_tracks FROM local_albums WHERE group_key = ?1",
+                )?;
+                let grp_rows = st_grp.query_map(params![gk], |r| {
+                    Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))
+                })?;
+                let mut gids = Vec::new();
+                let mut total_owned = 0i64;
+                for (gid, cnt) in grp_rows.flatten() {
+                    gids.push(gid);
+                    total_owned += cnt;
+                }
+                if gids.len() > 1 {
+                    album.owned_tracks = total_owned;
+                    album.artist_name = album
+                        .album_artist
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or("Various Artists")
+                        .to_string();
+                }
+                album.grouped_album_ids = gids.clone();
+                gids
+            } else {
+                vec![id]
+            };
             let (pair_map, _) = load_all_album_pairs(conn).unwrap_or_default();
             if let Some(pairs) = pair_map.get(&album.id) {
                 let mut pids = Vec::with_capacity(pairs.len());
@@ -558,7 +671,12 @@ pub async fn get_album_detail(
                 album.effective_owned_tracks = Some(album.owned_tracks);
             }
 
-            let mut st_tr = conn.prepare(
+            let placeholders = track_album_ids
+                .iter()
+                .map(|_| "?")
+                .collect::<Vec<_>>()
+                .join(", ");
+            let tracks_sql = format!(
                 "SELECT t.id, t.album_id, t.artist_id, ar.display_name, al.title,
                         t.file_path, t.filename, t.file_size, t.codec, t.bit_depth,
                         t.sample_rate, t.bitrate_kbps, t.duration_ms, t.title,
@@ -566,10 +684,16 @@ pub async fn get_album_detail(
                  FROM local_tracks t
                  JOIN local_artists ar ON ar.id = t.artist_id
                  JOIN local_albums al ON al.id = t.album_id
-                 WHERE t.album_id = ?1
+                 WHERE t.album_id IN ({})
                  ORDER BY COALESCE(t.disc_number, 1), COALESCE(t.track_number, 999), t.filename",
-            )?;
-            let rows = st_tr.query_map(params![id], |r| {
+                placeholders
+            );
+            let mut st_tr = conn.prepare(&tracks_sql)?;
+            let param_values: Vec<rusqlite::types::Value> = track_album_ids
+                .iter()
+                .map(|aid| rusqlite::types::Value::Integer(*aid))
+                .collect();
+            let rows = st_tr.query_map(rusqlite::params_from_iter(param_values), |r| {
                 Ok(LocalTrack {
                     id: r.get(0)?,
                     album_id: r.get(1)?,
@@ -679,6 +803,9 @@ fn load_album_pairs_payload(
             auto_fill: r.get::<_, i64>(13)? != 0,
             effective_owned_tracks: None,
             paired_album_ids: vec![],
+            album_artist: None,
+            group_key: None,
+            grouped_album_ids: vec![],
         })
     })?;
     let candidates: Vec<LocalAlbum> = rows

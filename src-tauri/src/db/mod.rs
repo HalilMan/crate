@@ -17,6 +17,8 @@ fn run_migrations(conn: &Connection) -> Result<()> {
         "ALTER TABLE peer_reputation ADD COLUMN cooldown_until INTEGER NOT NULL DEFAULT 0",
         "ALTER TABLE download_jobs ADD COLUMN imported_path TEXT",
         "ALTER TABLE download_jobs ADD COLUMN explicit_pick INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE local_albums ADD COLUMN album_artist TEXT",
+        "ALTER TABLE local_albums ADD COLUMN group_key TEXT",
     ];
     for sql in alters {
         if let Err(e) = conn.execute(sql, []) {
@@ -26,6 +28,10 @@ fn run_migrations(conn: &Connection) -> Result<()> {
             }
         }
     }
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_local_albums_group_key ON local_albums(group_key)",
+        [],
+    )?;
     Ok(())
 }
 
@@ -130,6 +136,12 @@ pub struct LocalAlbum {
     pub effective_owned_tracks: Option<i64>,
     #[serde(default)]
     pub paired_album_ids: Vec<i64>,
+    #[serde(default)]
+    pub album_artist: Option<String>,
+    #[serde(default)]
+    pub group_key: Option<String>,
+    #[serde(default)]
+    pub grouped_album_ids: Vec<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -161,6 +173,12 @@ pub struct LocalAlbumSummary {
     pub max_sample_rate: Option<i64>,
     pub primary_codec: String,
     pub quality_summary: String,
+    #[serde(default)]
+    pub album_artist: Option<String>,
+    #[serde(default)]
+    pub group_key: Option<String>,
+    #[serde(default)]
+    pub grouped_album_ids: Vec<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

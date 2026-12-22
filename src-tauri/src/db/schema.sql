@@ -30,6 +30,8 @@ CREATE TABLE IF NOT EXISTS local_albums (
     cover_path TEXT,
     cover_url TEXT,
     auto_fill INTEGER NOT NULL DEFAULT 0,
+    album_artist TEXT,
+    group_key TEXT,
     updated_at INTEGER NOT NULL
 );
 
