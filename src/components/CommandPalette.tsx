@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '../api/client';
+import { CoverImage } from './CoverImage';
 import { mediaUrl } from '../state/connection';
 import { useDownloadsUiStore } from '../state/downloadsUi';
 import { useUiPrefsStore } from '../state/uiPrefs';
@@ -416,16 +417,16 @@ export function CommandPalette({
                   >
                     <div className="relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-desk ring-1 ring-hairline-strong">
                       {item.thumb ? (
-                        <img
+                        <CoverImage
                           src={item.thumb}
                           alt=""
-                          onError={(e) => {
-                            e.currentTarget.style.display = 'none';
-                          }}
+                          loading="eager"
                           className="h-full w-full object-cover"
+                          fallbackIcon={item.icon}
                         />
-                      ) : null}
-                      {!item.thumb ? item.icon : null}
+                      ) : (
+                        item.icon
+                      )}
                     </div>
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-[14px] font-medium text-ink">{item.title}</p>

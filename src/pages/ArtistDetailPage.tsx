@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bell, BellRing, Disc3, EyeOff } from 'lucide-react';
+import { Bell, BellRing, Copy, Disc3, EyeOff, FolderOpen } from 'lucide-react';
 import { api } from '../api/client';
-import { mediaUrl } from '../state/connection';
+import { isNativeMobile, mediaUrl } from '../state/connection';
 import type { CatalogAlbumResult } from '../api/types';
+import { copyTextWithToast, openCrateContextMenu } from '../components/ContextMenu';
+import { CoverImage } from '../components/CoverImage';
 import { InlineAlbumAction } from '../components/InlineDownloadControl';
 import { SegmentedControl } from '../components/SegmentedControl';
 import { AlbumGridSkeleton, DetailHeaderSkeleton } from '../components/Skeletons';
@@ -119,9 +121,12 @@ export function ArtistDetailPage({
     false;
   const isLocalOnly = localData?.artist.is_local_only ?? false;
 
-  const headerArt = effectiveLocalId
+  const headerArtPrimary = effectiveLocalId
     ? mediaUrl(`/api/v1/artwork/artist/${effectiveLocalId}`)
-    : (catalogQuery.data?.artist.image_url ?? null);
+    : (catalogQuery.data?.artist.image_url ?? localData?.artist.image_url ?? null);
+  const headerArtFallback = effectiveLocalId
+    ? (catalogQuery.data?.artist.image_url ?? localData?.artist.image_url ?? null)
+    : null;
 
   const catalogLists = catalogQuery.data
     ? {
@@ -147,16 +152,27 @@ export function ArtistDetailPage({
 
   return (
     <div className="space-y-6">
-      <div className="relative overflow-hidden rounded-[8px] border border-hairline bg-rail p-5">
-        <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center">
-          <div className="h-24 w-24 shrink-0 overflow-hidden rounded-[8px] bg-desk ring-1 ring-hairline-strong">
-            {headerArt ? (
-              <img src={headerArt} alt={artistName} className="h-full w-full object-cover" />
-            ) : (
-              <div className="flex h-full w-full items-center justify-center text-muted">
-                <Disc3 className="h-9 w-9" />
-              </div>
-            )}
+      <div
+        onContextMenu={(e) =>
+          openCrateContextMenu(e, [
+            {
+              label: 'Copy Artist Name',
+              icon: <Copy className="h-3.5 w-3.5" />,
+              onSelect: () => void copyTextWithToast(artistName, 'Copied artist name'),
+            },
+          ])
+        }
+        className="relative overflow-hidden rounded-[8px] border border-hairline bg-rail p-4 sm:p-5"
+      >
+        <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-5">
+          <div className="h-28 w-28 shrink-0 overflow-hidden rounded-[8px] bg-desk ring-1 ring-hairline-strong">
+            <CoverImage
+              src={headerArtPrimary}
+              fallbackSrc={headerArtFallback}
+              alt={artistName}
+              loading="eager"
+              iconClassName="h-9 w-9"
+            />
           </div>
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-[24px] font-semibold tracking-[-0.025em] text-ink">
@@ -216,17 +232,52 @@ export function ArtistDetailPage({
                 key={alb.id}
                 type="button"
                 onClick={() => onOpenLocalAlbum(alb.id)}
+                onContextMenu={(e) =>
+                  openCrateContextMenu(e, [
+                    {
+                      label: 'Open Album',
+                      icon: <Disc3 className="h-3.5 w-3.5" />,
+                      onSelect: () => onOpenLocalAlbum(alb.id),
+                    },
+                    { type: 'separator' },
+                    {
+                      label: 'Copy Album Title',
+                      icon: <Copy className="h-3.5 w-3.5" />,
+                      onSelect: () =>
+                        void copyTextWithToast(`${artistName} — ${alb.title}`, 'Copied album title'),
+                    },
+                    ...(alb.folder_path
+                      ? [
+                          {
+                            label: 'Copy Folder Path',
+                            icon: <Copy className="h-3.5 w-3.5" />,
+                            onSelect: () =>
+                              void copyTextWithToast(alb.folder_path, 'Copied folder path'),
+                          },
+                        ]
+                      : []),
+                    ...(!isNativeMobile()
+                      ? [
+                          { type: 'separator' as const },
+                          {
+                            label: 'Reveal in Explorer',
+                            icon: <FolderOpen className="h-3.5 w-3.5" />,
+                            onSelect: () => {
+                              void api.revealInExplorer({ album_id: alb.id }).catch(() => {});
+                            },
+                          },
+                        ]
+                      : []),
+                  ])
+                }
                 className="crate-card crate-press group rounded-xl p-2 text-left hover:bg-desk"
               >
                 <div className="aspect-square overflow-hidden rounded-lg bg-rail ring-1 ring-hairline-strong">
-                  <img
-                    src={mediaUrl(`/api/v1/artwork/album/${alb.id}?size=320`) ?? ''}
+                  <CoverImage
+                    src={mediaUrl(`/api/v1/artwork/album/${alb.id}?size=320`)}
+                    fallbackSrc={alb.cover_url}
                     alt={alb.title}
-                    loading="lazy"
-                    decoding="async"
-                    onError={(e) => {
-                      e.currentTarget.style.display = 'none';
-                    }}
+                    iconClassName="h-9 w-9"
                     className="h-full w-full object-cover transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03]"
                   />
                 </div>
@@ -284,18 +335,49 @@ export function ArtistDetailPage({
                   <button
                     type="button"
                     onClick={() => onOpenCatalogAlbum(alb.provider, alb.id, alb.local_album_id)}
+                    onContextMenu={(e) =>
+                      openCrateContextMenu(e, [
+                        {
+                          label: 'Open Album',
+                          icon: <Disc3 className="h-3.5 w-3.5" />,
+                          onSelect: () =>
+                            onOpenCatalogAlbum(alb.provider, alb.id, alb.local_album_id),
+                        },
+                        { type: 'separator' },
+                        {
+                          label: 'Copy Album Title',
+                          icon: <Copy className="h-3.5 w-3.5" />,
+                          onSelect: () =>
+                            void copyTextWithToast(
+                              `${alb.artist_name} — ${alb.title}`,
+                              'Copied album title',
+                            ),
+                        },
+                        ...(alb.local_album_id && !isNativeMobile()
+                          ? [
+                              { type: 'separator' as const },
+                              {
+                                label: 'Reveal in Explorer',
+                                icon: <FolderOpen className="h-3.5 w-3.5" />,
+                                onSelect: () => {
+                                  void api
+                                    .revealInExplorer({ album_id: alb.local_album_id! })
+                                    .catch(() => {});
+                                },
+                              },
+                            ]
+                          : []),
+                      ])
+                    }
                     className="crate-press text-left"
                   >
                     <div className="aspect-square overflow-hidden rounded-lg bg-rail ring-1 ring-hairline-strong">
-                      {alb.cover_url && (
-                        <img
-                          src={alb.cover_url}
-                          alt={alb.title}
-                          loading="lazy"
-                          decoding="async"
-                          className="h-full w-full object-cover transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03]"
-                        />
-                      )}
+                      <CoverImage
+                        src={alb.cover_url}
+                        alt={alb.title}
+                        iconClassName="h-9 w-9"
+                        className="h-full w-full object-cover transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03]"
+                      />
                     </div>
                     <p className="mt-2 truncate text-[14px] font-medium text-ink">
                       {alb.title}

@@ -1,7 +1,9 @@
 import { useEffect, useRef } from 'react';
 import { create } from 'zustand';
-import { Disc3, Volume1, Volume2, VolumeX, X } from 'lucide-react';
+import { Copy, Disc3, Volume1, Volume2, VolumeX, X } from 'lucide-react';
 import { mediaUrl } from '../state/connection';
+import { copyTextWithToast, openCrateContextMenu } from './ContextMenu';
+import { CoverImage } from './CoverImage';
 
 const VOLUME_STORAGE_KEY = 'crate.player.volume.v1';
 
@@ -180,18 +182,36 @@ export function MiniPlayerBar() {
       {/* 3-Column Docked Console Row */}
       <div className="mx-auto flex h-full max-w-[1440px] items-center justify-between gap-4 px-4 lg:px-8">
         {/* Left: Cover + Track Info */}
-        <div className="flex min-w-0 flex-1 items-center gap-3">
-          {resolvedCover ? (
-            <img
+        <div
+          onContextMenu={(e) =>
+            openCrateContextMenu(e, [
+              {
+                label: 'Copy Track & Artist',
+                icon: <Copy className="h-3.5 w-3.5" />,
+                onSelect: () => void copyTextWithToast(`${current.artist} — ${current.title}`, 'Copied track'),
+              },
+              ...(current.album
+                ? [
+                    {
+                      label: 'Copy Album Title',
+                      icon: <Copy className="h-3.5 w-3.5" />,
+                      onSelect: () => void copyTextWithToast(current.album!, 'Copied album'),
+                    },
+                  ]
+                : []),
+            ])
+          }
+          className="flex min-w-0 flex-1 items-center gap-3"
+        >
+          <div className="h-9 w-9 shrink-0 overflow-hidden rounded-[4px] border border-hairline bg-desk">
+            <CoverImage
               src={resolvedCover}
               alt={current.title}
-              className="h-9 w-9 shrink-0 rounded-[4px] object-cover ring-1 ring-hairline"
+              loading="eager"
+              className="h-full w-full object-cover"
+              fallbackIcon={<Disc3 strokeWidth={1.5} className="h-4 w-4" />}
             />
-          ) : (
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[4px] border border-hairline bg-desk text-muted">
-              <Disc3 strokeWidth={1.5} className="h-4 w-4" />
-            </div>
-          )}
+          </div>
 
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">

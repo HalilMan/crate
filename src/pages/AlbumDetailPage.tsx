@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FolderOpen, ImagePlus, Link2, Loader2, Play, Plus, X } from 'lucide-react';
+import { Copy, FolderOpen, ImagePlus, Link2, Loader2, Play, Plus, X } from 'lucide-react';
 import { api } from '../api/client';
 import { isNativeMobile, mediaUrl } from '../state/connection';
+import { copyTextWithToast, openCrateContextMenu } from '../components/ContextMenu';
+import { CoverImage } from '../components/CoverImage';
 import { InlineAlbumAction, InlineTrackAction } from '../components/InlineDownloadControl';
 import { usePlayerStore } from '../components/MiniPlayerBar';
 import { QualityBadge } from '../components/QualityBadge';
@@ -122,12 +124,16 @@ export function AlbumDetailPage({
   const title = catAlbum?.title ?? localQuery.data?.album.title ?? 'Album';
   const artistName = catAlbum?.artist_name ?? localQuery.data?.album.artist_name ?? '';
   const localArtistId = localQuery.data?.album.artist_id ?? null;
+  const localFolderPath = localQuery.data?.album.folder_path ?? null;
   const localArtUrl = effectiveLocalAlbumId
     ? mediaUrl(
         `/api/v1/artwork/album/${effectiveLocalAlbumId}${coverBust ? `?v=${coverBust}` : ''}`,
       )
     : null;
-  const coverSrc = coverBust > 0 ? localArtUrl : (catAlbum?.cover_url ?? localArtUrl);
+  const catalogCoverUrl = catAlbum?.cover_url ?? localQuery.data?.album.cover_url ?? null;
+  const coverPrimary = effectiveLocalAlbumId ? localArtUrl : catalogCoverUrl;
+  const coverFallback = effectiveLocalAlbumId ? catalogCoverUrl : null;
+  const coverSrc = coverPrimary ?? coverFallback;
   const needsCoverFix =
     !!effectiveLocalAlbumId && (!localQuery.data?.album.cover_path || coverBroken);
 
@@ -167,17 +173,51 @@ export function AlbumDetailPage({
   return (
     <div className="space-y-6">
       {/* Flush studio album header */}
-      <div className="relative overflow-visible rounded-[8px] border border-hairline bg-rail p-5">
-        <div className="relative flex flex-col gap-5 sm:flex-row sm:items-end">
-          <div className="h-32 w-32 shrink-0 overflow-hidden rounded-[8px] bg-desk ring-1 ring-hairline-strong">
-            {coverSrc && !coverBroken && (
-              <img
-                src={coverSrc}
-                alt={title}
-                onError={() => setCoverBroken(true)}
-                className="h-full w-full object-cover"
-              />
-            )}
+      <div
+        onContextMenu={(e) =>
+          openCrateContextMenu(e, [
+            {
+              label: 'Copy Album Title',
+              icon: <Copy className="h-3.5 w-3.5" />,
+              onSelect: () =>
+                void copyTextWithToast(
+                  artistName ? `${artistName} — ${title}` : title,
+                  'Copied album title',
+                ),
+            },
+            ...(localFolderPath
+              ? [
+                  {
+                    label: 'Copy Folder Path',
+                    icon: <Copy className="h-3.5 w-3.5" />,
+                    onSelect: () => void copyTextWithToast(localFolderPath, 'Copied folder path'),
+                  },
+                ]
+              : []),
+            ...(effectiveLocalAlbumId && !isNativeMobile()
+              ? [
+                  { type: 'separator' as const },
+                  {
+                    label: 'Reveal in Explorer',
+                    icon: <FolderOpen className="h-3.5 w-3.5" />,
+                    onSelect: () => revealMut.mutate(),
+                  },
+                ]
+              : []),
+          ])
+        }
+        className="relative overflow-visible rounded-[8px] border border-hairline bg-rail p-4 sm:p-5"
+      >
+        <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-5">
+          <div className="h-36 w-36 shrink-0 overflow-hidden rounded-[8px] bg-desk ring-1 ring-hairline-strong">
+            <CoverImage
+              src={coverPrimary}
+              fallbackSrc={coverFallback}
+              alt={title}
+              loading="eager"
+              iconClassName="h-10 w-10"
+              onPrimaryErrorChange={setCoverBroken}
+            />
           </div>
           <div className="min-w-0 flex-1">
             <span className="text-[12px] uppercase tracking-wider text-ink-2 font-medium">
@@ -349,6 +389,63 @@ export function AlbumDetailPage({
             return (
               <div
                 key={t.id}
+                onContextMenu={(e) =>
+                  openCrateContextMenu(e, [
+                    ...(t.local_track_id || t.preview_url
+                      ? [
+                          {
+                            label: t.local_track_id ? 'Play Track' : 'Play 30s Preview',
+                            icon: <Play className="h-3.5 w-3.5" />,
+                            onSelect: () => {
+                              if (t.local_track_id) {
+                                playTrack({
+                                  title: t.title,
+                                  artist: t.artist_name,
+                                  album: title,
+                                  coverUrl: coverSrc,
+                                  srcUrl: mediaUrl(`/api/v1/stream/local/${t.local_track_id}`) ?? '',
+                                });
+                              } else if (t.preview_url) {
+                                playTrack({
+                                  title: t.title,
+                                  artist: t.artist_name,
+                                  album: title,
+                                  coverUrl: coverSrc,
+                                  srcUrl: t.preview_url,
+                                  isPreview: true,
+                                });
+                              }
+                            },
+                          },
+                          { type: 'separator' as const },
+                        ]
+                      : []),
+                    {
+                      label: 'Copy Track Title',
+                      icon: <Copy className="h-3.5 w-3.5" />,
+                      onSelect: () =>
+                        void copyTextWithToast(`${t.artist_name} — ${t.title}`, 'Copied track'),
+                    },
+                    ...(t.local_track_id && !isNativeMobile()
+                      ? [
+                          { type: 'separator' as const },
+                          {
+                            label: 'Reveal in Explorer',
+                            icon: <FolderOpen className="h-3.5 w-3.5" />,
+                            onSelect: () => {
+                              void api.revealInExplorer({ track_id: t.local_track_id! }).catch((err) =>
+                                pushToast({
+                                  title: 'Could not open Explorer',
+                                  subtitle: (err as Error).message,
+                                  tone: 'error',
+                                }),
+                              );
+                            },
+                          },
+                        ]
+                      : []),
+                  ])
+                }
                 className="group flex crate-track-row items-center py-1 gap-3 px-2 transition-colors duration-150 hover:bg-desk"
               >
                 <div className="relative flex w-8 shrink-0 items-center justify-center">
@@ -473,6 +570,56 @@ export function AlbumDetailPage({
           {(localQuery.data?.tracks ?? []).map((t) => (
             <div
               key={t.id}
+              onContextMenu={(e) =>
+                openCrateContextMenu(e, [
+                  {
+                    label: 'Play Track',
+                    icon: <Play className="h-3.5 w-3.5" />,
+                    onSelect: () =>
+                      playTrack({
+                        title: t.title,
+                        artist: t.artist_name,
+                        album: title,
+                        coverUrl: coverSrc,
+                        srcUrl: mediaUrl(`/api/v1/stream/local/${t.id}`) ?? '',
+                      }),
+                  },
+                  { type: 'separator' },
+                  {
+                    label: 'Copy Track Title',
+                    icon: <Copy className="h-3.5 w-3.5" />,
+                    onSelect: () =>
+                      void copyTextWithToast(`${t.artist_name} — ${t.title}`, 'Copied track'),
+                  },
+                  ...(t.file_path
+                    ? [
+                        {
+                          label: 'Copy File Path',
+                          icon: <Copy className="h-3.5 w-3.5" />,
+                          onSelect: () => void copyTextWithToast(t.file_path, 'Copied file path'),
+                        },
+                      ]
+                    : []),
+                  ...(!isNativeMobile()
+                    ? [
+                        { type: 'separator' as const },
+                        {
+                          label: 'Reveal in Explorer',
+                          icon: <FolderOpen className="h-3.5 w-3.5" />,
+                          onSelect: () => {
+                            void api.revealInExplorer({ track_id: t.id }).catch((err) =>
+                              pushToast({
+                                title: 'Could not open Explorer',
+                                subtitle: (err as Error).message,
+                                tone: 'error',
+                              }),
+                            );
+                          },
+                        },
+                      ]
+                    : []),
+                ])
+              }
               className="group flex crate-track-row items-center py-1 gap-3 px-2 transition-colors duration-150 hover:bg-desk"
             >
               <div className="relative flex w-8 shrink-0 items-center justify-center">

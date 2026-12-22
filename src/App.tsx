@@ -5,6 +5,7 @@ import { api } from './api/client';
 import { useBackendWebSocket } from './api/ws';
 import { CandidatePickerModal, useCandidatePickerStore } from './components/CandidatePickerModal';
 import { CommandPalette } from './components/CommandPalette';
+import { ContextMenuHost } from './components/ContextMenu';
 import {
   DeskIcon,
   DigIcon,
@@ -188,40 +189,28 @@ function viewsEqual(a: ViewState, b: ViewState): boolean {
   }
 }
 
-function isCrateHistoryState(s: unknown): s is CrateHistoryState {
-  if (typeof s !== 'object' || s === null) return false;
-  const rec = s as Record<string, unknown>;
-  if (rec.__crate !== true || typeof rec.idx !== 'number' || !Number.isFinite(rec.idx)) {
-    return false;
-  }
-  const view = rec.view as Record<string, unknown> | undefined;
-  return typeof view === 'object' && view !== null && typeof view.tab === 'string';
+const MAX_HISTORY_ENTRIES = 100;
+
+interface NavStackState {
+  stack: ViewState[];
+  idx: number;
 }
 
-function getInitialNavState(): { idx: number; maxIdx: number; view: ViewState } {
-  const parsed = parseHashToView(window.location.hash);
-  const currentState = window.history.state;
-  if (
-    isCrateHistoryState(currentState) &&
-    hashForView(currentState.view) === hashForView(parsed)
-  ) {
-    const idx = Math.max(0, currentState.idx);
-    return { idx, maxIdx: idx, view: currentState.view };
-  }
-  return { idx: 0, maxIdx: 0, view: parsed };
+function getInitialNavState(): NavStackState {
+  return { stack: [parseHashToView(window.location.hash)], idx: 0 };
 }
 
 function Shell() {
   useBackendWebSocket();
-  const initialNavRef = useRef<{ idx: number; maxIdx: number; view: ViewState } | null>(null);
+  const initialNavRef = useRef<NavStackState | null>(null);
   if (initialNavRef.current === null) {
     initialNavRef.current = getInitialNavState();
   }
-  const navRef = useRef<{ idx: number; maxIdx: number; view: ViewState }>(initialNavRef.current);
+  const navRef = useRef<NavStackState>(initialNavRef.current);
 
-  const [view, setView] = useState<ViewState>(initialNavRef.current.view);
-  const [historyIdx, setHistoryIdx] = useState<number>(initialNavRef.current.idx);
-  const [maxHistoryIdx, setMaxHistoryIdx] = useState<number>(initialNavRef.current.maxIdx);
+  const [view, setView] = useState<ViewState>(initialNavRef.current.stack[0]);
+  const [historyIdx, setHistoryIdx] = useState<number>(0);
+  const [historyLen, setHistoryLen] = useState<number>(1);
   const [digFocusNonce, setDigFocusNonce] = useState(0);
   const [digPreset, setDigPreset] = useState<DigPreset | null>(null);
 
@@ -284,77 +273,101 @@ function Shell() {
     }
   }, [settingsData, openWhatsNew]);
 
-  const pushView = useCallback((next: ViewState) => {
-    if (viewsEqual(navRef.current.view, next)) return;
-    const nextIdx = navRef.current.idx + 1;
-    const state: CrateHistoryState = { __crate: true, idx: nextIdx, view: next };
-    window.history.pushState(state, '', hashForView(next));
-    navRef.current = { idx: nextIdx, maxIdx: nextIdx, view: next };
-    setView(next);
-    setHistoryIdx(nextIdx);
-    setMaxHistoryIdx(nextIdx);
-    window.scrollTo(0, 0);
+  const syncHash = useCallback((next: ViewState) => {
+    const state: CrateHistoryState = { __crate: true, idx: navRef.current.idx, view: next };
+    window.history.replaceState(state, '', hashForView(next));
   }, []);
+
+  const commitNav = useCallback(
+    (nextStack: ViewState[], nextIdx: number) => {
+      const nextView = nextStack[nextIdx];
+      navRef.current = { stack: nextStack, idx: nextIdx };
+      syncHash(nextView);
+      setView(nextView);
+      setHistoryIdx(nextIdx);
+      setHistoryLen(nextStack.length);
+      window.scrollTo(0, 0);
+    },
+    [syncHash],
+  );
+
+  const pushView = useCallback(
+    (next: ViewState) => {
+      const { stack, idx } = navRef.current;
+      const current = stack[idx];
+      if (current && viewsEqual(current, next)) return;
+      const trimmed = stack.slice(0, idx + 1);
+      trimmed.push(next);
+      const bounded =
+        trimmed.length > MAX_HISTORY_ENTRIES
+          ? trimmed.slice(trimmed.length - MAX_HISTORY_ENTRIES)
+          : trimmed;
+      commitNav(bounded, bounded.length - 1);
+    },
+    [commitNav],
+  );
 
   const goBack = useCallback(() => {
-    if (navRef.current.idx > 0) {
-      window.history.back();
+    const { stack, idx } = navRef.current;
+    if (idx > 0) {
+      commitNav(stack, idx - 1);
       return;
     }
-    const cur = navRef.current.view;
-    pushView(
-      cur.tab === 'artist_catalog' || cur.tab === 'album_catalog'
-        ? { tab: 'dig' }
-        : { tab: 'shelf', sub: 'collection' },
-    );
-  }, [pushView]);
+    const cur = stack[idx];
+    if (
+      cur &&
+      (cur.tab === 'artist_local' ||
+        cur.tab === 'album_local' ||
+        cur.tab === 'artist_catalog' ||
+        cur.tab === 'album_catalog')
+    ) {
+      pushView(
+        cur.tab === 'artist_catalog' || cur.tab === 'album_catalog'
+          ? { tab: 'dig' }
+          : { tab: 'shelf', sub: 'collection' },
+      );
+    }
+  }, [commitNav, pushView]);
 
   const goForward = useCallback(() => {
-    if (navRef.current.idx < navRef.current.maxIdx) {
-      window.history.forward();
+    const { stack, idx } = navRef.current;
+    if (idx < stack.length - 1) {
+      commitNav(stack, idx + 1);
     }
-  }, []);
+  }, [commitNav]);
 
-  // Normalize initial history entry & wire popstate + WebView2 Back/Forward guards + global hotkeys
+  // Normalize initial hash entry & wire owned Back/Forward (Mouse 4/5, Alt+Arrows) + global hotkeys
   useEffect(() => {
     if (window.location.hash.startsWith('#/settings')) {
       openSettings('appearance');
     }
-    const initialState: CrateHistoryState = {
-      __crate: true,
-      idx: navRef.current.idx,
-      view: navRef.current.view,
-    };
-    window.history.replaceState(initialState, '', hashForView(navRef.current.view));
+    const initialView = navRef.current.stack[navRef.current.idx];
+    syncHash(initialView);
 
-    const onPopState = (e: PopStateEvent) => {
-      if (isCrateHistoryState(e.state)) {
-        const idx = Math.max(0, e.state.idx);
-        const maxIdx = Math.max(navRef.current.maxIdx, idx);
-        navRef.current = { idx, maxIdx, view: e.state.view };
-        setView(e.state.view);
-        setHistoryIdx(idx);
-        setMaxHistoryIdx(maxIdx);
-        window.scrollTo(0, 0);
-        return;
-      }
+    const onHashChange = () => {
       const parsed = parseHashToView(window.location.hash);
-      const fallbackState: CrateHistoryState = { __crate: true, idx: 0, view: parsed };
-      window.history.replaceState(fallbackState, '', hashForView(parsed));
-      navRef.current = { idx: 0, maxIdx: 0, view: parsed };
-      setView(parsed);
-      setHistoryIdx(0);
-      setMaxHistoryIdx(0);
-      window.scrollTo(0, 0);
+      const cur = navRef.current.stack[navRef.current.idx];
+      if (!cur || !viewsEqual(cur, parsed)) {
+        pushView(parsed);
+      }
     };
 
-    const guardSideButtons = (e: MouseEvent) => {
-      if (e.button === 3 && navRef.current.idx <= 0) {
+    const suppressSideButtonDown = (e: MouseEvent) => {
+      if (e.button === 3 || e.button === 4) {
         e.preventDefault();
         e.stopPropagation();
-      } else if (e.button === 4 && navRef.current.idx >= navRef.current.maxIdx) {
+      }
+    };
+
+    const handleSideButtonUp = (e: MouseEvent) => {
+      if (e.button === 3) {
         e.preventDefault();
         e.stopPropagation();
+        goBack();
+      } else if (e.button === 4) {
+        e.preventDefault();
+        e.stopPropagation();
+        goForward();
       }
     };
 
@@ -384,10 +397,14 @@ function Shell() {
         resetZoom();
         return;
       }
-      if (e.altKey && e.key === 'ArrowLeft' && navRef.current.idx <= 0) {
+      if (e.altKey && e.key === 'ArrowLeft') {
         e.preventDefault();
-      } else if (e.altKey && e.key === 'ArrowRight' && navRef.current.idx >= navRef.current.maxIdx) {
+        goBack();
+        return;
+      } else if (e.altKey && e.key === 'ArrowRight') {
         e.preventDefault();
+        goForward();
+        return;
       }
 
       if (e.key === 'Escape') {
@@ -454,19 +471,19 @@ function Shell() {
       }
     };
 
-    window.addEventListener('popstate', onPopState);
-    window.addEventListener('mousedown', guardSideButtons, { capture: true });
-    window.addEventListener('mouseup', guardSideButtons, { capture: true });
-    window.addEventListener('auxclick', guardSideButtons, { capture: true });
+    window.addEventListener('hashchange', onHashChange);
+    window.addEventListener('mousedown', suppressSideButtonDown, { capture: true });
+    window.addEventListener('mouseup', handleSideButtonUp, { capture: true });
+    window.addEventListener('auxclick', suppressSideButtonDown, { capture: true });
     window.addEventListener('keydown', onKey);
     return () => {
-      window.removeEventListener('popstate', onPopState);
-      window.removeEventListener('mousedown', guardSideButtons, { capture: true });
-      window.removeEventListener('mouseup', guardSideButtons, { capture: true });
-      window.removeEventListener('auxclick', guardSideButtons, { capture: true });
+      window.removeEventListener('hashchange', onHashChange);
+      window.removeEventListener('mousedown', suppressSideButtonDown, { capture: true });
+      window.removeEventListener('mouseup', handleSideButtonUp, { capture: true });
+      window.removeEventListener('auxclick', suppressSideButtonDown, { capture: true });
       window.removeEventListener('keydown', onKey);
     };
-  }, [openSettings, toggleCommandPalette, zoomIn, zoomOut, resetZoom]);
+  }, [openSettings, toggleCommandPalette, openCommandPalette, zoomIn, zoomOut, resetZoom, goBack, goForward, pushView, syncHash]);
 
   const activeJobsList = jobs.filter(
     (j) =>
@@ -481,7 +498,7 @@ function Shell() {
   const totalLiveSpeed = activeJobsList.reduce((acc, j) => acc + (j.speed_bps || 0), 0);
 
   const canGoBack = historyIdx > 0;
-  const canGoForward = historyIdx < maxHistoryIdx;
+  const canGoForward = historyIdx < historyLen - 1;
 
   const activeRoot: RootTab =
     view.tab === 'artist_local' || view.tab === 'album_local'
@@ -790,6 +807,7 @@ function Shell() {
 
       <MiniPlayerBar />
       <ToastHost />
+      <ContextMenuHost />
       <TransferDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} />
       <CandidatePickerModal />
       <MasteringCertificateModal />

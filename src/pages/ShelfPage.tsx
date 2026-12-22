@@ -8,9 +8,11 @@ import {
   CheckCircle2,
   CheckSquare,
   ClipboardCopy,
+  Copy,
   Disc3,
   Download,
   EyeOff,
+  FolderOpen,
   Loader2,
   Play,
   Radar,
@@ -19,8 +21,10 @@ import {
   Square,
 } from 'lucide-react';
 import { api } from '../api/client';
-import { mediaUrl } from '../state/connection';
+import { isNativeMobile, mediaUrl } from '../state/connection';
 import type { LocalTrack, MissingTrackItem } from '../api/types';
+import { copyTextWithToast, openCrateContextMenu } from '../components/ContextMenu';
+import { CoverImage } from '../components/CoverImage';
 import { MasteringOscIcon } from '../components/icons/CrateIcons';
 import { InlineAlbumAction, InlineTrackAction } from '../components/InlineDownloadControl';
 import { useCertificateModalStore } from '../components/MasteringCertificateModal';
@@ -384,22 +388,63 @@ export function ShelfPage({
                       key={alb.id}
                       type="button"
                       onClick={() => onOpenLocalAlbum(alb.id)}
+                      onContextMenu={(e) =>
+                        openCrateContextMenu(e, [
+                          {
+                            label: 'Open Album',
+                            icon: <Disc3 className="h-3.5 w-3.5" />,
+                            onSelect: () => onOpenLocalAlbum(alb.id),
+                          },
+                          { type: 'separator' },
+                          {
+                            label: 'Copy Album Title',
+                            icon: <Copy className="h-3.5 w-3.5" />,
+                            onSelect: () =>
+                              void copyTextWithToast(
+                                `${alb.artist_name} — ${alb.title}`,
+                                'Copied album title',
+                              ),
+                          },
+                          ...(alb.folder_path
+                            ? [
+                                {
+                                  label: 'Copy Folder Path',
+                                  icon: <Copy className="h-3.5 w-3.5" />,
+                                  onSelect: () =>
+                                    void copyTextWithToast(alb.folder_path, 'Copied folder path'),
+                                },
+                              ]
+                            : []),
+                          ...(!isNativeMobile()
+                            ? [
+                                { type: 'separator' as const },
+                                {
+                                  label: 'Reveal in Explorer',
+                                  icon: <FolderOpen className="h-3.5 w-3.5" />,
+                                  onSelect: () => {
+                                    void api.revealInExplorer({ album_id: alb.id }).catch((err) =>
+                                      pushToast({
+                                        title: 'Could not open Explorer',
+                                        subtitle: (err as Error).message,
+                                        tone: 'error',
+                                      }),
+                                    );
+                                  },
+                                },
+                              ]
+                            : []),
+                        ])
+                      }
                       className="crate-card crate-press group rounded-[8px] p-2 text-left hover:bg-desk"
                     >
                       <div className="relative aspect-square overflow-hidden rounded-lg bg-rail ring-1 ring-hairline-strong">
-                        <img
-                          src={mediaUrl(`/api/v1/artwork/album/${alb.id}?size=320`) ?? ''}
+                        <CoverImage
+                          src={mediaUrl(`/api/v1/artwork/album/${alb.id}?size=320`)}
+                          fallbackSrc={alb.cover_url}
                           alt={alb.title}
-                          loading="lazy"
-                          decoding="async"
-                          onError={(e) => {
-                            e.currentTarget.style.display = 'none';
-                          }}
+                          iconClassName="h-9 w-9"
                           className="h-full w-full object-cover transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03]"
                         />
-                        <div className="flex h-full w-full items-center justify-center text-muted">
-                          <Disc3 className="h-9 w-9" />
-                        </div>
                         <span
                           className={`absolute right-2 bottom-2 rounded border border-white/10 px-1.5 py-0.5 font-mono-spec text-[11.5px] font-medium leading-none backdrop-blur-md ${
                             alb.hires_count > 0 && alb.mp3_count === 0
@@ -456,22 +501,32 @@ export function ShelfPage({
                     key={artist.id}
                     type="button"
                     onClick={() => onOpenLocalArtist(artist.id)}
+                    onContextMenu={(e) =>
+                      openCrateContextMenu(e, [
+                        {
+                          label: 'Open Artist',
+                          icon: <Disc3 className="h-3.5 w-3.5" />,
+                          onSelect: () => onOpenLocalArtist(artist.id),
+                        },
+                        { type: 'separator' },
+                        {
+                          label: 'Copy Artist Name',
+                          icon: <Copy className="h-3.5 w-3.5" />,
+                          onSelect: () =>
+                            void copyTextWithToast(artist.display_name, 'Copied artist name'),
+                        },
+                      ])
+                    }
                     className="crate-card crate-press group rounded-[8px] p-2 text-left hover:bg-desk"
                   >
                     <div className="relative aspect-square overflow-hidden rounded-lg bg-rail ring-1 ring-hairline-strong">
-                      <img
-                        src={mediaUrl(`/api/v1/artwork/artist/${artist.id}?size=320`) ?? ''}
+                      <CoverImage
+                        src={mediaUrl(`/api/v1/artwork/artist/${artist.id}?size=320`)}
+                        fallbackSrc={artist.image_url}
                         alt={artist.display_name}
-                        loading="lazy"
-                        decoding="async"
-                        onError={(e) => {
-                          e.currentTarget.style.display = 'none';
-                        }}
+                        iconClassName="h-9 w-9"
                         className="h-full w-full object-cover transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03]"
                       />
-                      <div className="flex h-full w-full items-center justify-center text-muted">
-                        <Disc3 className="h-9 w-9" />
-                      </div>
                       {artist.is_local_only && (
                         <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded bg-black/80 px-2 py-0.5 font-mono-spec text-[11.5px] uppercase text-zinc-300">
                           <EyeOff className="h-3 w-3" /> Ignored
@@ -623,11 +678,13 @@ export function ShelfPage({
                           )}
                         </button>
                         {group.cover_url && (
-                          <img
-                            src={group.cover_url}
-                            alt={group.album_title}
-                            className="h-11 w-11 rounded-lg object-cover ring-1 ring-hairline-strong"
-                          />
+                          <div className="h-11 w-11 shrink-0 overflow-hidden rounded-lg bg-desk ring-1 ring-hairline-strong">
+                            <CoverImage
+                              src={group.cover_url}
+                              alt={group.album_title}
+                              iconClassName="h-5 w-5"
+                            />
+                          </div>
                         )}
                         <div>
                           <p className="text-[14.5px] font-medium text-ink">

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { AlertTriangle, Disc3, ListMusic, Loader2, Play, Search } from 'lucide-react';
+import { AlertTriangle, Copy, Disc3, FolderOpen, ListMusic, Loader2, Play, Search } from 'lucide-react';
 import { api } from '../api/client';
-import { mediaUrl } from '../state/connection';
+import { isNativeMobile, mediaUrl } from '../state/connection';
 import type {
   CatalogAlbumResult,
   CatalogArtistResult,
@@ -11,6 +11,8 @@ import type {
   SoulseekSearchResponse,
 } from '../api/types';
 import type { DigPreset } from '../App';
+import { copyTextWithToast, openCrateContextMenu } from '../components/ContextMenu';
+import { CoverImage } from '../components/CoverImage';
 import { DigIcon } from '../components/icons/CrateIcons';
 import { InlineAlbumAction, InlineTrackAction } from '../components/InlineDownloadControl';
 import { usePlayerStore } from '../components/MiniPlayerBar';
@@ -279,19 +281,12 @@ export function DigPage({
                         className="crate-card crate-press group rounded-xl p-2 text-left hover:bg-desk"
                       >
                         <div className="aspect-square overflow-hidden rounded-full bg-rail ring-1 ring-hairline-strong">
-                          {art.image_url ? (
-                            <img
-                              src={art.image_url}
-                              alt={art.name}
-                              loading="lazy"
-                              decoding="async"
-                              className="h-full w-full object-cover transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03]"
-                            />
-                          ) : (
-                            <div className="flex h-full w-full items-center justify-center text-muted">
-                              <Disc3 className="h-9 w-9" />
-                            </div>
-                          )}
+                          <CoverImage
+                            src={art.image_url}
+                            alt={art.name}
+                            iconClassName="h-9 w-9"
+                            className="h-full w-full object-cover transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03]"
+                          />
                         </div>
                         <p className="mt-2.5 truncate text-[14px] font-medium text-ink">
                           {art.name}
@@ -339,20 +334,49 @@ export function DigPage({
                             onClick={() =>
                               onOpenCatalogAlbum(alb.provider, alb.id, alb.local_album_id)
                             }
+                            onContextMenu={(e) =>
+                              openCrateContextMenu(e, [
+                                {
+                                  label: 'Open Release',
+                                  icon: <Disc3 className="h-3.5 w-3.5" />,
+                                  onSelect: () =>
+                                    onOpenCatalogAlbum(alb.provider, alb.id, alb.local_album_id),
+                                },
+                                { type: 'separator' },
+                                {
+                                  label: 'Copy Release Title',
+                                  icon: <Copy className="h-3.5 w-3.5" />,
+                                  onSelect: () =>
+                                    void copyTextWithToast(
+                                      `${alb.artist_name} — ${alb.title}`,
+                                      'Copied release title',
+                                    ),
+                                },
+                                ...(alb.local_album_id && !isNativeMobile()
+                                  ? [
+                                      { type: 'separator' as const },
+                                      {
+                                        label: 'Reveal in Explorer',
+                                        icon: <FolderOpen className="h-3.5 w-3.5" />,
+                                        onSelect: () => {
+                                          void api
+                                            .revealInExplorer({ album_id: alb.local_album_id! })
+                                            .catch(() => {});
+                                        },
+                                      },
+                                    ]
+                                  : []),
+                              ])
+                            }
                             className="crate-press text-left"
                           >
                             <div className="relative aspect-square overflow-hidden rounded-lg bg-rail ring-1 ring-hairline-strong">
-                              {alb.cover_url ? (
-                                <img
-                                  src={alb.cover_url}
-                                  alt={alb.title}
-                                  className="h-full w-full object-cover transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03]"
-                                />
-                              ) : (
-                                <div className="flex h-full w-full items-center justify-center text-muted">
-                                  <Disc3 className="h-9 w-9" />
-                                </div>
-                              )}
+                              <CoverImage
+                                src={alb.cover_url}
+                                alt={alb.title}
+                                iconClassName="h-9 w-9"
+                                className="h-full w-full object-cover transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03]"
+                              />
                               <span className="absolute left-2 top-2 rounded bg-black/80 px-1.5 py-0.5 font-mono-spec text-[11.5px] uppercase text-white">
                                 {alb.release_type}
                               </span>
@@ -405,6 +429,33 @@ export function DigPage({
                       return (
                         <div
                           key={`${tr.provider}-${tr.id}`}
+                          onContextMenu={(e) =>
+                            openCrateContextMenu(e, [
+                              {
+                                label: 'Copy Track Title',
+                                icon: <Copy className="h-3.5 w-3.5" />,
+                                onSelect: () =>
+                                  void copyTextWithToast(
+                                    `${tr.artist_name} — ${tr.title}`,
+                                    'Copied track',
+                                  ),
+                              },
+                              ...(tr.local_track_id && !isNativeMobile()
+                                ? [
+                                    { type: 'separator' as const },
+                                    {
+                                      label: 'Reveal in Explorer',
+                                      icon: <FolderOpen className="h-3.5 w-3.5" />,
+                                      onSelect: () => {
+                                        void api
+                                          .revealInExplorer({ track_id: tr.local_track_id! })
+                                          .catch(() => {});
+                                      },
+                                    },
+                                  ]
+                                : []),
+                            ])
+                          }
                           className="flex crate-track-row items-center py-1 gap-3 px-2 transition-colors duration-150 hover:bg-desk"
                         >
                           <button
@@ -433,9 +484,11 @@ export function DigPage({
                             className="crate-press group relative h-9 w-9 shrink-0 overflow-hidden rounded bg-rail ring-1 ring-hairline-strong disabled:opacity-40"
                             title={tr.local_track_id ? 'Play local file' : 'Play 30s preview'}
                           >
-                            {tr.cover_url && (
-                              <img src={tr.cover_url} alt={tr.title} className="h-full w-full object-cover" />
-                            )}
+                            <CoverImage
+                              src={tr.cover_url}
+                              alt={tr.title}
+                              iconClassName="h-4 w-4"
+                            />
                             <div className="absolute inset-0 flex items-center justify-center bg-black/55 opacity-0 transition-opacity duration-150 group-hover:opacity-100">
                               <Play className="h-3.5 w-3.5 text-ink" />
                             </div>

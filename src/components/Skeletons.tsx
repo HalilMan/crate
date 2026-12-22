@@ -46,10 +46,10 @@ export function TrackListSkeleton({ rows = 8 }: { rows?: number }) {
 
 export function DetailHeaderSkeleton() {
   return (
-    <div className="rounded-2xl border border-hairline bg-rail p-6">
-      <div className="flex flex-col gap-5 sm:flex-row sm:items-end">
-        <SkeletonBox className="h-32 w-32 shrink-0 rounded-xl" />
-        <div className="min-w-0 flex-1 space-y-3">
+    <div className="rounded-[8px] border border-hairline bg-rail p-4 sm:p-5">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-5">
+        <SkeletonBox className="h-36 w-36 shrink-0 rounded-[8px]" />
+        <div className="min-w-0 flex-1 space-y-2.5">
           <SkeletonBox className="h-3 w-20 rounded" />
           <SkeletonBox className="h-7 w-64 max-w-full rounded" />
           <SkeletonBox className="h-3.5 w-44 rounded" />

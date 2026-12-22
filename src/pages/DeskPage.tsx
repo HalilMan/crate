@@ -5,8 +5,10 @@ import {
   ArrowRight,
   ArrowUpCircle,
   CheckCircle2,
+  Copy,
   Disc3,
   Download,
+  FolderOpen,
   Loader2,
   Play,
   Radio,
@@ -15,8 +17,10 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '../api/client';
-import { mediaUrl } from '../state/connection';
+import { isNativeMobile, mediaUrl } from '../state/connection';
 import type { ForensicsReport, MissingAlbumGroup, RadarRelease } from '../api/types';
+import { copyTextWithToast, openCrateContextMenu } from '../components/ContextMenu';
+import { CoverImage } from '../components/CoverImage';
 import { HardwareLed, MasterStampIcon, MasteringOscIcon } from '../components/icons/CrateIcons';
 import { InlineAlbumAction, InlineTrackAction } from '../components/InlineDownloadControl';
 import { useCertificateModalStore } from '../components/MasteringCertificateModal';
@@ -434,19 +438,12 @@ export function DeskPage({
                       className="crate-press text-left"
                     >
                       <div className="relative aspect-square overflow-hidden rounded-lg bg-desk ring-1 ring-hairline-strong">
-                        {rel.cover_url ? (
-                          <img
-                            src={rel.cover_url}
-                            alt={rel.title}
-                            loading="lazy"
-                            decoding="async"
-                            className="h-full w-full object-cover transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03]"
-                          />
-                        ) : (
-                          <div className="flex h-full w-full items-center justify-center text-muted">
-                            <Disc3 className="h-7 w-7" />
-                          </div>
-                        )}
+                        <CoverImage
+                          src={rel.cover_url}
+                          alt={rel.title}
+                          iconClassName="h-7 w-7"
+                          className="h-full w-full object-cover transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03]"
+                        />
                         <span className="absolute left-1.5 bottom-1.5 rounded bg-black/80 px-1.5 py-0.5 font-mono-spec text-[10.5px] uppercase text-[#ff6448] backdrop-blur-md">
                           {rel.days_ago === 0 ? 'TODAY' : `${rel.days_ago}D AGO`}
                         </span>
@@ -509,22 +506,63 @@ export function DeskPage({
                 key={alb.id}
                 type="button"
                 onClick={() => onOpenLocalAlbum(alb.id)}
+                onContextMenu={(e) =>
+                  openCrateContextMenu(e, [
+                    {
+                      label: 'Open Album',
+                      icon: <Disc3 className="h-3.5 w-3.5" />,
+                      onSelect: () => onOpenLocalAlbum(alb.id),
+                    },
+                    { type: 'separator' },
+                    {
+                      label: 'Copy Album Title',
+                      icon: <Copy className="h-3.5 w-3.5" />,
+                      onSelect: () =>
+                        void copyTextWithToast(
+                          `${alb.artist_name} — ${alb.title}`,
+                          'Copied album title',
+                        ),
+                    },
+                    ...(alb.folder_path
+                      ? [
+                          {
+                            label: 'Copy Folder Path',
+                            icon: <Copy className="h-3.5 w-3.5" />,
+                            onSelect: () =>
+                              void copyTextWithToast(alb.folder_path, 'Copied folder path'),
+                          },
+                        ]
+                      : []),
+                    ...(!isNativeMobile()
+                      ? [
+                          { type: 'separator' as const },
+                          {
+                            label: 'Reveal in Explorer',
+                            icon: <FolderOpen className="h-3.5 w-3.5" />,
+                            onSelect: () => {
+                              void api.revealInExplorer({ album_id: alb.id }).catch((err) =>
+                                pushToast({
+                                  title: 'Could not open Explorer',
+                                  subtitle: (err as Error).message,
+                                  tone: 'error',
+                                }),
+                              );
+                            },
+                          },
+                        ]
+                      : []),
+                  ])
+                }
                 className="crate-card crate-press group rounded-[8px] p-2 text-left hover:bg-desk"
               >
                 <div className="relative aspect-square overflow-hidden rounded-lg bg-rail ring-1 ring-hairline-strong">
-                  <img
-                    src={mediaUrl(`/api/v1/artwork/album/${alb.id}?size=320`) ?? ''}
+                  <CoverImage
+                    src={mediaUrl(`/api/v1/artwork/album/${alb.id}?size=320`)}
+                    fallbackSrc={alb.cover_url}
                     alt={alb.title}
-                    loading="lazy"
-                    decoding="async"
-                    onError={(e) => {
-                      e.currentTarget.style.display = 'none';
-                    }}
+                    iconClassName="h-7 w-7"
                     className="h-full w-full object-cover transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03]"
                   />
-                  <div className="flex h-full w-full items-center justify-center text-muted">
-                    <Disc3 className="h-7 w-7" />
-                  </div>
                   <span
                     className={`absolute right-1.5 bottom-1.5 rounded px-1.5 py-0.5 font-mono-spec text-[11px] font-medium leading-none backdrop-blur-md ${
                       alb.hires_count > 0 && alb.mp3_count === 0
@@ -607,17 +645,12 @@ export function DeskPage({
                     className="crate-press flex items-center gap-3.5 text-left"
                   >
                     <div className="h-15 w-15 shrink-0 overflow-hidden rounded-lg bg-desk ring-1 ring-hairline-strong">
-                      {group.cover_url ? (
-                        <img
-                          src={group.cover_url}
-                          alt={group.album_title}
-                          className="h-full w-full object-cover transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03]"
-                        />
-                      ) : (
-                        <div className="flex h-full w-full items-center justify-center text-muted">
-                          <Disc3 className="h-6 w-6" />
-                        </div>
-                      )}
+                      <CoverImage
+                        src={group.cover_url}
+                        alt={group.album_title}
+                        iconClassName="h-6 w-6"
+                        className="h-full w-full object-cover transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03]"
+                      />
                     </div>
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-[14.5px] font-medium text-ink">
@@ -696,6 +729,44 @@ export function DeskPage({
               return (
                 <div
                   key={tr.id}
+                  onContextMenu={(e) =>
+                    openCrateContextMenu(e, [
+                      {
+                        label: 'Copy Track Title',
+                        icon: <Copy className="h-3.5 w-3.5" />,
+                        onSelect: () =>
+                          void copyTextWithToast(`${tr.artist_name} — ${tr.title}`, 'Copied track'),
+                      },
+                      ...(tr.file_path
+                        ? [
+                            {
+                              label: 'Copy File Path',
+                              icon: <Copy className="h-3.5 w-3.5" />,
+                              onSelect: () =>
+                                void copyTextWithToast(tr.file_path, 'Copied file path'),
+                            },
+                          ]
+                        : []),
+                      ...(!isNativeMobile()
+                        ? [
+                            { type: 'separator' as const },
+                            {
+                              label: 'Reveal in Explorer',
+                              icon: <FolderOpen className="h-3.5 w-3.5" />,
+                              onSelect: () => {
+                                void api.revealInExplorer({ track_id: tr.id }).catch((err) =>
+                                  pushToast({
+                                    title: 'Could not open Explorer',
+                                    subtitle: (err as Error).message,
+                                    tone: 'error',
+                                  }),
+                                );
+                              },
+                            },
+                          ]
+                        : []),
+                    ])
+                  }
                   className="flex min-h-[48px] flex-wrap items-center gap-3 py-2 transition-colors duration-150 hover:bg-desk"
                 >
                   <div className="min-w-0 flex-1">

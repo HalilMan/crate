@@ -866,13 +866,16 @@ async fn serve_artwork_with_thumb_cache(
         let cache_dir = thumb_cache_dir();
         let cache_path = cache_dir.join(format!("{}_{}_{}_{}.jpg", kind, id, max_dim, &hash_hex[..12]));
         if let Ok(cached_bytes) = tokio::fs::read(&cache_path).await {
-            return Response::builder()
-                .status(StatusCode::OK)
-                .header(header::CONTENT_TYPE, "image/jpeg")
-                .header(header::ETAG, etag)
-                .header(header::CACHE_CONTROL, "public, max-age=604800, immutable")
-                .body(Body::from(cached_bytes))
-                .unwrap();
+            if !cached_bytes.is_empty() {
+                return Response::builder()
+                    .status(StatusCode::OK)
+                    .header(header::CONTENT_TYPE, "image/jpeg")
+                    .header(header::ETAG, etag)
+                    .header(header::CACHE_CONTROL, "public, max-age=604800, immutable")
+                    .body(Body::from(cached_bytes))
+                    .unwrap();
+            }
+            let _ = tokio::fs::remove_file(&cache_path).await;
         }
 
         let raw_clone = raw_bytes.clone();
@@ -882,15 +885,32 @@ async fn serve_artwork_with_thumb_cache(
             .and_then(|r| r.ok());
 
         if let Some(jpeg_bytes) = encoded {
-            let _ = tokio::fs::create_dir_all(&cache_dir).await;
-            let _ = tokio::fs::write(&cache_path, &jpeg_bytes).await;
-            return Response::builder()
-                .status(StatusCode::OK)
-                .header(header::CONTENT_TYPE, "image/jpeg")
-                .header(header::ETAG, etag)
-                .header(header::CACHE_CONTROL, "public, max-age=604800, immutable")
-                .body(Body::from(jpeg_bytes))
-                .unwrap();
+            if !jpeg_bytes.is_empty() {
+                let _ = tokio::fs::create_dir_all(&cache_dir).await;
+                static TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                let seq = TMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let tmp_path = cache_dir.join(format!(
+                    ".{}_{}_{}_{}.{}.{}.tmp",
+                    kind,
+                    id,
+                    max_dim,
+                    &hash_hex[..12],
+                    std::process::id(),
+                    seq
+                ));
+                if tokio::fs::write(&tmp_path, &jpeg_bytes).await.is_ok() {
+                    if tokio::fs::rename(&tmp_path, &cache_path).await.is_err() {
+                        let _ = tokio::fs::remove_file(&tmp_path).await;
+                    }
+                }
+                return Response::builder()
+                    .status(StatusCode::OK)
+                    .header(header::CONTENT_TYPE, "image/jpeg")
+                    .header(header::ETAG, etag)
+                    .header(header::CACHE_CONTROL, "public, max-age=604800, immutable")
+                    .body(Body::from(jpeg_bytes))
+                    .unwrap();
+            }
         }
     }
 
@@ -928,7 +948,9 @@ pub async fn artwork_artist(
                     "SELECT al.cover_path, t.file_path
                      FROM local_albums al
                      JOIN local_tracks t ON t.album_id = al.id
-                     WHERE al.artist_id = ?1 LIMIT 1",
+                     WHERE al.artist_id = ?1
+                     ORDER BY (al.cover_path IS NULL) ASC, al.id ASC
+                     LIMIT 1",
                     params![id],
                     |r| Ok((r.get(0)?, r.get(1)?)),
                 )
