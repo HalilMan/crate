@@ -13,6 +13,22 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
+    version: '1.4.1',
+    date: 'December 2026',
+    headline: 'Live Windows Taskbar & Start Menu Icon Switching',
+    summary:
+      'Changing the app icon in Settings now updates Windows taskbar, Start Menu, and Desktop shortcuts live with multi-resolution .ico assets.',
+    sections: [
+      {
+        category: 'New',
+        items: [
+          'Live Windows taskbar button, pinned taskbar, Start Menu, and Desktop shortcut icon updates when switching variants in Settings',
+          'Bundled multi-size Windows .ico variants (16–256px) synced to a persistent per-user folder with immediate Explorer refresh',
+        ],
+      },
+    ],
+  },
+  {
     version: '1.4.0',
     date: 'December 2026',
     headline: 'Crate v2 Studio Chassis, Unified Titlebar & 4-Icon Picker',
