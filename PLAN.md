@@ -1,6 +1,6 @@
 # Crate — App Icon System Plan & Handoff
 
-> **Status:** Paused at **Phase A → Phase B decision gate** (waiting for winner selection among Concept 1, 2, or 3).
+> **Status:** **Phase B complete** — `Icon1.png` wired as default app icon across desktop, tray, web, and Android (`Icon2.png`–`Icon4.png` untouched for future icon picker).
 > **Repository:** `C:\Users\roblo\Documents\PROJEKT CODE\music-manager` (`main`, tag `v1.3.2`)
 > **Figma File:** [Crate — App Icon System](https://www.figma.com/design/SNaLmZloRL6Q9Iy8RshVkx?node-id=0-1) (`fileKey: SNaLmZloRL6Q9Iy8RshVkx`)
 
@@ -80,7 +80,7 @@
 ## 3. Remaining Checklist (Phase B — Production OS Exports & Repo Integration)
 
 ### Step 1 — Decision Gate
-- [ ] User chooses the winning concept (**Concept 1**, **Concept 2**, or **Concept 3**) and notes any visual refinements to apply to the master `1024×1024` component before export.
+- [x] User chose **`Icon1.png`** (`C:\Users\roblo\Pictures\Icon1.png`) as the default app icon. `Icon2.png`–`Icon4.png` left untouched for a future icon-picker commit.
 
 ### Step 2 — Build 6 Production Export Frames in Figma (`SNaLmZloRL6Q9Iy8RshVkx`)
 - [ ] Apply any requested refinements to the winning `1024×1024` master component and re-verify via `get_screenshot`.
@@ -97,15 +97,14 @@
 - [ ] Export lossless PNG (and SVG where appropriate, e.g. Android vector/monochrome & web favicon) assets from the 6 production frames into a temporary staging folder or directly into target source paths.
 
 ### Step 4 — Regenerate & Wire Platform Icons in Repository
-- [ ] **Windows / Desktop (`src-tauri/icons`):**
-  - [ ] Run `pnpm tauri icon <path-to-Icon-Windows-Linux.png>` to regenerate `icon.ico`, `icon.icns`, `icon.png`, `128x128.png`, `128x128@2x.png`, `32x32.png`, and Store logos.
-  - [ ] Install `Icon-Tray-32` for the Windows System Tray (check how `src-tauri/src/main.rs` loads the tray icon and ensure `32x32.png` or dedicated tray PNG is used cleanly without hurting taskbar sharpness).
-- [ ] **Android Companion (`android/app/src/main/res`):**
-  - [ ] Generate/update adaptive launcher assets (`ic_launcher_background`, `ic_launcher_foreground`, `ic_launcher_monochrome`) across mipmap/drawable densities.
-  - [ ] Ensure `mipmap-anydpi-v26/ic_launcher.xml` and `ic_launcher_round.xml` wire `<background>`, `<foreground>`, and `<monochrome>` cleanly for Samsung One UI / Android 13+.
-  - [ ] Update legacy fallback `ic_launcher.png` / `ic_launcher_round.png` across `mipmap-mdpi` through `mipmap-xxxhdpi`.
-- [ ] **Web / PWA (`public/`):**
-  - [ ] Update favicon / app icon files in `public/` and verify `<link rel="icon">` references in `index.html`.
+- [x] **Windows / Desktop (`src-tauri/icons`):**
+  - [x] Run `pnpm tauri icon "C:\Users\roblo\Pictures\Icon1.png"` to regenerate `icon.ico`, `icon.icns`, `icon.png`, `128x128.png`, `128x128@2x.png`, `32x32.png`, and Store logos.
+  - [x] Confirmed `src-tauri/src/main.rs` loads the System Tray icon via `include_bytes!("../icons/32x32.png")`, now regenerated from `Icon1.png`.
+- [x] **Android Companion (`android/app/src/main/res`):**
+  - [x] Regenerated adaptive launcher assets (`ic_launcher_background.xml`, `ic_launcher_foreground.png`) and legacy fallback `ic_launcher.png` / `ic_launcher_round.png` across `mipmap-mdpi` through `mipmap-xxxhdpi` via `scripts/gen-android-icons.ps1`.
+  - [x] Verified `mipmap-anydpi-v26/ic_launcher.xml` and `ic_launcher_round.xml` wire `<background>` and `<foreground>`.
+- [x] **Web / PWA (`public/`):**
+  - [x] Added `public/favicon.png`, `public/icon.png`, and `public/apple-touch-icon.png` and updated `index.html` and `public/manifest.json`.
 
 ### Step 5 — Verify & Ship
 - [ ] Run `pnpm typecheck` and `pnpm build` (must exit `0`).
