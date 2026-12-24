@@ -127,6 +127,21 @@ fn app_icon_ico_bytes(variant: &str) -> &'static [u8] {
     }
 }
 
+pub(crate) fn format_windows_icon_location(dir: &std::path::Path, variant: &str) -> String {
+    let raw = dir.join(app_icon_file_name(variant));
+    let resolved = std::fs::canonicalize(&raw).unwrap_or(raw);
+    let mut path_str = resolved.to_string_lossy().into_owned();
+    if let Some(stripped) = path_str.strip_prefix(r"\\?\") {
+        path_str = stripped.to_string();
+    }
+    if path_str.contains("%APPDATA%") {
+        if let Ok(appdata) = std::env::var("APPDATA") {
+            path_str = path_str.replace("%APPDATA%", &appdata);
+        }
+    }
+    format!("{},0", path_str)
+}
+
 #[cfg(windows)]
 fn sync_windows_icon_files() -> Option<std::path::PathBuf> {
     let dir = config::app_data_dir().join("icons");
@@ -137,10 +152,7 @@ fn sync_windows_icon_files() -> Option<std::path::PathBuf> {
     for id in ["icon1", "icon2", "icon3", "icon4"] {
         let dest = dir.join(app_icon_file_name(id));
         let bytes = app_icon_ico_bytes(id);
-        let needs_write = match std::fs::metadata(&dest) {
-            Ok(meta) => meta.len() != bytes.len() as u64,
-            Err(_) => true,
-        };
+        let needs_write = std::fs::read(&dest).ok().as_deref() != Some(bytes);
         if needs_write {
             if let Err(err) = std::fs::write(&dest, bytes) {
                 tracing::warn!("Failed to write icon variant {:?}: {}", dest, err);
@@ -158,12 +170,11 @@ fn update_windows_shortcuts_and_refresh(variant: &str) {
     let Some(dir) = sync_windows_icon_files() else {
         return;
     };
-    let target_ico = dir.join(app_icon_file_name(variant));
-    let target_loc = format!("{},0", target_ico.to_string_lossy().replace('\'', "''"));
+    let target_loc = format_windows_icon_location(&dir, variant).replace('\'', "''");
 
     let ps_script = format!(
         r#"$ErrorActionPreference = 'SilentlyContinue'
-$targetLoc = '{target_loc}'
+$targetLoc = [System.Environment]::ExpandEnvironmentVariables('{target_loc}')
 $roots = @(
     @{{ Path = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'; Recurse = $true }},
     @{{ Path = Join-Path $env:APPDATA 'Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar'; Recurse = $false }},
@@ -482,7 +493,8 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::app_icon_file_name;
+    use super::{app_icon_file_name, format_windows_icon_location};
+    use std::path::Path;
 
     #[test]
     fn maps_icon_variants_to_ico_filenames() {
@@ -492,5 +504,19 @@ mod tests {
         assert_eq!(app_icon_file_name("icon4"), "icon4.ico");
         assert_eq!(app_icon_file_name("ICON2"), "icon2.ico");
         assert_eq!(app_icon_file_name("unknown"), "icon1.ico");
+    }
+
+    #[test]
+    fn formats_icon_location_without_literal_appdata_or_verbatim_prefix() {
+        let dir = Path::new(r"C:\Users\test\AppData\Roaming\music-manager\icons");
+        let loc = format_windows_icon_location(dir, "icon2");
+        assert!(loc.ends_with("icon2.ico,0"), "unexpected loc: {loc}");
+        assert!(!loc.starts_with(r"\\?\"), "unexpected verbatim prefix: {loc}");
+        if std::env::var_os("APPDATA").is_some() {
+            let env_dir = Path::new(r"%APPDATA%\music-manager\icons");
+            let expanded = format_windows_icon_location(env_dir, "icon2");
+            assert!(!expanded.contains("%APPDATA%"), "APPDATA was not expanded: {expanded}");
+            assert!(expanded.ends_with("icon2.ico,0"), "unexpected loc: {expanded}");
+        }
     }
 }
