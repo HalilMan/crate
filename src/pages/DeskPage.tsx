@@ -1,7 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
-import type { LocalAlbumSummary, MissingAlbumGroup, RadarRelease } from '../api/types';
+import type {
+  HomeRecommendationItem,
+  LocalAlbumSummary,
+  MissingAlbumGroup,
+  RadarRelease,
+} from '../api/types';
 import { isNativeMobile, mediaUrl } from '../state/connection';
 import {
   albumOptimisticKey,
@@ -18,6 +23,8 @@ import {
   CoverImage,
   EmptyState,
   Icon,
+  IconButton,
+  Segmented,
   Skeleton,
   copyTextWithToast,
   openCrateContextMenu,
@@ -33,11 +40,99 @@ interface HighlightItem {
   coverSrc?: string | null;
   coverFallback?: string | null;
   gradient: string;
+  lightGradient: string;
+  toneVar: string;
   actionLabel: string;
   actionIcon: string;
   onAction: () => void;
   onCardClick: () => void;
   menuItems: ContextMenuEntry[];
+}
+
+function HorizontalRail({
+  children,
+  itemCount,
+}: {
+  children: ReactNode;
+  itemCount: number;
+}) {
+  const railRef = useRef<HTMLDivElement | null>(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
+
+  const updateScroll = useCallback(() => {
+    const el = railRef.current;
+    if (!el) {
+      setCanScrollLeft(false);
+      setCanScrollRight(false);
+      return;
+    }
+    setCanScrollLeft(el.scrollLeft > 4);
+    setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+  }, []);
+
+  useEffect(() => {
+    const el = railRef.current;
+    if (!el) return;
+    updateScroll();
+    const ro = new ResizeObserver(updateScroll);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [itemCount, updateScroll]);
+
+  const scrollByDir = (dir: -1 | 1) => {
+    railRef.current?.scrollBy({ left: dir * 340, behavior: 'smooth' });
+  };
+
+  return (
+    <div className="relative">
+      {canScrollLeft && (
+        <button
+          type="button"
+          aria-label="Scroll left"
+          data-pd-tooltip="Scroll left"
+          onClick={() => scrollByDir(-1)}
+          style={{ borderRadius: 'var(--r-pill)' }}
+          className="pd-glass pd-press absolute left-2 top-1/2 z-20 flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center text-[var(--pd-ink-1)] transition-transform hover:scale-105"
+        >
+          <Icon name="chevron_left" size={18} />
+        </button>
+      )}
+      {canScrollRight && (
+        <button
+          type="button"
+          aria-label="Scroll right"
+          data-pd-tooltip="Scroll right"
+          onClick={() => scrollByDir(1)}
+          style={{ borderRadius: 'var(--r-pill)' }}
+          className="pd-glass pd-press absolute right-2 top-1/2 z-20 flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center text-[var(--pd-ink-1)] transition-transform hover:scale-105"
+        >
+          <Icon name="chevron_right" size={18} />
+        </button>
+      )}
+
+      <div
+        ref={railRef}
+        onScroll={updateScroll}
+        style={
+          canScrollLeft || canScrollRight
+            ? (() => {
+                const mask =
+                  canScrollLeft && canScrollRight
+                    ? 'linear-gradient(to right, transparent 0, black 32px, black calc(100% - 32px), transparent 100%)'
+                    : canScrollLeft
+                      ? 'linear-gradient(to right, transparent 0, black 32px, black 100%)'
+                      : 'linear-gradient(to right, black 0, black calc(100% - 32px), transparent 100%)';
+                return { maskImage: mask, WebkitMaskImage: mask };
+              })()
+            : undefined
+        }
+        className="pd-scrollbar-none flex gap-4 overflow-x-auto pb-1"
+      >
+        {children}
+      </div>
+    </div>
+  );
 }
 
 export function DeskPage({
@@ -58,29 +153,11 @@ export function DeskPage({
   const pushToast = useDownloadsUiStore((s) => s.pushToast);
   const setDrawerOpen = useDownloadsUiStore((s) => s.setDrawerOpen);
   const studioTelemetry = useUiPrefsStore((s) => s.studioTelemetry);
+  const theme = useUiPrefsStore((s) => s.theme);
+  const isLight = theme === 'linen';
   const { data: jobs = [] } = useLiveDownloadJobs();
   const enqueueMut = useEnqueueDownloads();
-
-  const finishRailRef = useRef<HTMLDivElement | null>(null);
-  const [railCanScrollLeft, setRailCanScrollLeft] = useState(false);
-  const [railCanScrollRight, setRailCanScrollRight] = useState(false);
-
-  const updateRailScroll = useCallback(() => {
-    const el = finishRailRef.current;
-    if (!el) {
-      setRailCanScrollLeft(false);
-      setRailCanScrollRight(false);
-      return;
-    }
-    setRailCanScrollLeft(el.scrollLeft > 4);
-    setRailCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
-  }, []);
-
-  const scrollFinishRail = (dir: -1 | 1) => {
-    const el = finishRailRef.current;
-    if (!el) return;
-    el.scrollBy({ left: dir * 340, behavior: 'smooth' });
-  };
+  const [finishView, setFinishView] = useState<'incomplete' | 'discographies'>('incomplete');
 
   const { data: stats, isLoading: statsLoading } = useQuery({
     queryKey: ['library', 'stats'],
@@ -106,6 +183,20 @@ export function DeskPage({
     queryKey: ['radar', 'new-drops'],
     queryFn: api.getRadarDrops,
   });
+  const { data: recommendations, isLoading: recsLoading } = useQuery({
+    queryKey: ['catalog', 'recommendations'],
+    queryFn: () => api.getHomeRecommendations(false),
+    staleTime: 1000 * 60 * 15,
+    retry: false,
+  });
+
+  const refreshRecsMut = useMutation({
+    mutationFn: () => api.getHomeRecommendations(true),
+    onSuccess: (res) => {
+      qc.setQueryData(['catalog', 'recommendations'], res);
+      pushToast({ title: 'Refreshed recommendations' });
+    },
+  });
 
   const refreshRadarMut = useMutation({
     mutationFn: api.refreshRadarDrops,
@@ -125,15 +216,51 @@ export function DeskPage({
   const incompleteGroups = missing?.groups ?? [];
   const upgradeTracks = audit?.lossy_tracks ?? audit?.mp3_tracks ?? [];
   const radarReleases = radar?.releases ?? [];
+  const recommendedAlbums = recommendations?.recommended ?? [];
+  const discographyGaps = recommendations?.discography_gaps ?? [];
+  const effectiveFinishView: 'incomplete' | 'discographies' =
+    incompleteGroups.length === 0 && discographyGaps.length > 0
+      ? 'discographies'
+      : discographyGaps.length === 0
+        ? 'incomplete'
+        : finishView;
 
-  useEffect(() => {
-    const el = finishRailRef.current;
-    if (!el) return;
-    updateRailScroll();
-    const ro = new ResizeObserver(updateRailScroll);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [incompleteGroups.length, updateRailScroll]);
+  const grabCatalogRecommendation = async (item: HomeRecommendationItem) => {
+    const albKey = albumOptimisticKey({
+      catalogAlbumId: item.id,
+      artist: item.artist_name,
+      album: item.title,
+    });
+    try {
+      const detail = await api.getCatalogAlbum(item.provider, item.id);
+      const missingTracks = detail.tracks.filter((t) => !t.local_track_id);
+      const targets = missingTracks.length > 0 ? missingTracks : detail.tracks;
+      if (!targets.length) return;
+      enqueueMut.mutate({
+        items: targets.map((t) => ({
+          target_artist: t.artist_name || item.artist_name,
+          target_album: detail.album.title,
+          target_track: t.title,
+          target_track_number: t.track_number,
+          target_disc_number: t.disc_number,
+          target_duration_ms: t.duration_ms,
+          target_isrc: t.isrc,
+          catalog_album_id: detail.album.id,
+          catalog_track_id: t.id,
+          cover_url: detail.album.cover_url ?? item.cover_url,
+        })),
+        albumKey: albKey,
+        toastTitle: `Grabbing ${targets.length} tracks`,
+        toastSubtitle: `${item.artist_name} · ${item.title}`,
+      });
+    } catch (err) {
+      pushToast({
+        title: 'Could not load release tracks',
+        subtitle: (err as Error).message,
+        tone: 'error',
+      });
+    }
+  };
 
   const grabRadarRelease = async (rel: RadarRelease) => {
     const albKey = albumOptimisticKey({
@@ -213,6 +340,9 @@ export function DeskPage({
         coverSrc: topDrop.cover_url,
         gradient:
           'linear-gradient(145deg, color-mix(in srgb, var(--pd-accent) 44%, #18181f) 0%, #14141a 100%)',
+        lightGradient:
+          'linear-gradient(145deg, color-mix(in srgb, var(--pd-accent) 18%, var(--pd-surface-2)) 0%, color-mix(in srgb, var(--pd-accent) 6%, var(--pd-surface-2)) 100%)',
+        toneVar: 'var(--pd-accent)',
         actionLabel: 'Grab Release',
         actionIcon: 'download',
         onAction: () => void grabRadarRelease(topDrop),
@@ -257,6 +387,9 @@ export function DeskPage({
         coverFallback: fb?.cover_url,
         gradient:
           'linear-gradient(145deg, color-mix(in srgb, var(--pd-accent) 38%, #18181f) 0%, #14141a 100%)',
+        lightGradient:
+          'linear-gradient(145deg, color-mix(in srgb, var(--pd-accent) 16%, var(--pd-surface-2)) 0%, color-mix(in srgb, var(--pd-accent) 5%, var(--pd-surface-2)) 100%)',
+        toneVar: 'var(--pd-accent)',
         actionLabel: 'Search Catalog',
         actionIcon: 'search',
         onAction: onOpenDig,
@@ -282,6 +415,9 @@ export function DeskPage({
         coverSrc: almostGroup.cover_url,
         gradient:
           'linear-gradient(145deg, color-mix(in srgb, var(--pd-ok) 34%, #171a1c) 0%, #13151a 100%)',
+        lightGradient:
+          'linear-gradient(145deg, color-mix(in srgb, var(--pd-ok) 16%, var(--pd-surface-2)) 0%, color-mix(in srgb, var(--pd-ok) 5%, var(--pd-surface-2)) 100%)',
+        toneVar: 'var(--pd-ok)',
         actionLabel: 'Complete Record',
         actionIcon: 'download',
         onAction: () => grabPack(almostGroup),
@@ -322,6 +458,9 @@ export function DeskPage({
         coverFallback: fb?.cover_url,
         gradient:
           'linear-gradient(145deg, color-mix(in srgb, var(--pd-ok) 30%, #171a1c) 0%, #13151a 100%)',
+        lightGradient:
+          'linear-gradient(145deg, color-mix(in srgb, var(--pd-ok) 15%, var(--pd-surface-2)) 0%, color-mix(in srgb, var(--pd-ok) 4%, var(--pd-surface-2)) 100%)',
+        toneVar: 'var(--pd-ok)',
         actionLabel: 'Open Library',
         actionIcon: 'library_music',
         onAction: () => onOpenShelfTab('collection'),
@@ -355,6 +494,9 @@ export function DeskPage({
         coverFallback: matchedAlbum?.cover_url ?? fallbackShelfCovers[2]?.cover_url,
         gradient:
           'linear-gradient(145deg, color-mix(in srgb, var(--pd-warn) 36%, #1c1915) 0%, #151418 100%)',
+        lightGradient:
+          'linear-gradient(145deg, color-mix(in srgb, var(--pd-warn) 18%, var(--pd-surface-2)) 0%, color-mix(in srgb, var(--pd-warn) 6%, var(--pd-surface-2)) 100%)',
+        toneVar: 'var(--pd-warn)',
         actionLabel: 'Upgrade to Lossless',
         actionIcon: 'upgrade',
         onAction: () =>
@@ -406,6 +548,9 @@ export function DeskPage({
         coverFallback: fb?.cover_url,
         gradient:
           'linear-gradient(145deg, color-mix(in srgb, var(--pd-warn) 28%, #1b1815) 0%, #141418 100%)',
+        lightGradient:
+          'linear-gradient(145deg, color-mix(in srgb, var(--pd-warn) 15%, var(--pd-surface-2)) 0%, color-mix(in srgb, var(--pd-warn) 5%, var(--pd-surface-2)) 100%)',
+        toneVar: 'var(--pd-warn)',
         actionLabel: 'Open Mastering',
         actionIcon: 'graphic_eq',
         onAction: () => onOpenShelfTab('lab'),
@@ -437,6 +582,9 @@ export function DeskPage({
         coverFallback: masterPick.cover_url,
         gradient:
           'linear-gradient(145deg, color-mix(in srgb, var(--pd-hires) 38%, #191622) 0%, #14131a 100%)',
+        lightGradient:
+          'linear-gradient(145deg, color-mix(in srgb, var(--pd-hires) 16%, var(--pd-surface-2)) 0%, color-mix(in srgb, var(--pd-hires) 5%, var(--pd-surface-2)) 100%)',
+        toneVar: 'var(--pd-hires)',
         actionLabel: 'Open Record',
         actionIcon: 'arrow_forward',
         onAction: () => onOpenLocalAlbum(masterPick.id),
@@ -541,14 +689,21 @@ export function DeskPage({
               style={{
                 borderRadius: 'var(--r-xl)',
                 padding: '16px',
-                background: card.gradient,
+                background: isLight ? card.lightGradient : card.gradient,
+                border: isLight ? '1px solid var(--pd-hairline)' : undefined,
               }}
-              className="pd-highlight-card group relative flex min-h-[224px] cursor-pointer flex-col justify-between overflow-hidden text-white"
+              className={`pd-highlight-card group relative flex min-h-[224px] cursor-pointer flex-col justify-between overflow-hidden ${
+                isLight ? 'text-[var(--pd-ink-1)]' : 'text-white'
+              }`}
             >
               {/* Softly layered full-bleed ambient cover art */}
               {card.coverSrc && (
                 <>
-                  <div className="pointer-events-none absolute inset-0 z-0 opacity-[0.22] transition-transform duration-500 group-hover:scale-105">
+                  <div
+                    className={`pointer-events-none absolute inset-0 z-0 transition-transform duration-500 group-hover:scale-105 ${
+                      isLight ? 'opacity-[0.14]' : 'opacity-[0.22]'
+                    }`}
+                  >
                     <CoverImage
                       src={card.coverSrc}
                       fallbackSrc={card.coverFallback}
@@ -560,8 +715,9 @@ export function DeskPage({
                   <div
                     className="pointer-events-none absolute inset-0 z-0"
                     style={{
-                      background:
-                        'linear-gradient(180deg, rgba(12,12,16,0.22) 0%, rgba(12,12,16,0.68) 60%, rgba(12,12,16,0.92) 100%)',
+                      background: isLight
+                        ? 'linear-gradient(180deg, rgba(244,242,237,0.28) 0%, rgba(244,242,237,0.72) 55%, rgba(244,242,237,0.94) 100%)'
+                        : 'linear-gradient(180deg, rgba(12,12,16,0.22) 0%, rgba(12,12,16,0.68) 60%, rgba(12,12,16,0.92) 100%)',
                     }}
                   />
                 </>
@@ -570,8 +726,19 @@ export function DeskPage({
               {/* Top row: aligned 32px badge + 32px menu button */}
               <div className="relative z-10 flex items-center justify-between gap-2">
                 <span
-                  style={{ borderRadius: 'var(--r-pill)' }}
-                  className="pd-micro pd-tabular inline-flex h-8 max-w-[calc(100%-40px)] items-center gap-1.5 bg-black/55 px-3 text-white/95"
+                  style={
+                    isLight
+                      ? {
+                          borderRadius: 'var(--r-pill)',
+                          backgroundColor: `color-mix(in srgb, ${card.toneVar} 14%, rgba(255, 255, 255, 0.72))`,
+                          color: card.toneVar,
+                          boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${card.toneVar} 20%, transparent)`,
+                        }
+                      : { borderRadius: 'var(--r-pill)' }
+                  }
+                  className={`pd-micro pd-tabular inline-flex h-8 max-w-[calc(100%-40px)] items-center gap-1.5 px-3 ${
+                    isLight ? '' : 'bg-black/55 text-white/95'
+                  }`}
                 >
                   <Icon name={card.badgeIcon} size={16} filled />
                   <span className="truncate">{card.badge}</span>
@@ -585,7 +752,11 @@ export function DeskPage({
                     openCrateContextMenu(e, card.menuItems, card.title);
                   }}
                   style={{ borderRadius: 'var(--r-pill)' }}
-                  className="pd-press flex h-8 w-8 shrink-0 items-center justify-center bg-black/55 text-white/85 transition-colors hover:bg-black/75 hover:text-white"
+                  className={`pd-press flex h-8 w-8 shrink-0 items-center justify-center transition-colors ${
+                    isLight
+                      ? 'bg-black/[0.06] text-[var(--pd-ink-2)] hover:bg-black/[0.12] hover:text-[var(--pd-ink-1)]'
+                      : 'bg-black/55 text-white/85 hover:bg-black/75 hover:text-white'
+                  }`}
                 >
                   <Icon name="more_horiz" size={18} />
                 </button>
@@ -594,14 +765,36 @@ export function DeskPage({
               {/* Bottom content: clean flex layout with cover thumbnail (no magic pr-24 offsets) */}
               <div className="relative z-10 mt-auto flex items-end justify-between gap-3 pt-8">
                 <div className="min-w-0 flex-1">
-                  <h2 className="pd-display-md truncate text-white">{card.title}</h2>
-                  <p className="pd-caption mt-1 truncate text-white/75">{card.subtitle}</p>
+                  <h2
+                    className={`pd-display-md truncate ${
+                      isLight ? 'text-[var(--pd-ink-1)]' : 'text-white'
+                    }`}
+                  >
+                    {card.title}
+                  </h2>
+                  <p
+                    className={`pd-caption mt-1 truncate ${
+                      isLight ? 'text-[var(--pd-ink-2)]' : 'text-white/75'
+                    }`}
+                  >
+                    {card.subtitle}
+                  </p>
                   <div className="mt-3.5" onClick={(e) => e.stopPropagation()}>
                     <Button
                       size="sm"
-                      variant="glassOnDark"
+                      variant={isLight ? 'secondary' : 'glassOnDark'}
                       icon={card.actionIcon}
                       onClick={card.onAction}
+                      style={
+                        isLight
+                          ? {
+                              borderRadius: 'var(--r-pill)',
+                              backgroundColor: 'rgba(255, 255, 255, 0.78)',
+                              borderColor: 'var(--pd-hairline)',
+                              color: 'var(--pd-ink-1)',
+                            }
+                          : undefined
+                      }
                     >
                       {card.actionLabel}
                     </Button>
@@ -611,7 +804,9 @@ export function DeskPage({
                 {card.coverSrc && (
                   <div
                     style={{ borderRadius: 'var(--r-md)' }}
-                    className="pointer-events-none h-20 w-20 shrink-0 rotate-[4deg] overflow-hidden shadow-2xl ring-1 ring-white/15 transition-transform duration-300 group-hover:rotate-[1deg] group-hover:scale-[1.04]"
+                    className={`pointer-events-none h-20 w-20 shrink-0 rotate-[4deg] overflow-hidden transition-transform duration-300 group-hover:rotate-[1deg] group-hover:scale-[1.04] ${
+                      isLight ? 'shadow-lg ring-1 ring-black/10' : 'shadow-2xl ring-1 ring-white/15'
+                    }`}
                   >
                     <CoverImage
                       src={card.coverSrc}
@@ -756,26 +951,196 @@ export function DeskPage({
         )}
       </section>
 
-      {/* Section 3: Finish These Records (Horizontal Scroll Rail — zero orphan rows) */}
+      {/* Section 3: Recommended For You (Horizontal Rail with frosted arrows + edge fade) */}
+      {(recommendedAlbums.length > 0 || (recsLoading && recentAlbums.length > 0)) && (
+        <section className="space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="pd-heading-sm text-[var(--pd-ink-1)]">Recommended For You</h2>
+              <p className="pd-caption mt-0.5 text-[var(--pd-ink-2)]">
+                Unowned releases inspired by your followed and most-collected artists.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <IconButton
+                size="sm"
+                variant="ghost"
+                icon="refresh"
+                label="Refresh recommendations"
+                disabled={refreshRecsMut.isPending}
+                onClick={() => refreshRecsMut.mutate()}
+              />
+              <Button variant="ghost" size="sm" iconRight="arrow_forward" onClick={onOpenDig}>
+                Explore
+              </Button>
+            </div>
+          </div>
+
+          {recsLoading && recommendedAlbums.length === 0 ? (
+            <div className="flex gap-4 overflow-hidden">
+              {Array.from({ length: 6 }).map((_, i) => (
+                <div key={i} className="w-[184px] shrink-0 space-y-2">
+                  <Skeleton className="aspect-square w-full" radius="md" />
+                  <Skeleton className="h-3.5 w-3/4" radius="sm" />
+                  <Skeleton className="h-3 w-1/2" radius="sm" />
+                </div>
+              ))}
+            </div>
+          ) : (
+            <HorizontalRail itemCount={recommendedAlbums.length}>
+              {recommendedAlbums.map((item) => {
+                const albumJobs = findJobsForAlbum(jobs, {
+                  catalogAlbumId: item.id,
+                  artist: item.artist_name,
+                  album: item.title,
+                });
+                const albKey = albumOptimisticKey({
+                  catalogAlbumId: item.id,
+                  artist: item.artist_name,
+                  album: item.title,
+                });
+                const isQueued =
+                  Boolean(optimisticKeys[albKey]) ||
+                  albumJobs.some(
+                    (j) =>
+                      j.status === 'queued' ||
+                      j.status === 'searching' ||
+                      j.status === 'downloading' ||
+                      j.status === 'verifying' ||
+                      j.status === 'importing',
+                  );
+
+                return (
+                  <Card
+                    key={`${item.provider}-${item.id}`}
+                    radius="lg"
+                    padding="sm"
+                    onContextMenu={(e) =>
+                      openCrateContextMenu(
+                        e,
+                        [
+                          {
+                            label: 'Open Release',
+                            icon: 'album',
+                            onSelect: () => onOpenCatalogAlbum(item.provider, item.id),
+                          },
+                          {
+                            label: 'Grab Release',
+                            icon: 'download',
+                            onSelect: () => void grabCatalogRecommendation(item),
+                          },
+                          { type: 'separator' },
+                          {
+                            label: 'Copy Album Title',
+                            icon: 'content_copy',
+                            onSelect: () =>
+                              void copyTextWithToast(
+                                `${item.artist_name} — ${item.title}`,
+                                'Copied album title',
+                              ),
+                          },
+                        ],
+                        item.title,
+                      )
+                    }
+                    className="group flex w-[188px] shrink-0 flex-col justify-between gap-2.5 p-2.5"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onOpenCatalogAlbum(item.provider, item.id)}
+                      className="flex cursor-pointer flex-col text-left"
+                    >
+                      <div
+                        style={{ borderRadius: 'var(--r-md)' }}
+                        className="relative aspect-square w-full overflow-hidden bg-[var(--pd-surface-3)]"
+                      >
+                        <CoverImage
+                          src={item.cover_url}
+                          alt={item.title}
+                          radius="md"
+                          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                        />
+                        {item.release_date && (
+                          <span
+                            style={{ borderRadius: 'var(--r-pill)' }}
+                            className="pd-micro pd-tabular absolute left-2 top-2 bg-black/65 px-2 py-0.5 text-white"
+                          >
+                            {item.release_date.slice(0, 4)}
+                          </span>
+                        )}
+                      </div>
+                      <p className="pd-body-md mt-2.5 truncate font-medium text-[var(--pd-ink-1)]">
+                        {item.title}
+                      </p>
+                      <p className="pd-caption truncate text-[var(--pd-ink-2)]">
+                        {item.artist_name}
+                      </p>
+                      <p className="pd-micro mt-1 truncate text-[var(--pd-ink-3)]">{item.reason}</p>
+                    </button>
+
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      fullWidth
+                      icon={isQueued ? 'downloading' : 'download'}
+                      onClick={() => {
+                        if (isQueued) {
+                          if (onOpenDownloads) onOpenDownloads();
+                          else setDrawerOpen(true);
+                        } else {
+                          void grabCatalogRecommendation(item);
+                        }
+                      }}
+                    >
+                      {isQueued ? 'Hunting…' : 'Grab'}
+                    </Button>
+                  </Card>
+                );
+              })}
+            </HorizontalRail>
+          )}
+        </section>
+      )}
+
+      {/* Section 4: Finish These Records (Incomplete Albums + Complete Your Discographies) */}
       <section className="space-y-4">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="pd-heading-sm text-[var(--pd-ink-1)]">Finish These Records</h2>
+            <h2 className="pd-heading-sm text-[var(--pd-ink-1)]">
+              {effectiveFinishView === 'discographies'
+                ? 'Complete Your Discographies'
+                : 'Finish These Records'}
+            </h2>
             <p className="pd-caption mt-0.5 text-[var(--pd-ink-2)]">
-              Incomplete albums ready for 1-click completion.
+              {effectiveFinishView === 'discographies'
+                ? 'Missing official releases from your top library artists.'
+                : 'Incomplete albums ready for 1-click completion.'}
             </p>
           </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            iconRight="arrow_forward"
-            onClick={() => onOpenShelfTab('wanted')}
-          >
-            See all
-          </Button>
+          <div className="flex items-center gap-2">
+            {incompleteGroups.length > 0 && discographyGaps.length > 0 && (
+              <Segmented<'incomplete' | 'discographies'>
+                size="sm"
+                value={effectiveFinishView}
+                onChange={setFinishView}
+                options={[
+                  { value: 'incomplete', label: `Incomplete (${incompleteGroups.length})` },
+                  { value: 'discographies', label: `Discographies (${discographyGaps.length})` },
+                ]}
+              />
+            )}
+            <Button
+              variant="ghost"
+              size="sm"
+              iconRight="arrow_forward"
+              onClick={() => onOpenShelfTab('wanted')}
+            >
+              See all
+            </Button>
+          </div>
         </div>
 
-        {incompleteGroups.length === 0 ? (
+        {incompleteGroups.length === 0 && discographyGaps.length === 0 ? (
           <Card radius="xl" padding="lg" className="flex items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               <Icon name="check_circle" size={22} filled style={{ color: 'var(--pd-ok)' }} />
@@ -792,190 +1157,261 @@ export function DeskPage({
               Search Catalog
             </Button>
           </Card>
-        ) : (
-          <div className="relative">
-            {railCanScrollLeft && (
-              <button
-                type="button"
-                aria-label="Scroll left"
-                data-pd-tooltip="Scroll left"
-                onClick={() => scrollFinishRail(-1)}
-                style={{ borderRadius: 'var(--r-pill)' }}
-                className="pd-glass pd-press absolute left-2 top-1/2 z-20 flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center text-[var(--pd-ink-1)] transition-transform hover:scale-105"
-              >
-                <Icon name="chevron_left" size={18} />
-              </button>
-            )}
-            {railCanScrollRight && (
-              <button
-                type="button"
-                aria-label="Scroll right"
-                data-pd-tooltip="Scroll right"
-                onClick={() => scrollFinishRail(1)}
-                style={{ borderRadius: 'var(--r-pill)' }}
-                className="pd-glass pd-press absolute right-2 top-1/2 z-20 flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center text-[var(--pd-ink-1)] transition-transform hover:scale-105"
-              >
-                <Icon name="chevron_right" size={18} />
-              </button>
-            )}
-
-            <div
-              ref={finishRailRef}
-              onScroll={updateRailScroll}
-              style={
-                railCanScrollLeft || railCanScrollRight
-                  ? (() => {
-                      const mask =
-                        railCanScrollLeft && railCanScrollRight
-                          ? 'linear-gradient(to right, transparent 0, black 32px, black calc(100% - 32px), transparent 100%)'
-                          : railCanScrollLeft
-                            ? 'linear-gradient(to right, transparent 0, black 32px, black 100%)'
-                            : 'linear-gradient(to right, black 0, black calc(100% - 32px), transparent 100%)';
-                      return { maskImage: mask, WebkitMaskImage: mask };
-                    })()
-                  : undefined
-              }
-              className="pd-scrollbar-none flex gap-4 overflow-x-auto pb-1"
-            >
-              {incompleteGroups.slice(0, 10).map((group) => {
-                const albumJobs = findJobsForAlbum(jobs, {
-                  catalogAlbumId: group.catalog_album_id,
-                  artist: group.artist_name,
-                  album: group.album_title,
-                });
-                const albKey = albumOptimisticKey({
-                  catalogAlbumId: group.catalog_album_id,
-                  artist: group.artist_name,
-                  album: group.album_title,
-                });
-                const isQueued =
-                  Boolean(optimisticKeys[albKey]) ||
-                  albumJobs.some(
-                    (j) =>
-                      j.status === 'queued' ||
-                      j.status === 'searching' ||
-                      j.status === 'downloading' ||
-                      j.status === 'verifying' ||
-                      j.status === 'importing',
-                  );
-
-                return (
-                  <Card
-                    key={group.catalog_album_id}
-                    radius="lg"
-                    padding="md"
-                    onContextMenu={(e) =>
-                      openCrateContextMenu(
-                        e,
-                        [
-                          {
-                            label: 'Open Album',
-                            icon: 'album',
-                            onSelect: () =>
-                              onOpenCatalogAlbum(
-                                'deezer',
-                                group.catalog_album_id,
-                                group.local_album_id,
-                              ),
-                          },
-                          {
-                            label: `Grab ${group.tracks.length} Missing`,
-                            icon: 'download',
-                            onSelect: () => grabPack(group),
-                          },
-                          { type: 'separator' },
-                          {
-                            label: 'Copy Album Title',
-                            icon: 'content_copy',
-                            onSelect: () =>
-                              void copyTextWithToast(
-                                `${group.artist_name} — ${group.album_title}`,
-                                'Copied album title',
-                              ),
-                          },
-                        ],
-                        group.album_title,
-                      )
-                    }
-                    className="flex w-[300px] shrink-0 flex-col justify-between gap-4"
-                  >
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onOpenCatalogAlbum('deezer', group.catalog_album_id, group.local_album_id)
-                      }
-                      className="flex cursor-pointer items-center gap-3.5 text-left"
-                    >
-                      <div
-                        style={{ borderRadius: 'var(--r-sm)' }}
-                        className="h-14 w-14 shrink-0 overflow-hidden bg-[var(--pd-surface-3)]"
-                      >
-                        <CoverImage
-                          src={group.cover_url}
-                          alt={group.album_title}
-                          radius="sm"
-                          className="h-full w-full object-cover"
-                        />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="pd-body-md truncate font-medium text-[var(--pd-ink-1)]">
-                          {group.album_title}
-                        </p>
-                        <p className="pd-caption truncate text-[var(--pd-ink-2)]">
-                          {group.artist_name}
-                        </p>
-                        <p className="pd-micro pd-tabular mt-1 text-[var(--pd-accent)]">
-                          {group.tracks.length} missing · {group.owned_count}/{group.total_count}{' '}
-                          owned
-                        </p>
-                      </div>
-                    </button>
-
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      fullWidth
-                      icon={isQueued ? 'downloading' : 'download'}
-                      onClick={() => {
-                        if (isQueued) {
-                          if (onOpenDownloads) onOpenDownloads();
-                          else setDrawerOpen(true);
-                        } else {
-                          grabPack(group);
-                        }
-                      }}
-                    >
-                      {isQueued ? 'Hunting…' : `Grab ${group.tracks.length} Missing`}
-                    </Button>
-                  </Card>
+        ) : effectiveFinishView === 'discographies' ? (
+          <HorizontalRail itemCount={discographyGaps.length}>
+            {discographyGaps.map((item) => {
+              const albumJobs = findJobsForAlbum(jobs, {
+                catalogAlbumId: item.id,
+                artist: item.artist_name,
+                album: item.title,
+              });
+              const albKey = albumOptimisticKey({
+                catalogAlbumId: item.id,
+                artist: item.artist_name,
+                album: item.title,
+              });
+              const isQueued =
+                Boolean(optimisticKeys[albKey]) ||
+                albumJobs.some(
+                  (j) =>
+                    j.status === 'queued' ||
+                    j.status === 'searching' ||
+                    j.status === 'downloading' ||
+                    j.status === 'verifying' ||
+                    j.status === 'importing',
                 );
-              })}
+              const year = item.release_date ? item.release_date.slice(0, 4) : null;
 
-              {/* Trailing See all N card */}
-              <button
-                type="button"
-                onClick={() => onOpenShelfTab('wanted')}
-                style={{
-                  borderRadius: 'var(--r-lg)',
-                }}
-                className="pd-press flex w-[180px] shrink-0 cursor-pointer flex-col items-center justify-center gap-2 bg-[var(--pd-surface-2)] p-5 text-center transition-colors hover:bg-[var(--pd-surface-3)]"
-              >
-                <span
-                  style={{
-                    borderRadius: 'var(--r-pill)',
-                    backgroundColor: 'var(--pd-surface-3)',
-                  }}
-                  className="flex h-10 w-10 items-center justify-center text-[var(--pd-ink-1)]"
+              return (
+                <Card
+                  key={`${item.provider}-${item.id}`}
+                  radius="lg"
+                  padding="md"
+                  onContextMenu={(e) =>
+                    openCrateContextMenu(
+                      e,
+                      [
+                        {
+                          label: 'Open Release',
+                          icon: 'album',
+                          onSelect: () => onOpenCatalogAlbum(item.provider, item.id),
+                        },
+                        {
+                          label: 'Grab Release',
+                          icon: 'download',
+                          onSelect: () => void grabCatalogRecommendation(item),
+                        },
+                        { type: 'separator' },
+                        {
+                          label: 'Copy Album Title',
+                          icon: 'content_copy',
+                          onSelect: () =>
+                            void copyTextWithToast(
+                              `${item.artist_name} — ${item.title}`,
+                              'Copied album title',
+                            ),
+                        },
+                      ],
+                      item.title,
+                    )
+                  }
+                  className="flex w-[300px] shrink-0 flex-col justify-between gap-4"
                 >
-                  <Icon name="arrow_forward" size={20} />
-                </span>
-                <span className="pd-body-sm pd-tabular font-semibold text-[var(--pd-ink-1)]">
-                  See all {incompleteGroups.length}
-                </span>
-                <span className="pd-caption text-[var(--pd-ink-2)]">Open Wanted</span>
-              </button>
-            </div>
-          </div>
+                  <button
+                    type="button"
+                    onClick={() => onOpenCatalogAlbum(item.provider, item.id)}
+                    className="flex cursor-pointer items-center gap-3.5 text-left"
+                  >
+                    <div
+                      style={{ borderRadius: 'var(--r-sm)' }}
+                      className="h-14 w-14 shrink-0 overflow-hidden bg-[var(--pd-surface-3)]"
+                    >
+                      <CoverImage
+                        src={item.cover_url}
+                        alt={item.title}
+                        radius="sm"
+                        className="h-full w-full object-cover"
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="pd-body-md truncate font-medium text-[var(--pd-ink-1)]">
+                        {item.title}
+                      </p>
+                      <p className="pd-caption truncate text-[var(--pd-ink-2)]">
+                        {item.artist_name}
+                      </p>
+                      <p className="pd-micro pd-tabular mt-1 text-[var(--pd-accent)]">
+                        {[
+                          item.release_type === 'ep' ? 'EP' : 'Album',
+                          year,
+                          item.track_count ? `${item.track_count} tracks` : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </p>
+                    </div>
+                  </button>
+
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    fullWidth
+                    icon={isQueued ? 'downloading' : 'download'}
+                    onClick={() => {
+                      if (isQueued) {
+                        if (onOpenDownloads) onOpenDownloads();
+                        else setDrawerOpen(true);
+                      } else {
+                        void grabCatalogRecommendation(item);
+                      }
+                    }}
+                  >
+                    {isQueued ? 'Hunting…' : 'Grab Release'}
+                  </Button>
+                </Card>
+              );
+            })}
+          </HorizontalRail>
+        ) : (
+          <HorizontalRail itemCount={incompleteGroups.length}>
+            {incompleteGroups.slice(0, 10).map((group) => {
+              const albumJobs = findJobsForAlbum(jobs, {
+                catalogAlbumId: group.catalog_album_id,
+                artist: group.artist_name,
+                album: group.album_title,
+              });
+              const albKey = albumOptimisticKey({
+                catalogAlbumId: group.catalog_album_id,
+                artist: group.artist_name,
+                album: group.album_title,
+              });
+              const isQueued =
+                Boolean(optimisticKeys[albKey]) ||
+                albumJobs.some(
+                  (j) =>
+                    j.status === 'queued' ||
+                    j.status === 'searching' ||
+                    j.status === 'downloading' ||
+                    j.status === 'verifying' ||
+                    j.status === 'importing',
+                );
+
+              return (
+                <Card
+                  key={group.catalog_album_id}
+                  radius="lg"
+                  padding="md"
+                  onContextMenu={(e) =>
+                    openCrateContextMenu(
+                      e,
+                      [
+                        {
+                          label: 'Open Album',
+                          icon: 'album',
+                          onSelect: () =>
+                            onOpenCatalogAlbum(
+                              'deezer',
+                              group.catalog_album_id,
+                              group.local_album_id,
+                            ),
+                        },
+                        {
+                          label: `Grab ${group.tracks.length} Missing`,
+                          icon: 'download',
+                          onSelect: () => grabPack(group),
+                        },
+                        { type: 'separator' },
+                        {
+                          label: 'Copy Album Title',
+                          icon: 'content_copy',
+                          onSelect: () =>
+                            void copyTextWithToast(
+                              `${group.artist_name} — ${group.album_title}`,
+                              'Copied album title',
+                            ),
+                        },
+                      ],
+                      group.album_title,
+                    )
+                  }
+                  className="flex w-[300px] shrink-0 flex-col justify-between gap-4"
+                >
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onOpenCatalogAlbum('deezer', group.catalog_album_id, group.local_album_id)
+                    }
+                    className="flex cursor-pointer items-center gap-3.5 text-left"
+                  >
+                    <div
+                      style={{ borderRadius: 'var(--r-sm)' }}
+                      className="h-14 w-14 shrink-0 overflow-hidden bg-[var(--pd-surface-3)]"
+                    >
+                      <CoverImage
+                        src={group.cover_url}
+                        alt={group.album_title}
+                        radius="sm"
+                        className="h-full w-full object-cover"
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="pd-body-md truncate font-medium text-[var(--pd-ink-1)]">
+                        {group.album_title}
+                      </p>
+                      <p className="pd-caption truncate text-[var(--pd-ink-2)]">
+                        {group.artist_name}
+                      </p>
+                      <p className="pd-micro pd-tabular mt-1 text-[var(--pd-accent)]">
+                        {group.tracks.length} missing · {group.owned_count}/{group.total_count}{' '}
+                        owned
+                      </p>
+                    </div>
+                  </button>
+
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    fullWidth
+                    icon={isQueued ? 'downloading' : 'download'}
+                    onClick={() => {
+                      if (isQueued) {
+                        if (onOpenDownloads) onOpenDownloads();
+                        else setDrawerOpen(true);
+                      } else {
+                        grabPack(group);
+                      }
+                    }}
+                  >
+                    {isQueued ? 'Hunting…' : `Grab ${group.tracks.length} Missing`}
+                  </Button>
+                </Card>
+              );
+            })}
+
+            {/* Trailing See all N card */}
+            <button
+              type="button"
+              onClick={() => onOpenShelfTab('wanted')}
+              style={{
+                borderRadius: 'var(--r-lg)',
+              }}
+              className="pd-press flex w-[180px] shrink-0 cursor-pointer flex-col items-center justify-center gap-2 bg-[var(--pd-surface-2)] p-5 text-center transition-colors hover:bg-[var(--pd-surface-3)]"
+            >
+              <span
+                style={{
+                  borderRadius: 'var(--r-pill)',
+                  backgroundColor: 'var(--pd-surface-3)',
+                }}
+                className="flex h-10 w-10 items-center justify-center text-[var(--pd-ink-1)]"
+              >
+                <Icon name="arrow_forward" size={20} />
+              </span>
+              <span className="pd-body-sm pd-tabular font-semibold text-[var(--pd-ink-1)]">
+                See all {incompleteGroups.length}
+              </span>
+              <span className="pd-caption text-[var(--pd-ink-2)]">Open Wanted</span>
+            </button>
+          </HorizontalRail>
         )}
       </section>
     </div>

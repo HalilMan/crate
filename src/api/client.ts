@@ -13,6 +13,7 @@ import type {
   CatalogSearchResponse,
   DownloadJob,
   ForensicsReport,
+  HomeRecommendationsResponse,
   JobCandidatesResponse,
   LibraryStats,
   LocalAlbum,
@@ -205,6 +206,10 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ url }),
     }),
+  getHomeRecommendations: (refresh = false) =>
+    apiFetch<HomeRecommendationsResponse>(
+      `/api/v1/catalog/recommendations${refresh ? '?refresh=true' : ''}`,
+    ),
 
   // Missing & New Releases Radar
   scanMissing: (forceRefresh = false) =>

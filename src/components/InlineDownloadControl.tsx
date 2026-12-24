@@ -75,7 +75,7 @@ export function InlineTrackAction({
   const hasActiveJob = job && job.status !== 'completed' && job.status !== 'failed';
 
   const wrap = (content: ReactNode) => (
-    <div className="flex min-w-[156px] shrink-0 items-center justify-end gap-2">{content}</div>
+    <div className="flex w-auto min-w-[72px] shrink-0 items-center justify-end gap-2">{content}</div>
   );
 
   if (owned && !hasActiveJob && !optimisticQueued) {

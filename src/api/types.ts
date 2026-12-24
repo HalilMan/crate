@@ -488,3 +488,23 @@ export interface RadarResponse {
   followed_artists: number;
   releases: RadarRelease[];
 }
+
+export interface HomeRecommendationItem {
+  provider: string;
+  id: string;
+  title: string;
+  artist_id: string;
+  artist_name: string;
+  cover_url: string | null;
+  release_type: ReleaseType;
+  release_date: string | null;
+  track_count: number | null;
+  explicit: boolean;
+  reason: string;
+}
+
+export interface HomeRecommendationsResponse {
+  generated_at: number;
+  recommended: HomeRecommendationItem[];
+  discography_gaps: HomeRecommendationItem[];
+}

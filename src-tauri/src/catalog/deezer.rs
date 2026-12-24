@@ -73,6 +73,16 @@ impl DeezerClient {
         Ok(res.data)
     }
 
+    pub async fn artist_related(&self, id: &str) -> Result<Vec<DeezerArtist>> {
+        self.limiter.until_ready().await;
+        let url = format!(
+            "https://api.deezer.com/artist/{}/related?limit=8",
+            urlencoding::encode(id)
+        );
+        let res: DeezerList<DeezerArtist> = self.http.get(&url).send().await?.json().await?;
+        Ok(res.data)
+    }
+
     pub async fn album_detail(&self, id: &str) -> Result<DeezerAlbumFull> {
         self.limiter.until_ready().await;
         let url = format!("https://api.deezer.com/album/{}", urlencoding::encode(id));

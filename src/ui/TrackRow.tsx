@@ -18,7 +18,7 @@ export interface TrackRowProps {
   actions?: ReactNode;
   /** Whether to reserve the right-hand action/status column (default true; pass false when no row in the list has actions) */
   hasActions?: boolean;
-  /** Fixed min-width for the action/status column (default 156px) */
+  /** Fixed min-width for the action/status column (default 72px to fit two 32px icons snugly) */
   actionColumnWidth?: string;
   /** Optional play handler (shows play button over track number on hover) */
   onPlay?: () => void;
@@ -37,8 +37,8 @@ export interface TrackRowProps {
 /**
  * PD1 Locked CSS-Grid Track Row
  * Separates optional leading slot, wide track number (`minmax(36px, auto)` / `44px`),
- * flexible title column, fixed-width `tabular-nums` duration (`56px`), and fixed-width
- * action/status slot (`156px` default) so durations align in a razor-straight vertical line.
+ * flexible title column, fixed-width `tabular-nums` duration (`56px`), and compact
+ * action/status slot (`minmax(72px, auto)` default) so durations sit right next to actions.
  */
 export function TrackRow({
   leading,
@@ -49,7 +49,7 @@ export function TrackRow({
   duration,
   actions,
   hasActions = true,
-  actionColumnWidth = 'minmax(156px, auto)',
+  actionColumnWidth = 'minmax(72px, auto)',
   onPlay,
   playLabel = 'Play track',
   onClick,

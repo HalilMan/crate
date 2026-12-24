@@ -521,7 +521,7 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
                           <div
                             role="radiogroup"
                             aria-label="Accent color"
-                            className="flex items-center gap-2.5 py-1"
+                            className="flex items-center gap-2.5 p-1.5"
                           >
                             {CURATED_ACCENT_SWATCHES.map((swatch) => {
                               const selected = accentSwatch === swatch.id;
@@ -592,11 +592,13 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
                         }}
                         className="pd-press flex flex-col items-center gap-2.5 p-3.5 text-center cursor-pointer"
                       >
-                        <img
-                          src={opt.src}
-                          alt={opt.label}
-                          className="h-12 w-12 rounded-xl object-contain"
-                        />
+                        <span className="block h-12 w-12 overflow-hidden rounded-[22%] shadow-sm">
+                          <img
+                            src={opt.src}
+                            alt={opt.label}
+                            className="h-full w-full object-cover"
+                          />
+                        </span>
                         <span className="pd-caption font-medium text-[var(--pd-ink-1)]">
                           {opt.label}
                         </span>

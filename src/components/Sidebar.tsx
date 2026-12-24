@@ -427,18 +427,18 @@ export function Sidebar({
                 toggleSidebarCollapsed();
               }}
               style={{
-                height: visuallyCollapsed ? 'var(--pd-h-md)' : 'var(--pd-h-sm)',
+                height: 'var(--pd-h-md)',
                 width: visuallyCollapsed ? 'var(--pd-h-md)' : '100%',
                 borderRadius: 'var(--r-pill)',
                 paddingLeft: visuallyCollapsed ? '0px' : '12px',
                 paddingRight: visuallyCollapsed ? '0px' : '12px',
               }}
-              className={`pd-press pd-sidebar-item flex shrink-0 cursor-pointer items-center overflow-hidden text-[12px] font-medium transition-colors ${
+              className={`pd-press pd-sidebar-item flex shrink-0 cursor-pointer items-center overflow-hidden text-[13px] font-medium transition-colors ${
                 visuallyCollapsed ? 'mx-auto justify-center' : 'gap-3'
               }`}
             >
               <span className="inline-flex w-5 shrink-0 items-center justify-center">
-                <Icon name={baseCollapsed ? 'left_panel_open' : 'left_panel_close'} size={18} />
+                <Icon name={baseCollapsed ? 'left_panel_open' : 'left_panel_close'} size={20} />
               </span>
               {!visuallyCollapsed && (
                 <span className="truncate whitespace-nowrap">

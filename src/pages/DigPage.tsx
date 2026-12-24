@@ -426,14 +426,16 @@ export function DigPage({
               aria-expanded={proFiltersOpen}
               onClick={() => setProFiltersOpen((v) => !v)}
             >
-              <span>Filters{activeProFilterCount > 0 ? ` (${activeProFilterCount})` : ''}</span>
-              <Icon
-                name="expand_more"
-                size={18}
-                className={`ml-0.5 transition-transform duration-200 ${
-                  proFiltersOpen ? 'rotate-180' : 'rotate-0'
-                }`}
-              />
+              <span className="inline-flex items-center gap-1">
+                <span>Filters{activeProFilterCount > 0 ? ` (${activeProFilterCount})` : ''}</span>
+                <Icon
+                  name="expand_more"
+                  size={18}
+                  className={`transition-transform duration-200 ${
+                    proFiltersOpen ? 'rotate-180' : 'rotate-0'
+                  }`}
+                />
+              </span>
             </Button>
           )}
           <Button

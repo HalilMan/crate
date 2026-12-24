@@ -1613,7 +1613,7 @@ export function ShelfPage({
                                   {tr.artist_name} · {tr.album_title}
                                 </p>
                               </button>
-                              <div className="flex shrink-0 items-center gap-2">
+                              <div className="flex shrink-0 items-center justify-end gap-2">
                                 {codecLabel && <Badge tone="warn">{codecLabel}</Badge>}
                                 <InlineTrackAction
                                   job={job}

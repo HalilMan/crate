@@ -305,6 +305,10 @@ pub fn build_router(state: AppState) -> Router {
             "/api/v1/catalog/import-playlist",
             post(routes::catalog::import_playlist),
         )
+        .route(
+            "/api/v1/catalog/recommendations",
+            get(routes::catalog::get_home_recommendations),
+        )
         // Missing & New Releases Radar
         .route("/api/v1/missing/scan", post(routes::missing::scan_missing))
         .route("/api/v1/missing/summary", get(routes::missing::get_missing_summary))

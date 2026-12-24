@@ -96,6 +96,60 @@ pub struct CatalogAlbumDetail {
     pub tracks: Vec<CatalogTrackResult>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HomeRecommendationItem {
+    pub provider: String,
+    pub id: String,
+    pub title: String,
+    pub artist_id: String,
+    pub artist_name: String,
+    pub cover_url: Option<String>,
+    pub release_type: String,
+    pub release_date: Option<String>,
+    pub track_count: Option<i64>,
+    pub explicit: bool,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HomeRecommendationsResponse {
+    pub generated_at: i64,
+    pub recommended: Vec<HomeRecommendationItem>,
+    pub discography_gaps: Vec<HomeRecommendationItem>,
+}
+
+pub fn filter_unowned_recommendations(
+    items: Vec<HomeRecommendationItem>,
+    owned_album_keys: &HashSet<String>,
+    owned_catalog_ids: &HashSet<String>,
+    limit: usize,
+) -> Vec<HomeRecommendationItem> {
+    let mut seen_ids: HashSet<String> = HashSet::new();
+    let mut seen_keys: HashSet<String> = HashSet::new();
+    let mut out = Vec::new();
+    for item in items {
+        if owned_catalog_ids.contains(&item.id) {
+            continue;
+        }
+        let key = format!(
+            "{}::{}",
+            normalize_title(&item.artist_name),
+            normalize_title(&item.title)
+        );
+        if owned_album_keys.contains(&key) {
+            continue;
+        }
+        if !seen_ids.insert(item.id.clone()) || !seen_keys.insert(key) {
+            continue;
+        }
+        out.push(item);
+        if out.len() >= limit {
+            break;
+        }
+    }
+    out
+}
+
 #[derive(Clone)]
 pub struct CatalogService {
     pub db: Database,
@@ -856,6 +910,226 @@ impl CatalogService {
         apply_alb(&mut detail.singles);
         apply_alb(&mut detail.extras);
         Ok(())
+    }
+
+    pub async fn home_recommendations(
+        &self,
+        force_refresh: bool,
+    ) -> Result<HomeRecommendationsResponse> {
+        const CACHE_KEY: &str = "home:recommendations_v1";
+        const TTL_SECS: i64 = 6 * 3600;
+        let now = Utc::now().timestamp();
+
+        let bundle = self.load_local_lookup().await?;
+        let owned_album_keys: HashSet<String> = bundle.albums.keys().cloned().collect();
+        let owned_catalog_ids: HashSet<String> =
+            bundle.album_by_catalog_id.keys().cloned().collect();
+
+        if !force_refresh {
+            if let Some(raw) = self.get_cached(CACHE_KEY).await {
+                if let Ok(mut parsed) = serde_json::from_str::<HomeRecommendationsResponse>(&raw) {
+                    parsed.recommended = filter_unowned_recommendations(
+                        parsed.recommended,
+                        &owned_album_keys,
+                        &owned_catalog_ids,
+                        12,
+                    );
+                    parsed.discography_gaps = filter_unowned_recommendations(
+                        parsed.discography_gaps,
+                        &owned_album_keys,
+                        &owned_catalog_ids,
+                        12,
+                    );
+                    return Ok(parsed);
+                }
+            }
+        }
+
+        // Pick up to 6 seed artists: followed artists first, then most-collected artists
+        let seeds: Vec<(i64, String, Option<String>)> = self
+            .db
+            .run(|conn| {
+                let mut st = conn.prepare(
+                    "SELECT ar.id, ar.display_name, ar.deezer_id
+                     FROM local_artists ar
+                     LEFT JOIN (
+                         SELECT artist_id, COUNT(*) AS track_cnt
+                         FROM local_tracks
+                         GROUP BY artist_id
+                     ) tc ON tc.artist_id = ar.id
+                     WHERE ar.is_local_only = 0
+                     ORDER BY ar.track_discography DESC, COALESCE(tc.track_cnt, 0) DESC, ar.display_name COLLATE NOCASE ASC
+                     LIMIT 6",
+                )?;
+                let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+                Ok(rows.flatten().collect::<Vec<_>>())
+            })
+            .await?;
+
+        if seeds.is_empty() {
+            return Ok(HomeRecommendationsResponse {
+                generated_at: now,
+                recommended: Vec::new(),
+                discography_gaps: Vec::new(),
+            });
+        }
+
+        let mut resolved_seeds: Vec<(i64, String, String)> = Vec::new();
+        let mut seed_deezer_ids: HashSet<String> = HashSet::new();
+        let mut seed_norm_names: HashSet<String> = HashSet::new();
+
+        for (local_id, name, mut deezer_id) in seeds {
+            seed_norm_names.insert(normalize_title(&name));
+            if deezer_id.is_none() {
+                if let Ok(hits) = self.deezer.search_artists(&name).await {
+                    if let Some(best) = hits.first() {
+                        let did = best.id.to_string();
+                        deezer_id = Some(did.clone());
+                        let _ = self
+                            .db
+                            .run(move |conn| {
+                                conn.execute(
+                                    "UPDATE local_artists SET deezer_id = ?1 WHERE id = ?2",
+                                    params![did, local_id],
+                                )?;
+                                Ok(())
+                            })
+                            .await;
+                    }
+                }
+            }
+            if let Some(did) = deezer_id {
+                seed_deezer_ids.insert(did.clone());
+                resolved_seeds.push((local_id, name, did));
+            }
+        }
+
+        // 1. Discography Gaps: missing official albums & EPs from top library artists
+        let mut raw_gaps: Vec<HomeRecommendationItem> = Vec::new();
+        for (_local_id, seed_name, did) in resolved_seeds.iter().take(5) {
+            let Ok(detail) = self.artist_detail("deezer", did).await else {
+                continue;
+            };
+            let mut candidates: Vec<CatalogAlbumResult> = Vec::new();
+            candidates.extend(detail.albums);
+            candidates.extend(detail.eps);
+            candidates.retain(|a| a.local_album_id.is_none() && a.owned_tracks == 0);
+            candidates.sort_by(|a, b| b.release_date.cmp(&a.release_date));
+
+            let mut added_for_artist = 0usize;
+            for alb in candidates {
+                let key = format!(
+                    "{}::{}",
+                    normalize_title(&alb.artist_name),
+                    normalize_title(&alb.title)
+                );
+                if owned_album_keys.contains(&key) || owned_catalog_ids.contains(&alb.id) {
+                    continue;
+                }
+                raw_gaps.push(HomeRecommendationItem {
+                    provider: alb.provider,
+                    id: alb.id,
+                    title: alb.title,
+                    artist_id: alb.artist_id,
+                    artist_name: if alb.artist_name.is_empty() {
+                        seed_name.clone()
+                    } else {
+                        alb.artist_name
+                    },
+                    cover_url: alb.cover_url,
+                    release_type: alb.release_type,
+                    release_date: alb.release_date,
+                    track_count: alb.track_count,
+                    explicit: alb.explicit,
+                    reason: format!("Complete {}'s discography", seed_name),
+                });
+                added_for_artist += 1;
+                if added_for_artist >= 3 {
+                    break;
+                }
+            }
+        }
+
+        // 2. Recommended For You: related artists' official albums inspired by top seeds
+        let mut related_queue: Vec<(String, String, String)> = Vec::new(); // (rel_id, rel_name, seed_name)
+        let mut seen_rel_ids: HashSet<String> = HashSet::new();
+        for (_local_id, seed_name, did) in resolved_seeds.iter().take(3) {
+            if let Ok(rel_list) = self.deezer.artist_related(did).await {
+                let mut picked = 0usize;
+                for rel in rel_list {
+                    let rel_id = rel.id.to_string();
+                    let rel_norm = normalize_title(&rel.name);
+                    if seed_deezer_ids.contains(&rel_id)
+                        || seed_norm_names.contains(&rel_norm)
+                        || !seen_rel_ids.insert(rel_id.clone())
+                    {
+                        continue;
+                    }
+                    related_queue.push((rel_id, rel.name, seed_name.clone()));
+                    picked += 1;
+                    if picked >= 2 {
+                        break;
+                    }
+                }
+            }
+        }
+
+        let mut raw_recs: Vec<HomeRecommendationItem> = Vec::new();
+        for (rel_id, rel_name, seed_name) in related_queue.into_iter().take(6) {
+            let Ok(mut albums) = self.deezer.artist_albums(&rel_id).await else {
+                continue;
+            };
+            albums.retain(|a| {
+                let rt = normalize_record_type(a.record_type.as_deref(), a.nb_tracks);
+                rt == "album" || rt == "ep"
+            });
+            albums.sort_by(|a, b| b.release_date.cmp(&a.release_date));
+
+            let mut added = 0usize;
+            for alb in albums {
+                let alb_id = alb.id.to_string();
+                let key = format!("{}::{}", normalize_title(&rel_name), normalize_title(&alb.title));
+                if owned_album_keys.contains(&key) || owned_catalog_ids.contains(&alb_id) {
+                    continue;
+                }
+                raw_recs.push(HomeRecommendationItem {
+                    provider: "deezer".to_string(),
+                    id: alb_id,
+                    title: alb.title,
+                    artist_id: rel_id.clone(),
+                    artist_name: rel_name.clone(),
+                    cover_url: alb.cover_xl.or(alb.cover_big).or(alb.cover_medium),
+                    release_type: normalize_record_type(alb.record_type.as_deref(), alb.nb_tracks),
+                    release_date: alb.release_date,
+                    track_count: alb.nb_tracks,
+                    explicit: alb.explicit_lyrics.unwrap_or(false),
+                    reason: format!("Inspired by {}", seed_name),
+                });
+                added += 1;
+                if added >= 2 {
+                    break;
+                }
+            }
+        }
+
+        let recommended =
+            filter_unowned_recommendations(raw_recs, &owned_album_keys, &owned_catalog_ids, 12);
+        let discography_gaps =
+            filter_unowned_recommendations(raw_gaps, &owned_album_keys, &owned_catalog_ids, 12);
+
+        let res = HomeRecommendationsResponse {
+            generated_at: now,
+            recommended,
+            discography_gaps,
+        };
+
+        if !res.recommended.is_empty() || !res.discography_gaps.is_empty() {
+            if let Ok(json) = serde_json::to_string(&res) {
+                self.set_cached(CACHE_KEY, "deezer", &json, TTL_SECS).await;
+            }
+        }
+
+        Ok(res)
     }
 
     pub async fn load_local_lookup(&self) -> Result<LocalLookupBundle> {
@@ -1749,5 +2023,41 @@ mod tests {
         assert_eq!(m4.id, 205);
         assert!(m4.is_shared);
         assert_eq!(m4.album_title, "Jump Out");
+    }
+
+    #[test]
+    fn test_filter_unowned_recommendations_excludes_owned_and_duplicates() {
+        let mut owned_keys = HashSet::new();
+        owned_keys.insert("pinkpantheress::heaven knows".to_string());
+        let mut owned_ids = HashSet::new();
+        owned_ids.insert("999".to_string());
+
+        let mk = |id: &str, artist: &str, title: &str| HomeRecommendationItem {
+            provider: "deezer".to_string(),
+            id: id.to_string(),
+            title: title.to_string(),
+            artist_id: "1".to_string(),
+            artist_name: artist.to_string(),
+            cover_url: None,
+            release_type: "album".to_string(),
+            release_date: Some("2024-01-01".to_string()),
+            track_count: Some(10),
+            explicit: false,
+            reason: "Inspired by Test".to_string(),
+        };
+
+        let items = vec![
+            mk("101", "PinkPantheress", "Heaven knows"), // owned by key
+            mk("999", "Nia Archives", "Silence Is Loud"), // owned by catalog id
+            mk("201", "Nia Archives", "Sunrise Bang Ur Head Against Tha Wall"), // keep
+            mk("201", "Nia Archives", "Sunrise Bang Ur Head Against Tha Wall"), // dup id
+            mk("202", "Nia Archives", "Sunrise Bang Ur Head Against Tha Wall"), // dup key
+            mk("203", "Oklou", "choke enough"), // keep
+        ];
+
+        let filtered = filter_unowned_recommendations(items, &owned_keys, &owned_ids, 10);
+        assert_eq!(filtered.len(), 2);
+        assert_eq!(filtered[0].id, "201");
+        assert_eq!(filtered[1].id, "203");
     }
 }
