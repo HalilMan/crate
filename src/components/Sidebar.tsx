@@ -245,7 +245,7 @@ export function Sidebar({
           isOverlayExpanded ? 'pd-glass' : ''
         }`}
       >
-        {/* Main Customizable Navigation List — top padding aligns Home cleanly with 48px top strip */}
+        {/* Main Customizable Navigation List — symmetric 12px padding (top/left/right) */}
         <nav
           {...dragProps}
           onMouseDown={(e) => {
@@ -254,7 +254,7 @@ export function Sidebar({
           onDoubleClick={(e) => {
             if (e.target === e.currentTarget) onDragDoubleClick?.(e);
           }}
-          className="flex flex-1 flex-col gap-1 overflow-y-auto overflow-x-hidden px-2.5 pt-[5px] pb-2"
+          className="flex flex-1 flex-col gap-1 overflow-y-auto overflow-x-hidden px-3 pt-3 pb-2"
         >
           {visibleItems.map((id, idx) => {
             const meta = SIDEBAR_NAV_META[id];
@@ -313,7 +313,7 @@ export function Sidebar({
                 style={{
                   height: 'var(--pd-h-md)',
                   borderRadius: 'var(--r-pill)',
-                  paddingLeft: '14px',
+                  paddingLeft: '12px',
                   paddingRight: '12px',
                 }}
                 className="pd-press pd-sidebar-item group relative flex w-full shrink-0 cursor-pointer items-center justify-between gap-2 overflow-hidden text-[13px] font-medium transition-colors"
@@ -385,7 +385,7 @@ export function Sidebar({
         {/* Pinned Bottom: Settings + Collapse/Expand */}
         <div
           style={{ borderTop: '1px solid var(--pd-hairline)' }}
-          className="flex shrink-0 flex-col gap-1 px-2.5 py-2.5"
+          className="flex shrink-0 flex-col gap-1 px-3 py-3"
         >
           <button
             type="button"
@@ -397,7 +397,7 @@ export function Sidebar({
             style={{
               height: 'var(--pd-h-md)',
               borderRadius: 'var(--r-pill)',
-              paddingLeft: '14px',
+              paddingLeft: '12px',
               paddingRight: '12px',
             }}
             className="pd-press pd-sidebar-item flex w-full shrink-0 cursor-pointer items-center gap-3 overflow-hidden text-[13px] font-medium transition-colors"
@@ -430,7 +430,7 @@ export function Sidebar({
               style={{
                 height: 'var(--pd-h-sm)',
                 borderRadius: 'var(--r-pill)',
-                paddingLeft: '14px',
+                paddingLeft: '12px',
                 paddingRight: '12px',
               }}
               className="pd-press pd-sidebar-item flex w-full shrink-0 cursor-pointer items-center gap-3 overflow-hidden text-[12px] font-medium transition-colors"

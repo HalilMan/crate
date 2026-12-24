@@ -458,7 +458,7 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
                   </p>
                 </div>
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {SURFACE_THEMES.map((t) => {
                     const selected = theme === t.id;
                     return (
@@ -600,20 +600,22 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 gap-4 pt-2 sm:grid-cols-3">
-                  <div>
+                <div className="grid grid-cols-3 gap-4 pt-1">
+                  <div className="min-w-0">
                     <p className="pd-caption mb-1.5 text-[var(--pd-ink-2)]">Interface Zoom</p>
                     <Select
                       size="md"
+                      className="w-full"
                       value={String(uiZoom)}
                       onChange={(v) => setUiZoom(Number(v) as UiZoom)}
                       options={UI_ZOOM_STEPS.map((z) => ({ value: String(z), label: `${z}%` }))}
                     />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <p className="pd-caption mb-1.5 text-[var(--pd-ink-2)]">Album Grid Density</p>
                     <Select
                       size="md"
+                      className="w-full"
                       value={cardSize}
                       onChange={(v) => setCardSize(v as CardSize)}
                       options={[
@@ -623,10 +625,11 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
                       ]}
                     />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <p className="pd-caption mb-1.5 text-[var(--pd-ink-2)]">Default Library View</p>
                     <Select
                       size="md"
+                      className="w-full"
                       value={defaultShelfView}
                       onChange={(v) => setDefaultShelfView(v as ShelfViewMode)}
                       options={[

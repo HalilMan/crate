@@ -22,8 +22,9 @@ export type SettingsTab =
   | 'system'
   | 'updates';
 export type TapeDeckDensity = 'compact' | 'detailed';
-export type SurfaceTheme = 'obsidian' | 'midnight' | 'linen';
+export type SurfaceTheme = 'obsidian' | 'linen';
 export type UiDensity = 'comfortable' | 'compact';
+export type CollectionLayout = 'grid' | 'list';
 
 export const DEFAULT_SIDEBAR_ORDER = [
   'home',
@@ -49,33 +50,23 @@ export const SURFACE_THEMES: Array<{
 }> = [
   {
     id: 'obsidian',
-    label: 'Obsidian Studio',
-    tagline: 'Warm anodized aluminum',
-    canvas: '#0c0c0b',
-    rail: '#131311',
-    desk: '#1a1917',
-    ink: '#f2efe9',
-    accent: '#e05a3a',
-  },
-  {
-    id: 'midnight',
-    label: 'Midnight Rack',
-    tagline: 'Deep slate-navy chassis',
-    canvas: '#0b0e14',
-    rail: '#11161f',
-    desk: '#171e2a',
-    ink: '#e9eef7',
-    accent: '#4c9aff',
+    label: 'Obsidian',
+    tagline: 'Calibrated dark studio',
+    canvas: '#09090b',
+    rail: '#111114',
+    desk: '#18181d',
+    ink: '#f7f7f8',
+    accent: '#e84855',
   },
   {
     id: 'linen',
-    label: 'Archival Linen',
-    tagline: 'Daylight sleeve stock',
-    canvas: '#f4f2ec',
-    rail: '#eae6dc',
-    desk: '#faf9f5',
-    ink: '#181715',
-    accent: '#c93f22',
+    label: 'Paper',
+    tagline: 'Soft warm daylight paper',
+    canvas: '#eae7e1',
+    rail: '#e1ddd5',
+    desk: '#f4f2ed',
+    ink: '#141416',
+    accent: '#d13444',
   },
 ];
 
@@ -84,6 +75,8 @@ interface PersistedUiPrefs {
   uiDensity: UiDensity;
   uiZoom: UiZoom;
   defaultShelfView: ShelfViewMode;
+  libraryLayout: CollectionLayout;
+  artistLayout: CollectionLayout;
   cardSize: CardSize;
   reduceMotion: boolean;
   dynamicColorMode: PdDynamicColorMode;
@@ -109,6 +102,8 @@ const DEFAULT_PREFS: PersistedUiPrefs = {
   uiDensity: 'comfortable',
   uiZoom: 100,
   defaultShelfView: 'albums',
+  libraryLayout: 'grid',
+  artistLayout: 'grid',
   cardSize: 'comfortable',
   reduceMotion: false,
   dynamicColorMode: 'accent',
@@ -166,9 +161,9 @@ function sanitizeSidebarHidden(raw: unknown): SidebarNavId[] {
 }
 
 function migrateTheme(raw: unknown): SurfaceTheme {
-  if (raw === 'obsidian' || raw === 'midnight' || raw === 'linen') return raw;
-  if (raw === 'slate') return 'midnight';
-  if (raw === 'paper') return 'linen';
+  if (raw === 'obsidian' || raw === 'linen') return raw;
+  if (raw === 'paper' || raw === 'light') return 'linen';
+  // Migrate legacy 'midnight', 'slate', or 'dark' cleanly back to 'obsidian'
   return 'obsidian';
 }
 
@@ -189,6 +184,10 @@ function readStoredPrefs(): PersistedUiPrefs {
       parsed.defaultShelfView === 'artists' || parsed.defaultShelfView === 'albums'
         ? parsed.defaultShelfView
         : DEFAULT_PREFS.defaultShelfView;
+    const libraryLayout: CollectionLayout =
+      parsed.libraryLayout === 'list' ? 'list' : 'grid';
+    const artistLayout: CollectionLayout =
+      parsed.artistLayout === 'list' ? 'list' : 'grid';
     const cardSize: CardSize =
       parsed.cardSize === 'compact' || parsed.cardSize === 'comfortable' || parsed.cardSize === 'large'
         ? parsed.cardSize
@@ -227,6 +226,8 @@ function readStoredPrefs(): PersistedUiPrefs {
       uiDensity,
       uiZoom,
       defaultShelfView,
+      libraryLayout,
+      artistLayout,
       cardSize,
       reduceMotion,
       dynamicColorMode,
@@ -380,6 +381,8 @@ interface UiPrefsStore extends PersistedUiPrefs {
   zoomOut: () => void;
   resetZoom: () => void;
   setDefaultShelfView: (view: ShelfViewMode) => void;
+  setLibraryLayout: (layout: CollectionLayout) => void;
+  setArtistLayout: (layout: CollectionLayout) => void;
   setCardSize: (size: CardSize) => void;
   setReduceMotion: (val: boolean) => void;
   setDynamicColorMode: (mode: PdDynamicColorMode) => void;
@@ -427,6 +430,8 @@ function persistUpdate(
     uiDensity: patch.uiDensity ?? cur.uiDensity,
     uiZoom: patch.uiZoom ?? cur.uiZoom,
     defaultShelfView: patch.defaultShelfView ?? cur.defaultShelfView,
+    libraryLayout: patch.libraryLayout ?? cur.libraryLayout,
+    artistLayout: patch.artistLayout ?? cur.artistLayout,
     cardSize: patch.cardSize ?? cur.cardSize,
     reduceMotion: patch.reduceMotion ?? cur.reduceMotion,
     dynamicColorMode: patch.dynamicColorMode ?? cur.dynamicColorMode,
@@ -480,6 +485,8 @@ export const useUiPrefsStore = create<UiPrefsStore>((set, get) => ({
   },
   resetZoom: () => persistUpdate(set, get, { uiZoom: 100 }),
   setDefaultShelfView: (defaultShelfView) => persistUpdate(set, get, { defaultShelfView }),
+  setLibraryLayout: (libraryLayout) => persistUpdate(set, get, { libraryLayout }),
+  setArtistLayout: (artistLayout) => persistUpdate(set, get, { artistLayout }),
   setCardSize: (cardSize) => persistUpdate(set, get, { cardSize }),
   setReduceMotion: (reduceMotion) => persistUpdate(set, get, { reduceMotion }),
   setDynamicColorMode: (dynamicColorMode) => persistUpdate(set, get, { dynamicColorMode }),

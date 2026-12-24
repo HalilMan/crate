@@ -380,7 +380,7 @@ export function MobileSettingsSheet({
           <Card padding="md" className="space-y-3">
             <div>
               <span className="pd-body-sm font-semibold text-[var(--pd-ink-1)]">Surface Theme</span>
-              <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {SURFACE_THEMES.map((t) => {
                   const active = theme === t.id;
                   return (

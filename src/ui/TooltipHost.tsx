@@ -4,17 +4,66 @@ import { isNativeMobile } from '../state/connection';
 interface ActiveTooltip {
   text: string;
   anchor: HTMLElement;
+  anchorMode: 'cursor' | 'element';
 }
 
 const SHOW_DELAY_MS = 180;
 const VIEWPORT_PAD = 8;
-const OFFSET_PX = 8;
+const CURSOR_OFFSET_PX = 12;
+const ELEMENT_OFFSET_PX = 8;
+
+function computeCursorPosition(
+  pointerX: number,
+  pointerY: number,
+  tipWidth: number,
+  tipHeight: number,
+): { left: number; top: number } {
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+
+  let left = pointerX + CURSOR_OFFSET_PX;
+  if (left + tipWidth + VIEWPORT_PAD > vw) {
+    left = pointerX - tipWidth - CURSOR_OFFSET_PX;
+  }
+  left = Math.max(VIEWPORT_PAD, Math.min(left, vw - tipWidth - VIEWPORT_PAD));
+
+  let top = pointerY + CURSOR_OFFSET_PX;
+  if (top + tipHeight + VIEWPORT_PAD > vh) {
+    top = pointerY - tipHeight - CURSOR_OFFSET_PX;
+  }
+  top = Math.max(VIEWPORT_PAD, Math.min(top, vh - tipHeight - VIEWPORT_PAD));
+
+  return { left: Math.round(left), top: Math.round(top) };
+}
+
+function computeElementPosition(
+  anchorRect: DOMRect,
+  tipWidth: number,
+  tipHeight: number,
+): { left: number; top: number } {
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+
+  let left = anchorRect.left + anchorRect.width / 2 - tipWidth / 2;
+  left = Math.max(VIEWPORT_PAD, Math.min(left, vw - tipWidth - VIEWPORT_PAD));
+
+  let top = anchorRect.top - tipHeight - ELEMENT_OFFSET_PX;
+  if (top < VIEWPORT_PAD) {
+    top = anchorRect.bottom + ELEMENT_OFFSET_PX;
+  }
+  top = Math.max(VIEWPORT_PAD, Math.min(top, vh - tipHeight - VIEWPORT_PAD));
+
+  return { left: Math.round(left), top: Math.round(top) };
+}
 
 /**
  * Global PD1 Frosted Tooltip Host
  * - Single `.pd-glass` tooltip (`Rethink Sans`, `12px`, rounded, viewport-clamped)
  * - Intercepts native `title` attributes on pointerover (migrating them to `data-pd-tooltip`)
  *   so Chromium's boxy OS tooltip never appears, and supports `data-pd-tooltip` directly
+ * - Positions directly near the mouse cursor (+12px offset with viewport clamping) by default
+ *   so tall elements like the sidebar resize bar show the tooltip right where the cursor is
+ * - Supports optional `data-pd-tooltip-anchor="element"` override for tiny edge buttons
  * - 180ms hover delay; hides immediately on click, scroll, keydown, blur, or mouseleave
  */
 export function TooltipHost() {
@@ -26,6 +75,8 @@ export function TooltipHost() {
   });
   const tipRef = useRef<HTMLDivElement | null>(null);
   const activeAnchorRef = useRef<HTMLElement | null>(null);
+  const activeAnchorModeRef = useRef<'cursor' | 'element'>('cursor');
+  const pointerRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const timerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -44,7 +95,9 @@ export function TooltipHost() {
       setTip(null);
     };
 
-    const resolveTooltipAnchor = (start: EventTarget | null): { el: HTMLElement; text: string } | null => {
+    const resolveTooltipAnchor = (
+      start: EventTarget | null,
+    ): { el: HTMLElement; text: string } | null => {
       let node = start instanceof HTMLElement ? start : null;
       while (node) {
         const nativeTitle = node.getAttribute('title');
@@ -63,8 +116,25 @@ export function TooltipHost() {
       return null;
     };
 
+    const onPointerMove = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') return;
+      pointerRef.current = { x: e.clientX, y: e.clientY };
+
+      const tipEl = tipRef.current;
+      if (tipEl && activeAnchorRef.current && activeAnchorModeRef.current === 'cursor') {
+        const rect = tipEl.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          const next = computeCursorPosition(e.clientX, e.clientY, rect.width, rect.height);
+          tipEl.style.left = `${next.left}px`;
+          tipEl.style.top = `${next.top}px`;
+        }
+      }
+    };
+
     const onPointerOver = (e: PointerEvent) => {
       if (e.pointerType === 'touch') return;
+      pointerRef.current = { x: e.clientX, y: e.clientY };
+
       const match = resolveTooltipAnchor(e.target);
       if (!match) {
         if (activeAnchorRef.current) {
@@ -79,6 +149,9 @@ export function TooltipHost() {
 
       clearTimer();
       activeAnchorRef.current = match.el;
+      const anchorMode: 'cursor' | 'element' =
+        match.el.getAttribute('data-pd-tooltip-anchor') === 'element' ? 'element' : 'cursor';
+      activeAnchorModeRef.current = anchorMode;
       setTip(null);
 
       timerRef.current = window.setTimeout(() => {
@@ -93,7 +166,7 @@ export function TooltipHost() {
           }
           if (latest) {
             setPos((prev) => ({ ...prev, ready: false }));
-            setTip({ text: latest, anchor: match.el });
+            setTip({ text: latest, anchor: match.el, anchorMode });
           }
         }
       }, SHOW_DELAY_MS);
@@ -110,6 +183,7 @@ export function TooltipHost() {
     const onMouseLeaveDoc = () => hideImmediate();
 
     document.addEventListener('pointerover', onPointerOver, true);
+    document.addEventListener('pointermove', onPointerMove, { capture: true, passive: true });
     document.addEventListener('pointerout', onPointerOut, true);
     document.addEventListener('pointerdown', hideImmediate, true);
     document.addEventListener('click', hideImmediate, true);
@@ -124,6 +198,7 @@ export function TooltipHost() {
     return () => {
       clearTimer();
       document.removeEventListener('pointerover', onPointerOver, true);
+      document.removeEventListener('pointermove', onPointerMove, true);
       document.removeEventListener('pointerout', onPointerOut, true);
       document.removeEventListener('pointerdown', hideImmediate, true);
       document.removeEventListener('click', hideImmediate, true);
@@ -144,22 +219,22 @@ export function TooltipHost() {
       return;
     }
 
-    const anchorRect = tip.anchor.getBoundingClientRect();
     const tipRect = tipRef.current.getBoundingClientRect();
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
+    const next =
+      tip.anchorMode === 'element'
+        ? computeElementPosition(
+            tip.anchor.getBoundingClientRect(),
+            tipRect.width,
+            tipRect.height,
+          )
+        : computeCursorPosition(
+            pointerRef.current.x,
+            pointerRef.current.y,
+            tipRect.width,
+            tipRect.height,
+          );
 
-    let left = anchorRect.left + anchorRect.width / 2 - tipRect.width / 2;
-    left = Math.max(VIEWPORT_PAD, Math.min(left, vw - tipRect.width - VIEWPORT_PAD));
-
-    // Prefer above anchor; flip below if too close to top edge
-    let top = anchorRect.top - tipRect.height - OFFSET_PX;
-    if (top < VIEWPORT_PAD) {
-      top = anchorRect.bottom + OFFSET_PX;
-    }
-    top = Math.max(VIEWPORT_PAD, Math.min(top, vh - tipRect.height - VIEWPORT_PAD));
-
-    setPos({ left: Math.round(left), top: Math.round(top), ready: true });
+    setPos({ left: next.left, top: next.top, ready: true });
   }, [tip]);
 
   if (!tip) return null;

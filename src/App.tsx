@@ -46,7 +46,12 @@ const queryClient = new QueryClient({
 export type ShelfSubTab = 'collection' | 'wanted' | 'lab';
 export type ShelfAlbumSort = 'recent' | 'alpha' | 'year' | 'incomplete';
 export type ShelfCollectionFilter = 'all' | 'incomplete' | 'following' | 'upgradeable' | 'ignored';
-export type ArtistDiscographyTab = 'album' | 'ep' | 'single' | 'extras';
+export type ArtistDiscographyTab =
+  | 'overview'
+  | 'albums'
+  | 'singles_eps'
+  | 'songs'
+  | 'not_in_library';
 export type DigSourceMode = 'catalog' | 'peers';
 
 type ViewState =
@@ -104,12 +109,12 @@ function normalizeView(view: ViewState): ViewState {
     case 'artist_local':
       return {
         ...view,
-        discographyTab: view.discographyTab ?? 'album',
+        discographyTab: view.discographyTab ?? 'overview',
       };
     case 'artist_catalog':
       return {
         ...view,
-        discographyTab: view.discographyTab ?? 'album',
+        discographyTab: view.discographyTab ?? 'overview',
       };
     default:
       return view;
@@ -1015,7 +1020,7 @@ function Shell() {
                 <ArtistDetailPage
                   mode="local"
                   localArtistId={view.id}
-                  discographyTab={view.discographyTab ?? 'album'}
+                  discographyTab={view.discographyTab ?? 'overview'}
                   onChangeDiscographyTab={(discographyTab) =>
                     patchCurrentView((cur) =>
                       cur.tab === 'artist_local' ? { ...cur, discographyTab } : cur,
@@ -1032,7 +1037,7 @@ function Shell() {
                   mode="catalog"
                   catalogProvider={view.provider}
                   catalogId={view.id}
-                  discographyTab={view.discographyTab ?? 'album'}
+                  discographyTab={view.discographyTab ?? 'overview'}
                   onChangeDiscographyTab={(discographyTab) =>
                     patchCurrentView((cur) =>
                       cur.tab === 'artist_catalog' ? { ...cur, discographyTab } : cur,

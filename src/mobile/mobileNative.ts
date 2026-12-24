@@ -9,8 +9,7 @@ export async function syncNativeThemeBar(theme: SurfaceTheme): Promise<void> {
   if (!Capacitor.isNativePlatform()) return;
   const bgMap: Record<SurfaceTheme, string> = {
     obsidian: '#09090b',
-    midnight: '#0b0e14',
-    linen: '#f6f5f2',
+    linen: '#eae7e1',
   };
   try {
     await StatusBar.setStyle({ style: theme === 'linen' ? Style.Light : Style.Dark });

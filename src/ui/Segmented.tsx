@@ -3,9 +3,11 @@ import { Icon } from './Icon';
 
 export interface SegmentedOption<T extends string> {
   value: T;
-  label: string;
+  label?: string;
   icon?: string;
   badge?: number | string;
+  tooltip?: string;
+  ariaLabel?: string;
 }
 
 export interface SegmentedProps<T extends string> {
@@ -49,12 +51,15 @@ export function Segmented<T extends string>({
     >
       {options.map((opt) => {
         const active = opt.value === value;
+        const iconOnly = !opt.label && Boolean(opt.icon);
         return (
           <button
             key={opt.value}
             type="button"
             role="tab"
             aria-selected={active}
+            aria-label={opt.ariaLabel ?? opt.tooltip ?? opt.label}
+            data-pd-tooltip={opt.tooltip}
             onClick={() => onChange(opt.value)}
             style={{
               height: '100%',
@@ -64,12 +69,12 @@ export function Segmented<T extends string>({
               color: active ? 'var(--pd-ink-1)' : 'var(--pd-ink-2)',
               boxShadow: active ? '0 1px 3px rgba(0, 0, 0, 0.18)' : 'none',
             }}
-            className={`pd-press inline-flex items-center justify-center gap-1.5 px-3 font-medium whitespace-nowrap cursor-pointer transition-[background-color,color,box-shadow] ${
-              fullWidth ? 'flex-1' : ''
-            } ${!active ? 'hover:text-[var(--pd-ink-1)]' : ''}`}
+            className={`pd-press inline-flex items-center justify-center gap-1.5 font-medium whitespace-nowrap cursor-pointer transition-[background-color,color,box-shadow] ${
+              iconOnly ? 'px-2.5' : 'px-3'
+            } ${fullWidth ? 'flex-1' : ''} ${!active ? 'hover:text-[var(--pd-ink-1)]' : ''}`}
           >
             {opt.icon && <Icon name={opt.icon} size={spec.iconSize - 2} filled={active} />}
-            <span>{opt.label}</span>
+            {opt.label && <span>{opt.label}</span>}
             {opt.badge !== undefined && (
               <span
                 style={{

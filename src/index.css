@@ -45,7 +45,6 @@
   /* PD1 Global Bridge — maps legacy --crate-* tokens onto authoritative --pd-* tokens */
   :root,
   html[data-theme="obsidian"],
-  html[data-theme="midnight"],
   html[data-theme="linen"] {
     --crate-surface-0: var(--pd-surface-0);
     --crate-surface-1: var(--pd-surface-1);
@@ -80,20 +79,6 @@
     --crate-font-spec: var(--pd-font-ui);
     --crate-row-h: 2.75rem;
     --ease-crate: var(--pd-ease-decel);
-  }
-
-  /* Midnight Rack tint variant (optional cool dark override) */
-  html[data-theme="midnight"] {
-    color-scheme: dark;
-    --pd-surface-0: #0b0e14;
-    --pd-surface-1: #11161f;
-    --pd-surface-2: #171e2a;
-    --pd-surface-3: #202938;
-    --pd-ink-1: #e9eef7;
-    --pd-ink-2: #98a5ba;
-    --pd-ink-3: #616e82;
-    --pd-hairline: rgba(226, 234, 248, 0.08);
-    --pd-hairline-strong: rgba(226, 234, 248, 0.17);
   }
 
   html[data-density="compact"] {
@@ -172,14 +157,17 @@
   ::-webkit-scrollbar-thumb:hover {
     background: var(--crate-ink-3);
   }
+}
 
-  .pd-scrollbar-none {
-    scrollbar-width: none;
-    -ms-overflow-style: none;
-  }
-  .pd-scrollbar-none::-webkit-scrollbar {
-    display: none;
-  }
+.pd-scrollbar-none {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+
+.pd-scrollbar-none::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
 }
 
 /* Custom hairline range slider (Mini Player volume) */

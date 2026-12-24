@@ -206,10 +206,10 @@ export function buildPd1DynamicPalette(
       vars['--pd-surface-2'] = rgbToHex(oklchToRgb({ l: 0.212, c: 0.015, h }));
       vars['--pd-surface-3'] = rgbToHex(oklchToRgb({ l: 0.262, c: 0.016, h }));
     } else {
-      vars['--pd-surface-0'] = rgbToHex(oklchToRgb({ l: 0.968, c: 0.009, h }));
-      vars['--pd-surface-1'] = rgbToHex(oklchToRgb({ l: 0.935, c: 0.012, h }));
-      vars['--pd-surface-2'] = rgbToHex(oklchToRgb({ l: 0.992, c: 0.005, h }));
-      vars['--pd-surface-3'] = rgbToHex(oklchToRgb({ l: 0.902, c: 0.014, h }));
+      vars['--pd-surface-0'] = rgbToHex(oklchToRgb({ l: 0.925, c: 0.01, h }));
+      vars['--pd-surface-1'] = rgbToHex(oklchToRgb({ l: 0.895, c: 0.012, h }));
+      vars['--pd-surface-2'] = rgbToHex(oklchToRgb({ l: 0.955, c: 0.006, h }));
+      vars['--pd-surface-3'] = rgbToHex(oklchToRgb({ l: 0.865, c: 0.014, h }));
     }
   }
 

@@ -822,6 +822,19 @@ export function DeskPage({
             <div
               ref={finishRailRef}
               onScroll={updateRailScroll}
+              style={
+                railCanScrollLeft || railCanScrollRight
+                  ? (() => {
+                      const mask =
+                        railCanScrollLeft && railCanScrollRight
+                          ? 'linear-gradient(to right, transparent 0, black 32px, black calc(100% - 32px), transparent 100%)'
+                          : railCanScrollLeft
+                            ? 'linear-gradient(to right, transparent 0, black 32px, black 100%)'
+                            : 'linear-gradient(to right, black 0, black calc(100% - 32px), transparent 100%)';
+                      return { maskImage: mask, WebkitMaskImage: mask };
+                    })()
+                  : undefined
+              }
               className="pd-scrollbar-none flex gap-4 overflow-x-auto pb-1"
             >
               {incompleteGroups.slice(0, 10).map((group) => {

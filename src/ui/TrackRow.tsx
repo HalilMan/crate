@@ -16,6 +16,8 @@ export interface TrackRowProps {
   duration?: string | null;
   /** Right-aligned fixed-width action/status slot so durations align in a straight vertical line */
   actions?: ReactNode;
+  /** Whether to reserve the right-hand action/status column (default true; pass false when no row in the list has actions) */
+  hasActions?: boolean;
   /** Fixed min-width for the action/status column (default 156px) */
   actionColumnWidth?: string;
   /** Optional play handler (shows play button over track number on hover) */
@@ -46,6 +48,7 @@ export function TrackRow({
   badges,
   duration,
   actions,
+  hasActions = true,
   actionColumnWidth = 'minmax(156px, auto)',
   onPlay,
   playLabel = 'Play track',
@@ -62,7 +65,7 @@ export function TrackRow({
   if (hasNumber) columns.push('minmax(40px, auto)');
   columns.push('minmax(0, 1fr)');
   columns.push('56px');
-  columns.push(actionColumnWidth);
+  if (hasActions) columns.push(actionColumnWidth);
 
   return (
     <div
@@ -126,7 +129,7 @@ export function TrackRow({
         {duration ?? '—'}
       </span>
 
-      <div className="flex items-center justify-end gap-2">{actions}</div>
+      {hasActions && <div className="flex items-center justify-end gap-2">{actions}</div>}
     </div>
   );
 }

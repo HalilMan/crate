@@ -50,6 +50,16 @@ function fmtTotalDuration(totalMs: number): string | null {
   return `${totalMinutes} min`;
 }
 
+function formatReleaseType(raw?: string | null): string {
+  const clean = (raw ?? '').trim().toLowerCase();
+  if (!clean || clean === 'unknown') return 'Release';
+  if (clean === 'ep') return 'EP';
+  if (clean === 'album') return 'Album';
+  if (clean === 'single') return 'Single';
+  if (clean === 'compilation') return 'Compilation';
+  return clean.charAt(0).toUpperCase() + clean.slice(1);
+}
+
 function formatTelemetrySpec(opts: {
   codec?: string | null;
   bitDepth?: number | null;
@@ -175,9 +185,7 @@ export function AlbumDetailPage({
 
   const title = catAlbum?.title ?? localQuery.data?.album.title ?? 'Album';
   const artistName = catAlbum?.artist_name ?? localQuery.data?.album.artist_name ?? '';
-  const rawReleaseType = catAlbum?.release_type ?? localQuery.data?.album.release_type ?? 'Release';
-  const releaseType =
-    rawReleaseType && rawReleaseType.toLowerCase() !== 'unknown' ? rawReleaseType : 'Release';
+  const releaseType = formatReleaseType(catAlbum?.release_type ?? localQuery.data?.album.release_type);
   const localArtistId = localQuery.data?.album.artist_id ?? null;
   const localFolderPath = localQuery.data?.album.folder_path ?? null;
   const localArtUrl = effectiveLocalAlbumId
@@ -390,6 +398,33 @@ export function AlbumDetailPage({
   if (totalCount > 0) metaParts.push(`${totalCount} ${totalCount === 1 ? 'track' : 'tracks'}`);
   if (totalDurationLabel) metaParts.push(totalDurationLabel);
 
+  // Only reserve right-hand TrackRow action column when at least one row has an action or badge
+  const catListHasActions = catTracks.some((t) => {
+    if (!t.local_track_id) return true;
+    if (t.shared_from_album_title) return true;
+    const isLossy =
+      t.local_quality_tier === 'lossy_upgradeable' || t.local_codec?.toLowerCase() === 'mp3';
+    const isSuspect = t.local_quality_tier === 'suspect';
+    if (isLossy || isSuspect || studioTelemetry) return true;
+    const job = findJobForTrack(jobs, {
+      catalogTrackId: t.id,
+      artist: t.artist_name,
+      track: t.title,
+    });
+    const tKey = trackOptimisticKey({
+      catalogTrackId: t.id,
+      artist: t.artist_name,
+      track: t.title,
+    });
+    return Boolean(job || optimisticKeys[tKey]);
+  });
+
+  const localListHasActions = localTracks.some((t) => {
+    const isLossy = t.quality_tier === 'lossy_upgradeable' || t.codec?.toLowerCase() === 'mp3';
+    const isSuspect = t.quality_tier === 'suspect';
+    return isLossy || isSuspect || studioTelemetry;
+  });
+
   return (
     <div className="space-y-6">
       {/* Noctis-inspired Album Hero Header with soft ambient cover-art gradient wash */}
@@ -510,7 +545,7 @@ export function AlbumDetailPage({
                 </Button>
               )}
 
-              {catAlbum && (
+              {catAlbum && (!isComplete || albumJobs.length > 0) && (
                 <div className="[&>div]:mt-0 [&>button]:mt-0">
                   <InlineAlbumAction
                     complete={isComplete}
@@ -610,6 +645,7 @@ export function AlbumDetailPage({
                   trackNumber={t.track_number}
                   title={t.title}
                   duration={fmtMs(t.duration_ms)}
+                  hasActions={catListHasActions}
                   active={Boolean(trackSrcUrl && currentTrackUrl === trackSrcUrl)}
                   onPlay={canPlay ? handlePlayThis : undefined}
                   playLabel={t.local_track_id ? `Play ${t.title}` : `Play 30s preview of ${t.title}`}
@@ -827,6 +863,7 @@ export function AlbumDetailPage({
                   trackNumber={t.track_number ?? '—'}
                   title={t.title}
                   duration={fmtMs(t.duration_ms)}
+                  hasActions={localListHasActions}
                   active={Boolean(trackSrcUrl && currentTrackUrl === trackSrcUrl)}
                   onPlay={handlePlayLocal}
                   playLabel={`Play ${t.title}`}
