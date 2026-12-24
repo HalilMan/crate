@@ -427,8 +427,9 @@ export function ArtistDetailPage({
         coverUrl: mediaUrl(`/api/v1/artwork/album/${t.album_id}?size=320`),
         srcUrl: mediaUrl(`/api/v1/stream/local/${t.id}`) ?? '',
         localAlbumId: t.album_id,
+        localArtistId: effectiveLocalId,
       })),
-    [localSongs],
+    [localSongs, effectiveLocalId],
   );
 
   const songsHaveActions = useMemo(

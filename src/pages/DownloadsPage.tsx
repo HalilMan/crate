@@ -295,7 +295,10 @@ export function DownloadsPage() {
       if (j.status === 'failed') failed++;
     }
 
-    const aggregatePct = downloadingCount > 0 ? activePctSum / downloadingCount : 0;
+    const aggregatePct =
+      downloadingCount > 0
+        ? Math.max(0, Math.min(100, Math.round(activePctSum / downloadingCount)))
+        : 0;
     return {
       all: jobs.length,
       active,
@@ -411,7 +414,8 @@ export function DownloadsPage() {
 
     for (const entry of map.values()) {
       const sumProg = entry.items.reduce(
-        (acc, it) => acc + (it.status === 'completed' ? 1 : (it.progress || 0) / 100),
+        (acc, it) =>
+          acc + (it.status === 'completed' ? 100 : Math.max(0, Math.min(100, it.progress || 0))),
         0,
       );
       entry.avgProgress = entry.items.length > 0 ? sumProg / entry.items.length : 0;
@@ -419,6 +423,22 @@ export function DownloadsPage() {
 
     return Array.from(map.entries());
   }, [visibleJobs, groupByAlbum]);
+
+  const allGroupsCollapsed =
+    !!groupedJobs &&
+    groupedJobs.length > 0 &&
+    groupedJobs.every(([key]) => !!collapsedAlbums[key]);
+
+  const toggleAllGroupsCollapsed = () => {
+    if (!groupedJobs) return;
+    if (allGroupsCollapsed) {
+      setCollapsedAlbums({});
+    } else {
+      const next: Record<string, boolean> = {};
+      for (const [key] of groupedJobs) next[key] = true;
+      setCollapsedAlbums(next);
+    }
+  };
 
   const openJobContextMenu = (e: React.MouseEvent, job: DownloadJob) => {
     const report = parseReport(job);
@@ -535,7 +555,7 @@ export function DownloadsPage() {
       <div
         key={job.id}
         onContextMenu={(e) => openJobContextMenu(e, job)}
-        className="group flex flex-wrap items-center gap-4 px-5 py-3.5 transition-colors hover:bg-[var(--pd-surface-3)]/50"
+        className="group relative flex flex-wrap items-center gap-3 px-5 py-3 transition-colors hover:bg-[var(--pd-surface-3)]/50"
       >
         {/* Cover Art + Pin Indicator */}
         <div className="relative shrink-0">
@@ -543,7 +563,7 @@ export function DownloadsPage() {
             src={job.cover_url}
             alt={job.target_album || job.target_track}
             radius="sm"
-            className="h-12 w-12 shrink-0"
+            className="h-11 w-11 shrink-0"
           />
           {isPinned && (
             <span
@@ -559,50 +579,26 @@ export function DownloadsPage() {
           )}
         </div>
 
-        {/* Track Info + Progress Bar */}
-        <div className="min-w-[200px] flex-1">
-          <div className="flex flex-wrap items-center gap-2">
+        {/* Track Info */}
+        <div className="min-w-[180px] flex-1">
+          <div className="flex min-w-0 items-center gap-2">
             <p className="pd-body-md truncate font-medium text-[var(--pd-ink-1)]">
               {job.target_track}
             </p>
-            <Badge tone={meta.tone} icon={meta.icon}>
-              {meta.label}
-            </Badge>
             {studioTelemetry && job.chosen_peer && (
-              <span className="selectable pd-caption text-[var(--pd-ink-3)]">
+              <span className="selectable pd-caption shrink-0 text-[var(--pd-ink-3)]">
                 Peer: {job.chosen_peer}
               </span>
             )}
           </div>
 
           <p className="pd-caption mt-0.5 truncate text-[var(--pd-ink-2)]">
-            {job.target_artist}
+            {job.target_artist || 'Unknown artist'}
             {job.target_album ? ` · ${job.target_album}` : ''}
           </p>
 
-          {showProgress && (
-            <div className="mt-2 flex items-center gap-3">
-              <div
-                style={{ backgroundColor: 'var(--pd-surface-3)' }}
-                className="h-1.5 flex-1 overflow-hidden rounded-full"
-              >
-                <div
-                  style={{
-                    width: `${Math.max(3, pct)}%`,
-                    backgroundColor: isSuspect ? 'var(--pd-warn)' : 'var(--pd-accent)',
-                  }}
-                  className="h-full rounded-full transition-[width] duration-200"
-                />
-              </div>
-              <span className="pd-caption pd-tabular shrink-0 text-[var(--pd-ink-2)]">
-                {pct}%
-                {job.speed_bps > 0 ? ` · ${formatSpeed(job.speed_bps)}` : ''}
-              </span>
-            </div>
-          )}
-
           {errInfo && (
-            <div className="mt-1.5 space-y-1">
+            <div className="mt-1 space-y-1">
               <div className="flex flex-wrap items-center gap-1.5">
                 <Icon
                   name={isSuspect ? 'warning' : 'error'}
@@ -642,43 +638,60 @@ export function DownloadsPage() {
           )}
         </div>
 
-        {/* Calm fixed-width 32px (sm) Row Actions: one primary action + ••• menu so progress bars never shift */}
-        <div className="flex w-[184px] shrink-0 items-center justify-end gap-2">
+        {/* Right-aligned Status Column (right before uniform action buttons) */}
+        <div className="flex shrink-0 items-center justify-end gap-2">
+          {showProgress && (job.status === 'downloading' || studioTelemetry) && (
+            <span className="pd-caption pd-tabular text-[var(--pd-ink-3)]">
+              {pct}%
+              {job.status === 'downloading' && job.speed_bps > 0
+                ? ` · ${formatSpeed(job.speed_bps)}`
+                : ''}
+            </span>
+          )}
+          <Badge tone={meta.tone} icon={meta.icon}>
+            {meta.label}
+          </Badge>
+        </div>
+
+        {/* Uniform 32x32 (sm) Row Actions */}
+        <div className="flex w-[72px] shrink-0 items-center justify-end gap-2">
           {job.status === 'needs_review' ? (
-            <Button
+            <IconButton
               size="sm"
               variant="secondary"
               icon="check_circle"
-              loading={approveMut.isPending}
+              label="Approve and import"
+              disabled={approveMut.isPending}
+              style={{
+                backgroundColor: 'color-mix(in srgb, var(--pd-ok) 14%, transparent)',
+                color: 'var(--pd-ok)',
+              }}
               onClick={() => approveMut.mutate(job.id)}
-            >
-              Approve
-            </Button>
+            />
           ) : job.status === 'failed' ? (
-            <Button
+            <IconButton
               size="sm"
               variant="secondary"
               icon="refresh"
-              loading={retryMut.isPending}
+              label="Retry download"
+              disabled={retryMut.isPending}
               onClick={() => retryMut.mutate(job.id)}
-            >
-              Retry
-            </Button>
+            />
           ) : job.status === 'awaiting_selection' ? (
-            <Button
+            <IconButton
               size="sm"
               variant="secondary"
               icon="tune"
+              label="Pick Soulseek source"
               onClick={() => openPicker(job)}
-            >
-              Pick Source
-            </Button>
+            />
           ) : job.status === 'completed' ? (
             report ? (
-              <Button
+              <IconButton
                 size="sm"
                 variant="secondary"
                 icon={report.verdict === 'Pass' ? 'verified' : 'graphic_eq'}
+                label="Inspect Mastering Certificate"
                 onClick={() =>
                   openFromReport({
                     title: job.target_track,
@@ -688,29 +701,25 @@ export function DownloadsPage() {
                     report,
                   })
                 }
-              >
-                Inspect
-              </Button>
+              />
             ) : (
-              <Button
+              <IconButton
                 size="sm"
                 variant="secondary"
                 icon="refresh"
-                loading={trashRepickMut.isPending}
+                label="Trash and repick source"
+                disabled={trashRepickMut.isPending}
                 onClick={() => trashRepickMut.mutate(job.id)}
-              >
-                Repick
-              </Button>
+              />
             )
           ) : (
-            <Button
+            <IconButton
               size="sm"
               variant="secondary"
               icon="tune"
+              label="Pick Soulseek source"
               onClick={() => openPicker(job)}
-            >
-              Source
-            </Button>
+            />
           )}
 
           <IconButton
@@ -732,6 +741,22 @@ export function DownloadsPage() {
             }}
           />
         </div>
+
+        {/* Sleek flush bottom-edge progress bar (zero added vertical row height) */}
+        {showProgress && (
+          <div
+            style={{ backgroundColor: 'var(--pd-surface-3)' }}
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-[2.5px] overflow-hidden"
+          >
+            <div
+              style={{
+                width: `${Math.max(3, pct)}%`,
+                backgroundColor: isSuspect ? 'var(--pd-warn)' : 'var(--pd-accent)',
+              }}
+              className="h-full transition-[width] duration-200"
+            />
+          </div>
+        )}
       </div>
     );
   };
@@ -882,6 +907,16 @@ export function DownloadsPage() {
           label={groupByAlbum ? 'Ungroup albums' : 'Group by album'}
           onClick={() => setGroupByAlbum(!groupByAlbum)}
         />
+
+        {groupByAlbum && groupedJobs && groupedJobs.length > 1 && (
+          <IconButton
+            size="md"
+            variant="secondary"
+            icon={allGroupsCollapsed ? 'unfold_more' : 'unfold_less'}
+            label={allGroupsCollapsed ? 'Expand all' : 'Collapse all'}
+            onClick={toggleAllGroupsCollapsed}
+          />
+        )}
       </div>
 
       {actionError && (
@@ -920,7 +955,11 @@ export function DownloadsPage() {
         <div className="space-y-4">
           {groupedJobs.map(([key, grp]) => {
             const isCollapsed = !!collapsedAlbums[key];
-            const pct = Math.round(grp.avgProgress * 100);
+            const pct = Math.max(0, Math.min(100, Math.round(grp.avgProgress)));
+            const cleanAlbum = grp.album.trim();
+            const cleanArtist = grp.artist.trim();
+            const groupTitle = cleanAlbum || cleanArtist || 'Single / Standalone';
+            const groupSubtitlePrefix = cleanAlbum && cleanArtist ? `${cleanArtist} · ` : !cleanAlbum && cleanArtist ? 'Single / Standalone · ' : '';
             return (
               <Card key={key} radius="xl" padding="none" className="overflow-hidden">
                 <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
@@ -941,16 +980,17 @@ export function DownloadsPage() {
                     />
                     <CoverImage
                       src={grp.coverUrl}
-                      alt={grp.album || 'Singles'}
+                      alt={groupTitle}
                       radius="sm"
                       className="h-[38px] w-[38px] shrink-0"
                     />
                     <div className="min-w-0 flex-1">
                       <p className="pd-body-md truncate font-semibold text-[var(--pd-ink-1)]">
-                        {grp.album || 'Singles'}
+                        {groupTitle}
                       </p>
                       <p className="pd-caption pd-tabular truncate text-[var(--pd-ink-2)]">
-                        {grp.artist} · {grp.completedCount}/{grp.items.length} completed ({pct}%)
+                        {groupSubtitlePrefix}
+                        {grp.completedCount}/{grp.items.length} completed ({pct}%)
                         {grp.totalSpeedBps > 0 ? ` · ${formatSpeed(grp.totalSpeedBps)}` : ''}
                       </p>
                     </div>

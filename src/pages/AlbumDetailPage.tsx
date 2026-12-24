@@ -236,6 +236,9 @@ export function AlbumDetailPage({
       localAlbumId: effectiveLocalAlbumId,
       catalogProvider: resolvedProvider ?? null,
       catalogId: resolvedId ?? null,
+      localArtistId,
+      catalogArtistProvider: catAlbum?.provider ?? null,
+      catalogArtistId: catAlbum?.artist_id ?? null,
     };
     if (catTracks.length > 0) {
       return catTracks
@@ -260,7 +263,18 @@ export function AlbumDetailPage({
       srcUrl: mediaUrl(`/api/v1/stream/local/${t.id}`) ?? '',
       ...albumMeta,
     }));
-  }, [catTracks, localTracks, title, coverSrc, effectiveLocalAlbumId, resolvedProvider, resolvedId]);
+  }, [
+    catTracks,
+    localTracks,
+    title,
+    coverSrc,
+    effectiveLocalAlbumId,
+    resolvedProvider,
+    resolvedId,
+    localArtistId,
+    catAlbum?.provider,
+    catAlbum?.artist_id,
+  ]);
 
   const hasLocalPlayable = playableQueue.some((t) => !t.isPreview);
 
@@ -643,6 +657,9 @@ export function AlbumDetailPage({
                     localAlbumId: effectiveLocalAlbumId,
                     catalogProvider: resolvedProvider ?? null,
                     catalogId: resolvedId ?? null,
+                    localArtistId,
+                    catalogArtistProvider: catAlbum?.provider ?? null,
+                    catalogArtistId: catAlbum?.artist_id ?? null,
                   },
                   playableQueue,
                 );
@@ -656,6 +673,7 @@ export function AlbumDetailPage({
                   duration={fmtMs(t.duration_ms)}
                   hasActions={catListHasActions}
                   active={Boolean(trackSrcUrl && currentTrackUrl === trackSrcUrl)}
+                  muted={!t.local_track_id || job?.status === 'failed'}
                   onPlay={canPlay ? handlePlayThis : undefined}
                   playLabel={t.local_track_id ? `Play ${t.title}` : `Play 30s preview of ${t.title}`}
                   onContextMenu={(e) =>
@@ -861,6 +879,9 @@ export function AlbumDetailPage({
                     localAlbumId: effectiveLocalAlbumId,
                     catalogProvider: resolvedProvider ?? null,
                     catalogId: resolvedId ?? null,
+                    localArtistId,
+                    catalogArtistProvider: catAlbum?.provider ?? null,
+                    catalogArtistId: catAlbum?.artist_id ?? null,
                   },
                   playableQueue,
                 );

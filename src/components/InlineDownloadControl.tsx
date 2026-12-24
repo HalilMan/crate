@@ -276,12 +276,20 @@ export function InlineTrackAction({
   ) {
     const isWarn = job.status === 'needs_review';
     const report = parseJobReport(job);
+    const primaryLabel = isWarn
+      ? job.error_msg
+        ? `Review quality — ${job.error_msg}`
+        : 'Review quality details'
+      : job.error_msg
+        ? `Pick Source — ${job.error_msg}`
+        : 'Pick Soulseek source';
     return wrap(
       <>
-        <Button
+        <IconButton
           size="sm"
           variant="secondary"
           icon={isWarn ? 'warning' : 'tune'}
+          label={primaryLabel}
           onClick={() => {
             if (isWarn && report) {
               openFromReport({
@@ -302,39 +310,37 @@ export function InlineTrackAction({
                   backgroundColor: 'color-mix(in srgb, var(--pd-warn) 14%, transparent)',
                   color: 'var(--pd-warn)',
                 }
-              : undefined
+              : job.status === 'awaiting_selection'
+                ? {
+                    backgroundColor: 'var(--pd-accent-soft)',
+                    color: 'var(--pd-accent)',
+                  }
+                : undefined
           }
-          data-pd-tooltip={job.error_msg ?? 'Inspect quality details or pick another source'}
-        >
-          {isWarn ? 'Review' : 'Pick Source'}
-        </Button>
+        />
         {isWarn && (
-          <Button
+          <IconButton
             size="sm"
             variant="secondary"
             icon="check"
-            loading={approveMut.isPending}
+            label={approveMut.isPending ? 'Adding to library…' : 'Approve and add to library'}
+            disabled={approveMut.isPending}
             onClick={() => approveMut.mutate(job.id)}
             style={{
               backgroundColor: 'color-mix(in srgb, var(--pd-ok) 14%, transparent)',
               color: 'var(--pd-ok)',
             }}
-            data-pd-tooltip="Approve and add to your library"
-          >
-            {approveMut.isPending ? 'Adding…' : 'Approve'}
-          </Button>
+          />
         )}
         {job.status === 'failed' && (
-          <Button
+          <IconButton
             size="sm"
             variant="ghost"
             icon="refresh"
-            loading={retryMut.isPending}
+            label="Retry automatic search"
+            disabled={retryMut.isPending}
             onClick={() => retryMut.mutate(job.id)}
-            data-pd-tooltip="Retry automatic search"
-          >
-            Retry
-          </Button>
+          />
         )}
       </>,
     );
@@ -430,8 +436,15 @@ export function InlineAlbumAction({
   }
 
   if (downloadingJobs.length > 0) {
-    const avgPct = Math.round(
-      downloadingJobs.reduce((acc, j) => acc + (j.progress || 0), 0) / downloadingJobs.length,
+    const avgPct = Math.max(
+      0,
+      Math.min(
+        100,
+        Math.round(
+          downloadingJobs.reduce((acc, j) => acc + Math.max(0, Math.min(100, j.progress || 0)), 0) /
+            downloadingJobs.length,
+        ),
+      ),
     );
     const totalSpeed = downloadingJobs.reduce((acc, j) => acc + (j.speed_bps || 0), 0);
     return (

@@ -49,6 +49,9 @@ export interface PlayerTrack {
   localAlbumId?: number | null;
   catalogProvider?: string | null;
   catalogId?: string | null;
+  localArtistId?: number | null;
+  catalogArtistProvider?: string | null;
+  catalogArtistId?: string | null;
 }
 
 interface PlayerState {
@@ -169,9 +172,11 @@ function fmtSec(sec: number): string {
  */
 export function MiniPlayerBar({
   onOpenAlbum,
+  onOpenArtist,
   compact = false,
 }: {
   onOpenAlbum?: (track: PlayerTrack) => void;
+  onOpenArtist?: (track: PlayerTrack) => void;
   compact?: boolean;
 } = {}) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -403,109 +408,149 @@ export function MiniPlayerBar({
           closing ? 'pd-mini-out pointer-events-none' : 'pd-pop-in pointer-events-auto'
         } flex items-center gap-3`}
       >
-        {/* 38x38 Cover Art (rounded-8px --r-sm) + Clickable Title/Artist */}
-        <div
-          onClick={() => {
-            if (
-              onOpenAlbum &&
-              (displayTrack.localAlbumId || (displayTrack.catalogProvider && displayTrack.catalogId))
-            ) {
-              onOpenAlbum(displayTrack);
-            }
-          }}
-          onContextMenu={(e) =>
-            openCrateContextMenu(
-              e,
-              [
-                ...(onOpenAlbum &&
-                (displayTrack.localAlbumId || (displayTrack.catalogProvider && displayTrack.catalogId))
-                  ? [
-                      {
-                        label: 'Open Album',
-                        icon: 'album',
-                        onSelect: () => onOpenAlbum(displayTrack),
-                      },
-                      { type: 'separator' as const },
-                    ]
-                  : []),
-                {
-                  label: 'Copy Track & Artist',
-                  icon: 'content_copy',
-                  onSelect: () =>
-                    void copyTextWithToast(
-                      `${displayTrack.artist} — ${displayTrack.title}`,
-                      'Copied track',
-                    ),
-                },
-                ...(displayTrack.album
-                  ? [
-                      {
-                        label: 'Copy Album Title',
-                        icon: 'album',
-                        onSelect: () => void copyTextWithToast(displayTrack.album!, 'Copied album'),
-                      },
-                    ]
-                  : []),
-              ],
-              displayTrack.title,
-            )
-          }
-          data-pd-tooltip={
+        {/* 38x38 Cover Art + Separate Clickable Title (Album) & Artist (Artist Detail) */}
+        {(() => {
+          const canOpenAlbum = Boolean(
             onOpenAlbum &&
-            (displayTrack.localAlbumId || (displayTrack.catalogProvider && displayTrack.catalogId))
-              ? `Open ${displayTrack.album || 'album'}`
-              : undefined
-          }
-          className={`flex min-w-0 w-[186px] shrink-0 items-center gap-2.5 ${
-            onOpenAlbum &&
-            (displayTrack.localAlbumId || (displayTrack.catalogProvider && displayTrack.catalogId))
-              ? 'group/track cursor-pointer'
-              : ''
-          }`}
-        >
-          <div
-            style={{
-              width: '38px',
-              height: '38px',
-              borderRadius: 'var(--r-pill)',
-              boxShadow: '0 2px 10px var(--pd-accent-glow)',
-            }}
-            className="shrink-0 overflow-hidden bg-[var(--pd-surface-3)]"
-          >
-            <CoverImage
-              src={resolvedCover}
-              alt={displayTrack.title}
-              radius="pill"
-              loading="eager"
-              fallbackIconName="album"
-              fallbackIconSize={18}
-              className="h-full w-full object-cover"
-            />
-          </div>
+              (displayTrack.localAlbumId ||
+                (displayTrack.catalogProvider && displayTrack.catalogId)),
+          );
+          const canOpenArtist = Boolean(onOpenArtist && displayTrack.artist.trim());
+          const albumTooltip = canOpenAlbum
+            ? `Open album: ${displayTrack.album || displayTrack.title}`
+            : undefined;
+          const artistTooltip = canOpenArtist
+            ? `Open artist: ${displayTrack.artist}`
+            : undefined;
 
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5">
-              <p className="selectable pd-body-sm font-semibold truncate leading-tight text-[var(--pd-ink-1)] group-hover/track:underline">
-                {displayTrack.title}
-              </p>
-              {displayTrack.isPreview && (
-                <span
-                  style={{
-                    borderRadius: 'var(--r-pill)',
-                    backgroundColor: 'var(--pd-surface-3)',
-                    color: 'var(--pd-ink-2)',
-                  }}
-                  className="pd-micro pd-tabular shrink-0 px-1.5 py-0.5 text-[10px] leading-none"
-                >
-                  30s
-                </span>
-              )}
+          return (
+            <div
+              onContextMenu={(e) =>
+                openCrateContextMenu(
+                  e,
+                  [
+                    ...(canOpenAlbum
+                      ? [
+                          {
+                            label: 'Open Album',
+                            icon: 'album',
+                            onSelect: () => onOpenAlbum!(displayTrack),
+                          },
+                        ]
+                      : []),
+                    ...(canOpenArtist
+                      ? [
+                          {
+                            label: 'Open Artist',
+                            icon: 'person',
+                            onSelect: () => onOpenArtist!(displayTrack),
+                          },
+                        ]
+                      : []),
+                    ...(canOpenAlbum || canOpenArtist ? [{ type: 'separator' as const }] : []),
+                    {
+                      label: 'Copy Track & Artist',
+                      icon: 'content_copy',
+                      onSelect: () =>
+                        void copyTextWithToast(
+                          `${displayTrack.artist} — ${displayTrack.title}`,
+                          'Copied track',
+                        ),
+                    },
+                    ...(displayTrack.album
+                      ? [
+                          {
+                            label: 'Copy Album Title',
+                            icon: 'album',
+                            onSelect: () =>
+                              void copyTextWithToast(displayTrack.album!, 'Copied album'),
+                          },
+                        ]
+                      : []),
+                  ],
+                  displayTrack.title,
+                )
+              }
+              className="flex min-w-0 w-[186px] shrink-0 items-center gap-2.5"
+            >
+              <button
+                type="button"
+                disabled={!canOpenAlbum}
+                onClick={() => {
+                  if (canOpenAlbum) onOpenAlbum!(displayTrack);
+                }}
+                data-pd-tooltip={albumTooltip}
+                aria-label={albumTooltip ?? displayTrack.title}
+                style={{
+                  width: '38px',
+                  height: '38px',
+                  borderRadius: 'var(--r-pill)',
+                  boxShadow: '0 2px 10px var(--pd-accent-glow)',
+                }}
+                className={`shrink-0 overflow-hidden bg-[var(--pd-surface-3)] transition-[filter,transform] ${
+                  canOpenAlbum
+                    ? 'pd-press cursor-pointer hover:brightness-110'
+                    : 'cursor-default'
+                }`}
+              >
+                <CoverImage
+                  src={resolvedCover}
+                  alt={displayTrack.title}
+                  radius="pill"
+                  loading="eager"
+                  fallbackIconName="album"
+                  fallbackIconSize={18}
+                  className="h-full w-full object-cover"
+                />
+              </button>
+
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5">
+                  {canOpenAlbum ? (
+                    <button
+                      type="button"
+                      onClick={() => onOpenAlbum!(displayTrack)}
+                      data-pd-tooltip={albumTooltip}
+                      className="selectable pd-body-sm min-w-0 truncate text-left font-semibold leading-tight text-[var(--pd-ink-1)] transition-[color,filter] hover:underline hover:brightness-110 cursor-pointer"
+                    >
+                      {displayTrack.title}
+                    </button>
+                  ) : (
+                    <p className="selectable pd-body-sm truncate font-semibold leading-tight text-[var(--pd-ink-1)]">
+                      {displayTrack.title}
+                    </p>
+                  )}
+                  {displayTrack.isPreview && (
+                    <span
+                      style={{
+                        borderRadius: 'var(--r-pill)',
+                        backgroundColor: 'var(--pd-surface-3)',
+                        color: 'var(--pd-ink-2)',
+                      }}
+                      className="pd-micro pd-tabular shrink-0 px-1.5 py-0.5 text-[10px] leading-none"
+                    >
+                      30s
+                    </span>
+                  )}
+                </div>
+                {canOpenArtist ? (
+                  <button
+                    type="button"
+                    onClick={() => onOpenArtist!(displayTrack)}
+                    data-pd-tooltip={artistTooltip}
+                    className="pd-micro mt-0.5 block max-w-full truncate text-left leading-tight text-[var(--pd-ink-2)] transition-colors hover:text-[var(--pd-ink-1)] hover:underline cursor-pointer"
+                  >
+                    {displayTrack.artist}
+                  </button>
+                ) : (
+                  <p className="pd-micro mt-0.5 truncate leading-tight text-[var(--pd-ink-2)]">
+                    {displayTrack.artist}
+                  </p>
+                )}
+              </div>
             </div>
-            <p className="pd-micro truncate leading-tight text-[var(--pd-ink-2)] mt-0.5">
-              {displayTrack.artist}
-            </p>
-          </div>
-        </div>
+          );
+        })()}
 
         {/* Full Transport Cluster: Previous / Play-Pause / Next / Stop */}
         <div className="flex shrink-0 items-center gap-0.5">

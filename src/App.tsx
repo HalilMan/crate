@@ -774,8 +774,16 @@ function Shell() {
   const totalLiveSpeed = activeJobsList.reduce((acc, j) => acc + (j.speed_bps || 0), 0);
   const aggregateDownloadPct =
     activeJobs > 0
-      ? activeJobsList.reduce((acc, j) => acc + Math.max(0, Math.min(100, j.progress || 0)), 0) /
-        activeJobs
+      ? Math.max(
+          0,
+          Math.min(
+            100,
+            Math.round(
+              activeJobsList.reduce((acc, j) => acc + Math.max(0, Math.min(100, j.progress || 0)), 0) /
+                activeJobs,
+            ),
+          ),
+        )
       : 0;
 
   const canGoBack = historyIdx > 0;
@@ -1086,6 +1094,40 @@ function Shell() {
                 localAlbumId: track.localAlbumId ?? null,
               });
             }
+          }}
+          onOpenArtist={(track) => {
+            if (track.localArtistId) {
+              pushView({ tab: 'artist_local', id: track.localArtistId });
+              return;
+            }
+            if (track.catalogArtistProvider && track.catalogArtistId) {
+              pushView({
+                tab: 'artist_catalog',
+                provider: track.catalogArtistProvider,
+                id: track.catalogArtistId,
+              });
+              return;
+            }
+            const name = track.artist.trim();
+            if (!name) return;
+            void api
+              .getArtists(name)
+              .then((artists) => {
+                const exact =
+                  artists.find(
+                    (a) => a.display_name.trim().toLowerCase() === name.toLowerCase(),
+                  ) ?? artists[0];
+                if (exact) {
+                  pushView({ tab: 'artist_local', id: exact.id });
+                } else {
+                  setDigPreset({ query: name, mode: 'catalog', nonce: Date.now() });
+                  pushView({ tab: 'dig', mode: 'catalog', query: name });
+                }
+              })
+              .catch(() => {
+                setDigPreset({ query: name, mode: 'catalog', nonce: Date.now() });
+                pushView({ tab: 'dig', mode: 'catalog', query: name });
+              });
           }}
         />
       </div>

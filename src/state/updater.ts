@@ -139,7 +139,10 @@ export const useUpdaterStore = create<UpdaterState>((set, get) => ({
   applyProgress: (ev) => {
     set((s) => ({
       stage: ev.stage ?? s.stage,
-      percent: typeof ev.percent === 'number' ? ev.percent : s.percent,
+      percent:
+        typeof ev.percent === 'number'
+          ? Math.max(0, Math.min(100, Math.round(ev.percent)))
+          : s.percent,
       downloaded: typeof ev.downloaded === 'number' ? ev.downloaded : s.downloaded,
       total: ev.total !== undefined ? ev.total : s.total,
       installError: ev.error ?? (ev.stage === 'error' ? s.installError : null),

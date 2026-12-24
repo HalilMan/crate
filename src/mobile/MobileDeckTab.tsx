@@ -283,7 +283,8 @@ export function MobileDeckTab({
     }
     for (const grp of map.values()) {
       const sum = grp.items.reduce(
-        (acc, it) => acc + (it.status === 'completed' ? 1 : it.progress || 0),
+        (acc, it) =>
+          acc + (it.status === 'completed' ? 100 : Math.max(0, Math.min(100, it.progress || 0))),
         0,
       );
       grp.avgProgress = grp.items.length ? sum / grp.items.length : 0;
@@ -292,7 +293,7 @@ export function MobileDeckTab({
   }, [filtered, groupByAlbum]);
 
   const renderJobCard = (j: DownloadJob) => {
-    const pct = Math.round((j.progress || 0) * 100);
+    const pct = Math.max(0, Math.min(100, Math.round(j.progress || 0)));
     let report: ForensicsReport | null = null;
     if (j.forensics_json) {
       try {
@@ -657,7 +658,7 @@ export function MobileDeckTab({
         <div className="space-y-3">
           {grouped.map(([key, grp]) => {
             const isCollapsed = !!collapsedAlbums[key];
-            const pct = Math.round(grp.avgProgress * 100);
+            const pct = Math.max(0, Math.min(100, Math.round(grp.avgProgress)));
             return (
               <Card key={key} padding="none" className="overflow-hidden">
                 <div

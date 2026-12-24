@@ -1000,13 +1000,6 @@ export function ShelfPage({
                       fallbackIconName="person"
                       className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                     />
-                    {artist.is_local_only && (
-                      <span className="absolute right-2 top-2">
-                        <Badge tone="neutral" icon="visibility_off">
-                          Ignored
-                        </Badge>
-                      </span>
-                    )}
                   </div>
                   <div className="mt-2.5 flex min-w-0 items-center gap-1.5">
                     <p className="pd-body-md min-w-0 truncate font-medium text-[var(--pd-ink-1)]">
@@ -1016,13 +1009,26 @@ export function ShelfPage({
                       <span
                         data-pd-tooltip="Following"
                         aria-label="Following"
-                        className="inline-flex shrink-0 items-center"
+                        className="inline-flex shrink-0 items-center leading-none"
                       >
                         <Icon
                           name="favorite"
                           size={14}
                           filled
-                          className="text-[var(--pd-accent)]"
+                          className="leading-none text-[var(--pd-accent)]"
+                        />
+                      </span>
+                    )}
+                    {artist.is_local_only && (
+                      <span
+                        data-pd-tooltip="Hidden from Wanted"
+                        aria-label="Hidden from Wanted"
+                        className="inline-flex shrink-0 items-center leading-none"
+                      >
+                        <Icon
+                          name="visibility_off"
+                          size={14}
+                          className="leading-none text-[var(--pd-ink-3)]"
                         />
                       </span>
                     )}

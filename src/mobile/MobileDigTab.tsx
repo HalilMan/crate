@@ -348,7 +348,7 @@ export function MobileDigTab({
                       ) : active && job ? (
                         <Button variant="secondary" size="sm" onClick={() => onOpenPicker(job)}>
                           {job.status === 'downloading'
-                            ? `${Math.round(job.progress * 100)}%`
+                            ? `${Math.max(0, Math.min(100, Math.round(job.progress || 0)))}%`
                             : job.status === 'awaiting_selection'
                               ? 'Pick'
                               : job.status}

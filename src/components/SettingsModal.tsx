@@ -1754,7 +1754,7 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
                       onClick={() => void installUpdate()}
                     >
                       {updateStage === 'downloading'
-                        ? `Downloading ${updatePercent}%`
+                        ? `Downloading ${Math.max(0, Math.min(100, Math.round(updatePercent || 0)))}%`
                         : `Install v${updateInfo.version}`}
                     </Button>
                   )}

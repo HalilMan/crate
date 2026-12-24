@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { createPortal } from 'react-dom';
 import { CONTROL_SIZE_MAP, type ControlSize } from './Button';
 import { Icon } from './Icon';
 import { usePresence } from './usePresence';
@@ -40,9 +41,46 @@ export function Select<T extends string = string>({
   const activeIdxRef = useRef(-1);
   activeIdxRef.current = activeIdx;
   const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [menuStyle, setMenuStyle] = useState<CSSProperties | null>(null);
   const spec = CONTROL_SIZE_MAP[size];
 
   const current = options.find((o) => o.value === value);
+
+  useLayoutEffect(() => {
+    if (!open || !triggerRef.current) return;
+    const rect = triggerRef.current.getBoundingClientRect();
+    const gap = 6;
+    const margin = 8;
+    const estimatedHeight = Math.min(288, options.length * 36 + 16);
+    const spaceBelow = window.innerHeight - rect.bottom - margin;
+    const spaceAbove = rect.top - margin;
+    const openUpward = spaceBelow < estimatedHeight && spaceAbove > spaceBelow;
+    const maxHeight = Math.max(120, Math.min(288, (openUpward ? spaceAbove : spaceBelow) - gap));
+
+    const nextStyle: CSSProperties = {
+      position: 'fixed',
+      zIndex: 120,
+      minWidth: `${rect.width}px`,
+      maxWidth: '280px',
+      maxHeight: `${maxHeight}px`,
+      borderRadius: 'var(--r-lg)',
+      padding: '8px',
+      ...(openUpward
+        ? { bottom: `${window.innerHeight - rect.top + gap}px` }
+        : { top: `${rect.bottom + gap}px` }),
+      ...(align === 'right'
+        ? { right: `${Math.max(margin, window.innerWidth - rect.right)}px` }
+        : {
+            left: `${Math.max(
+              margin,
+              Math.min(rect.left, window.innerWidth - Math.max(rect.width, 160) - margin),
+            )}px`,
+          }),
+    };
+    setMenuStyle(nextStyle);
+  }, [open, align, options.length]);
 
   useEffect(() => {
     if (!open) return;
@@ -50,10 +88,23 @@ export function Select<T extends string = string>({
     setActiveIdx(selectedIdx);
 
     const onDown = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(target) &&
+        (!menuRef.current || !menuRef.current.contains(target))
+      ) {
         setOpen(false);
       }
     };
+    const onScroll = (e: Event) => {
+      const target = e.target as Node | null;
+      if (target && menuRef.current && menuRef.current.contains(target)) {
+        return;
+      }
+      setOpen(false);
+    };
+    const onResize = () => setOpen(false);
     const onKey = (e: KeyboardEvent) => {
       const enabledIndices = options
         .map((o, idx) => (!o.disabled ? idx : -1))
@@ -96,15 +147,20 @@ export function Select<T extends string = string>({
 
     window.addEventListener('mousedown', onDown);
     window.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('resize', onResize);
     return () => {
       window.removeEventListener('mousedown', onDown);
       window.removeEventListener('keydown', onKey);
+      window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('resize', onResize);
     };
   }, [open, options, value, onChange]);
 
   return (
     <div ref={containerRef} className={`relative inline-block ${className}`}>
       <button
+        ref={triggerRef}
         type="button"
         disabled={disabled}
         aria-haspopup="listbox"
@@ -140,72 +196,71 @@ export function Select<T extends string = string>({
         />
       </button>
 
-      {mounted && (
-        <div
-          role="listbox"
-          onMouseLeave={() => setActiveIdx(-1)}
-          style={{
-            borderRadius: 'var(--r-lg)',
-            padding: '8px',
-          }}
-          className={`pd-glass ${
-            closing ? 'pd-pop-out pointer-events-none' : 'pd-pop-in'
-          } absolute top-[calc(100%+6px)] z-50 flex max-h-72 min-w-full w-max max-w-[280px] flex-col gap-0.5 overflow-y-auto ${
-            align === 'right' ? 'right-0' : 'left-0'
-          }`}
-        >
-          {options.map((opt, idx) => {
-            const selected = opt.value === value;
-            const highlighted = idx === activeIdx;
-            return (
-              <button
-                key={opt.value}
-                type="button"
-                role="option"
-                aria-selected={selected}
-                disabled={opt.disabled}
-                onMouseEnter={() => {
-                  if (!opt.disabled) setActiveIdx(idx);
-                }}
-                onClick={() => {
-                  if (opt.disabled) return;
-                  onChange(opt.value);
-                  setOpen(false);
-                }}
-                style={{
-                  borderRadius: 'var(--r-sm)',
-                  backgroundColor: selected
-                    ? 'var(--pd-accent-soft)'
-                    : highlighted
-                      ? 'var(--pd-glass-hover)'
-                      : 'transparent',
-                  color: opt.disabled
-                    ? 'var(--pd-ink-3)'
-                    : selected
-                      ? 'var(--pd-accent)'
-                      : 'var(--pd-ink-1)',
-                }}
-                className={`flex min-h-8 items-center justify-between gap-2.5 px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors ${
-                  opt.disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'
-                }`}
-              >
-                <span className="inline-flex min-w-0 items-center gap-2">
-                  {opt.icon && <Icon name={opt.icon} size={18} filled={selected} />}
-                  <span className="min-w-0">
-                    <span className="block truncate">{opt.label}</span>
-                    {opt.description && (
-                      <span className="pd-micro block truncate text-[var(--pd-ink-3)] font-normal">
-                        {opt.description}
-                      </span>
-                    )}
+      {mounted &&
+        menuStyle &&
+        createPortal(
+          <div
+            ref={menuRef}
+            role="listbox"
+            onMouseLeave={() => setActiveIdx(-1)}
+            style={menuStyle}
+            className={`pd-glass ${
+              closing ? 'pd-pop-out pointer-events-none' : 'pd-pop-in'
+            } flex w-max flex-col gap-0.5 overflow-y-auto`}
+          >
+            {options.map((opt, idx) => {
+              const selected = opt.value === value;
+              const highlighted = idx === activeIdx;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  role="option"
+                  aria-selected={selected}
+                  disabled={opt.disabled}
+                  onMouseEnter={() => {
+                    if (!opt.disabled) setActiveIdx(idx);
+                  }}
+                  onClick={() => {
+                    if (opt.disabled) return;
+                    onChange(opt.value);
+                    setOpen(false);
+                  }}
+                  style={{
+                    borderRadius: 'var(--r-sm)',
+                    backgroundColor: selected
+                      ? 'var(--pd-accent-soft)'
+                      : highlighted
+                        ? 'var(--pd-glass-hover)'
+                        : 'transparent',
+                    color: opt.disabled
+                      ? 'var(--pd-ink-3)'
+                      : selected
+                        ? 'var(--pd-accent)'
+                        : 'var(--pd-ink-1)',
+                  }}
+                  className={`flex min-h-8 items-center justify-between gap-2.5 px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors ${
+                    opt.disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'
+                  }`}
+                >
+                  <span className="inline-flex min-w-0 items-center gap-2">
+                    {opt.icon && <Icon name={opt.icon} size={18} filled={selected} />}
+                    <span className="min-w-0">
+                      <span className="block truncate">{opt.label}</span>
+                      {opt.description && (
+                        <span className="pd-micro block truncate text-[var(--pd-ink-3)] font-normal">
+                          {opt.description}
+                        </span>
+                      )}
+                    </span>
                   </span>
-                </span>
-                {selected && <Icon name="check" size={16} filled />}
-              </button>
-            );
-          })}
-        </div>
-      )}
+                  {selected && <Icon name="check" size={16} filled />}
+                </button>
+              );
+            })}
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
