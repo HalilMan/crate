@@ -174,6 +174,10 @@ const HIGHLIGHT_CARDS = [
     ctaIcon: 'download',
     gradient: 'linear-gradient(155deg, #1E3A8A 0%, #1D4ED8 42%, #09090B 100%)',
     accentDot: '#60A5FA',
+    covers: [
+      'linear-gradient(135deg, #0EA5E9 0%, #1D4ED8 55%, #0F172A 100%)',
+      'linear-gradient(135deg, #38BDF8 0%, #312E81 100%)',
+    ],
   },
   {
     id: 'almost-complete',
@@ -184,6 +188,10 @@ const HIGHLIGHT_CARDS = [
     ctaIcon: 'playlist_add_check',
     gradient: 'linear-gradient(155deg, #701A75 0%, #A21CAF 42%, #09090B 100%)',
     accentDot: '#E879F9',
+    covers: [
+      'linear-gradient(135deg, #F0ABFC 0%, #A21CAF 52%, #2E1065 100%)',
+      'linear-gradient(135deg, #C084FC 0%, #581C87 100%)',
+    ],
   },
   {
     id: 'lossless-upgrade',
@@ -194,6 +202,10 @@ const HIGHLIGHT_CARDS = [
     ctaIcon: 'upgrade',
     gradient: 'linear-gradient(155deg, #78350F 0%, #D97706 42%, #09090B 100%)',
     accentDot: '#FBBF24',
+    covers: [
+      'linear-gradient(135deg, #FDE68A 0%, #D97706 52%, #451A03 100%)',
+      'linear-gradient(135deg, #FB923C 0%, #7C2D12 100%)',
+    ],
   },
   {
     id: 'vault-pick',
@@ -204,6 +216,10 @@ const HIGHLIGHT_CARDS = [
     ctaIcon: 'play_arrow',
     gradient: 'linear-gradient(155deg, #064E3B 0%, #059669 42%, #09090B 100%)',
     accentDot: '#34D399',
+    covers: [
+      'linear-gradient(135deg, #6EE7B7 0%, #047857 52%, #022C22 100%)',
+      'linear-gradient(135deg, #2DD4BF 0%, #115E59 100%)',
+    ],
   },
 ];
 
@@ -541,7 +557,7 @@ function PdToggle({
       <span
         style={{
           position: 'relative',
-          boxSizing: 'border-box',
+          display: 'inline-block',
           width: '44px',
           minWidth: '44px',
           maxWidth: '44px',
@@ -550,15 +566,15 @@ function PdToggle({
           maxHeight: '24px',
           borderRadius: 'var(--r-pill)',
           backgroundColor: checked ? 'var(--pd-accent)' : 'var(--pd-surface-3)',
-          border: checked ? '1px solid transparent' : '1px solid var(--pd-hairline-strong)',
+          boxShadow: checked ? 'none' : 'inset 0 0 0 1px var(--pd-hairline-strong)',
         }}
-        className="inline-block transition-colors shrink-0"
+        className="transition-colors shrink-0"
       >
         <span
           style={{
             position: 'absolute',
-            top: '2px',
-            left: '2px',
+            top: '3px',
+            left: '3px',
             width: '18px',
             height: '18px',
             borderRadius: 'var(--r-pill)',
@@ -685,6 +701,21 @@ export default function DesignSystemSandbox() {
   const [scrubSec, setScrubSec] = useState(142);
   const [volume, setVolume] = useState(78);
   const [muted, setMuted] = useState(false);
+  const volumeZoneRef = useRef<HTMLDivElement>(null);
+
+  // Wheel-scrollable volume zone (±5% steps, non-passive so page does not scroll)
+  useEffect(() => {
+    const el = volumeZoneRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? 5 : -5;
+      setMuted(false);
+      setVolume((v) => Math.max(0, Math.min(100, v + delta)));
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, []);
 
   // Context Menu state + toast feedback
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
@@ -1332,8 +1363,8 @@ export default function DesignSystemSandbox() {
                     borderRadius: 'var(--r-xl)',
                     background: card.gradient,
                     backgroundClip: 'padding-box',
-                    minHeight: '248px',
-                    padding: '20px',
+                    minHeight: '244px',
+                    padding: '16px',
                   }}
                   className="pd-highlight-card relative overflow-hidden flex flex-col justify-between text-white cursor-default"
                 >
@@ -1347,20 +1378,75 @@ export default function DesignSystemSandbox() {
                     className="pointer-events-none absolute inset-0 z-20"
                   />
 
-                  {/* Decorative vinyl platter glow */}
+                  {/* Layered tilted album cover art thumbnails (Noctis-inspired backdrop) */}
                   <div
                     aria-hidden="true"
-                    style={{
-                      position: 'absolute',
-                      top: '-42px',
-                      right: '-42px',
-                      width: '150px',
-                      height: '150px',
-                      borderRadius: '9999px',
-                      background: `radial-gradient(circle, ${card.accentDot}55 0%, transparent 70%)`,
-                      pointerEvents: 'none',
-                    }}
-                  />
+                    className="pointer-events-none absolute inset-0 overflow-hidden"
+                  >
+                    <div
+                      style={{
+                        position: 'absolute',
+                        top: '-42px',
+                        right: '-42px',
+                        width: '150px',
+                        height: '150px',
+                        borderRadius: '9999px',
+                        background: `radial-gradient(circle, ${card.accentDot}55 0%, transparent 70%)`,
+                      }}
+                    />
+                    {/* Back sleeve thumbnail */}
+                    <div
+                      style={{
+                        position: 'absolute',
+                        top: '38px',
+                        right: '30px',
+                        width: '78px',
+                        height: '78px',
+                        borderRadius: '10px',
+                        background: card.covers[1],
+                        transform: 'rotate(-11deg)',
+                        opacity: 0.62,
+                        boxShadow: '0 8px 20px rgba(0, 0, 0, 0.38)',
+                        border: '1px solid rgba(255, 255, 255, 0.16)',
+                      }}
+                    />
+                    {/* Front cover art thumbnail */}
+                    <div
+                      style={{
+                        position: 'absolute',
+                        top: '46px',
+                        right: '-10px',
+                        width: '92px',
+                        height: '92px',
+                        borderRadius: '12px',
+                        background: card.covers[0],
+                        transform: 'rotate(11deg)',
+                        opacity: 0.9,
+                        boxShadow: '0 12px 28px rgba(0, 0, 0, 0.48)',
+                        border: '1px solid rgba(255, 255, 255, 0.22)',
+                      }}
+                      className="flex items-center justify-center"
+                    >
+                      <div
+                        style={{
+                          width: '24px',
+                          height: '24px',
+                          borderRadius: '9999px',
+                          backgroundColor: 'rgba(9, 9, 11, 0.38)',
+                          border: '2px solid rgba(255, 255, 255, 0.28)',
+                        }}
+                      />
+                    </div>
+                    {/* Soft bottom scrim so typography stays crisp */}
+                    <div
+                      style={{
+                        position: 'absolute',
+                        inset: 0,
+                        background:
+                          'linear-gradient(180deg, rgba(9,9,11,0.06) 0%, rgba(9,9,11,0.18) 46%, rgba(9,9,11,0.72) 100%)',
+                      }}
+                    />
+                  </div>
 
                   {/* Top Row: exact 32px height parity between status badge and ••• button */}
                   <div className="relative z-10 flex items-center justify-between gap-2 h-8">
@@ -1392,7 +1478,7 @@ export default function DesignSystemSandbox() {
                         width: '32px',
                         height: '32px',
                         borderRadius: 'var(--r-pill)',
-                        backgroundColor: 'rgba(0,0,0,0.28)',
+                        backgroundColor: 'rgba(0,0,0,0.32)',
                       }}
                       className="pd-press inline-flex items-center justify-center text-white/85 hover:text-white cursor-pointer shrink-0"
                     >
@@ -1544,16 +1630,16 @@ export default function DesignSystemSandbox() {
 
       {/* ------------------------------------------------------------------
           Floating Frosted Mini Player Capsule (PD1 Spec §7.2)
-          Full Transport Cluster: Previous, Play/Pause, Next, Stop (no × close)
+          Wide Spotify-style capsule + Full Transport + Wheel-Scrollable Volume
           ------------------------------------------------------------------ */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-5 z-30 flex justify-center px-4">
+      <div className="pointer-events-none fixed inset-x-0 bottom-5 z-30 flex justify-center">
         <div
           style={{
             height: '56px',
-            maxWidth: '640px',
-            width: '100%',
+            maxWidth: '820px',
+            width: 'min(820px, calc(100% - 48px))',
             borderRadius: 'var(--r-pill)',
-            padding: '0 14px 0 9px',
+            padding: '0 10px 0 9px',
           }}
           className="pd-glass pd-pop-in pointer-events-auto flex items-center gap-3"
         >
@@ -1579,7 +1665,7 @@ export default function DesignSystemSandbox() {
           </div>
 
           {/* Title + Artist */}
-          <div className="min-w-0 w-[124px] shrink-0">
+          <div className="min-w-0 w-[148px] shrink-0">
             <div className="pd-body-sm font-semibold truncate text-[var(--pd-ink-1)] leading-tight">
               {selectedAlbum.title}
             </div>
@@ -1637,8 +1723,8 @@ export default function DesignSystemSandbox() {
             </button>
           </div>
 
-          {/* Inline Scrub Bar + Tabular Time */}
-          <div className="flex-1 flex items-center gap-2 min-w-0">
+          {/* Wide Spotify-style Scrub Timeline */}
+          <div className="flex-1 flex items-center gap-2.5 min-w-0 px-1">
             <span className="pd-micro pd-tabular text-[var(--pd-ink-2)] w-9 text-right shrink-0">
               {formatTime(scrubSec)}
             </span>
@@ -1649,20 +1735,29 @@ export default function DesignSystemSandbox() {
               max={378}
               value={scrubSec}
               onChange={(e) => setScrubSec(Number(e.target.value))}
-              className="pd-range flex-1 min-w-[56px]"
+              style={
+                {
+                  ['--pd-range-pct' as string]: `${((scrubSec / 378) * 100).toFixed(2)}%`,
+                } as React.CSSProperties
+              }
+              className="pd-range flex-1 min-w-[80px]"
             />
             <span className="pd-micro pd-tabular text-[var(--pd-ink-3)] w-9 shrink-0">
               06:18
             </span>
           </div>
 
-          {/* Mute + Volume */}
-          <div className="hidden sm:flex items-center gap-1.5 shrink-0">
+          {/* Wheel-Scrollable Volume Zone (±5% steps anywhere over Mute + Slider) */}
+          <div
+            ref={volumeZoneRef}
+            title={`Volume ${muted ? 0 : volume}% — scroll mouse wheel to adjust`}
+            className="hidden sm:flex items-center gap-1.5 shrink-0 px-2 py-1.5 -my-1.5 rounded-full hover:bg-[var(--pd-glass-hover)] transition-colors"
+          >
             <button
               type="button"
               aria-label={muted ? 'Unmute' : 'Mute'}
               onClick={() => setMuted((m) => !m)}
-              className="pd-press pd-glass-row inline-flex items-center justify-center w-8 h-8 rounded-full text-[var(--pd-ink-2)] hover:text-[var(--pd-ink-1)] cursor-pointer transition-colors"
+              className="pd-press inline-flex items-center justify-center w-7 h-7 rounded-full text-[var(--pd-ink-2)] hover:text-[var(--pd-ink-1)] cursor-pointer transition-colors"
             >
               <PdIcon name={muted || volume === 0 ? 'volume_off' : 'volume_up'} size={18} />
             </button>
@@ -1676,7 +1771,12 @@ export default function DesignSystemSandbox() {
                 setMuted(false);
                 setVolume(Number(e.target.value));
               }}
-              className="pd-range w-16"
+              style={
+                {
+                  ['--pd-range-pct' as string]: `${muted ? 0 : volume}%`,
+                } as React.CSSProperties
+              }
+              className="pd-range w-20"
             />
           </div>
         </div>

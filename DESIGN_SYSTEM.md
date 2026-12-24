@@ -119,7 +119,7 @@ Strictly applied to: **Floating Mini Player Capsule**, **Context Menus**, **Drop
         backdrop-filter: blur(22px) saturate(165%);
         -webkit-backdrop-filter: blur(22px) saturate(165%);
         border: 1px solid rgba(255, 255, 255, 0.12); /* Light mode: rgba(0, 0, 0, 0.08) */
-        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36);
     }
 
 ---
@@ -185,9 +185,9 @@ Strictly applied to: **Floating Mini Player Capsule**, **Context Menus**, **Drop
     - ONLY this pane scrolls. Scrollbar stays strictly below the `48px` top strip. Bottom padding (`pb-24`) ensures content never hides behind the Floating Mini Player capsule.
 
 ### 7.2 Floating Frosted Mini Player Capsule
-- Anchored bottom-center inside the content column (`bottom-5`, max-width `580px`, `h-14` / `56px`, `--r-pill`, `.pd-glass`).
+- Anchored bottom-center inside the content column (`bottom-5`, wide Spotify-style capsule `max-width: 820px`, `w-[min(820px,calc(100%-48px))]`, `h-14` / `56px`, `--r-pill`, `.pd-glass`).
 - Outer overlay uses `pointer-events-none` so content beside it remains clickable; capsule uses `pointer-events-auto`.
-- Contents: `38x38` rounded cover art, Title + Artist, full transport cluster (**Previous**, **Play/Pause** pill with `Material Symbols Rounded` filled morph, **Next**, **Stop**), sleek inline scrub bar with `tabular-nums` elapsed/total, and Mute button + smooth Volume slider.
+- Contents: `38x38` rounded cover art, Title + Artist, full transport cluster (**Previous**, **Play/Pause** pill with `Material Symbols Rounded` filled morph, **Next**, **Stop**), wide `flex-1` continuous scrub bar (`5px` rounded fill track + crisp `4×14px` vertical rounded bar handle) with `tabular-nums` elapsed/total, and a wheel-scrollable (`±5%` steps) Mute + Volume zone.
 
 ### 7.3 Dedicated Downloads Page (Replacing Cramped Bottom Tape Deck)
 - Full, spacious page (inspired by Steam Downloads):
@@ -195,7 +195,7 @@ Strictly applied to: **Floating Mini Player Capsule**, **Context Menus**, **Drop
   - Generous rows that NEVER squish vertically, with clean progress bars, peer info (tucked in Studio Telemetry mode), and clear 1-click actions (`Inspect`, `Repick`, `Reveal in Explorer`, `Cancel`).
 
 ### 7.4 Home Page ("Useful Visual Candy")
-- **Section 1: Crate Highlights Rail** (3 to 4 tall `20px`-rounded full-bleed cover-art cards with bold `Cabinet Grotesk` titles, ambient art gradient, and 1-click actions):
+- **Section 1: Crate Highlights Rail** (3 to 4 tall `20px`-rounded hero cards with uniform `16px` padding, bold `Cabinet Grotesk` titles, ambient art gradient, softly tilted/layered album cover art thumbnails in the upper-right/backdrop showcasing the concerned album covers—or random shelf covers when none are pending—and 1-click actions):
   1. New Drop Spotlight *(when followed artists have new releases)*
   2. Almost Complete Record *(e.g. "3 tracks left" + 1-click Complete)*
   3. Lossless Upgrade Spotlight *(favorite MP3 album + 1-click Upgrade)*
