@@ -20,7 +20,7 @@ import {
   useWindowDragRegion,
 } from './components/Titlebar';
 import { ToastHost } from './components/ToastHost';
-import { TransferDrawer } from './components/TransferDrawer';
+import { DownloadsPage } from './pages/DownloadsPage';
 import { LAST_SEEN_VERSION_KEY, WhatsNewModal } from './components/WhatsNewModal';
 import { AlbumDetailPage } from './pages/AlbumDetailPage';
 import { ArtistDetailPage } from './pages/ArtistDetailPage';
@@ -1026,9 +1026,7 @@ function Shell() {
                   onOpenLocalArtist={(id) => pushView({ tab: 'artist_local', id })}
                 />
               )}
-              {view.tab === 'downloads' && (
-                <TransferDrawer open inline onClose={() => pushView({ tab: 'desk' })} />
-              )}
+              {view.tab === 'downloads' && <DownloadsPage />}
               {view.tab === 'settings' && <SettingsModal inline />}
               {view.tab === 'artist_local' && (
                 <ArtistDetailPage

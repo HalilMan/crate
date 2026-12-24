@@ -1,34 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import QRCode from 'qrcode';
-import {
-  ArrowCounterClockwise as RotateCcw,
-  ArrowsClockwise as RefreshCw,
-  BookOpen,
-  Check,
-  CircleNotch as Loader2,
-  Copy,
-  DeviceMobile as Smartphone,
-  DownloadSimple as ArrowDownToLine,
-  DownloadSimple as Download,
-  Eye,
-  EyeSlash as EyeOff,
-  FloppyDisk as Save,
-  FolderOpen,
-  HardDrive,
-  HardDrives as Server,
-  Key as KeyRound,
-  MagnifyingGlass as Search,
-  Palette,
-  Pause,
-  Play,
-  Plus,
-  Question as HelpCircle,
-  ShieldWarning as ShieldAlert,
-  Sparkle as Sparkles,
-  Trash as Trash2,
-  X,
-} from '@phosphor-icons/react';
 import { api } from '../api/client';
 import { formatSpeed } from '../state/downloadsUi';
 import {
@@ -36,15 +8,27 @@ import {
   UI_ZOOM_STEPS,
   useUiPrefsStore,
   type CardSize,
+  type PdDynamicColorMode,
   type SettingsTab,
   type ShelfViewMode,
-  type UiDensity,
+  type SidebarNavId,
   type UiZoom,
 } from '../state/uiPrefs';
 import { APP_VERSION, GITHUB_REPO, getAppVersion, useUpdaterStore } from '../state/updater';
-import { HardwareLed, RotaryDialIcon } from './icons/CrateIcons';
-import { SelectDropdown, ToggleRow } from './HardwareControls';
-import { SegmentedControl } from './SegmentedControl';
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  Icon,
+  IconButton,
+  Input,
+  SearchInput,
+  Segmented,
+  Select,
+  Toggle,
+  ToggleRow,
+} from '../ui';
 import { getInitialCustomTitlebar, isTauriDesktop } from './Titlebar';
 
 const APP_ICON_OPTIONS = [
@@ -62,11 +46,45 @@ const FILENAME_PRESETS = [
 ];
 
 const AUTO_CLEAR_OPTIONS = [
-  { value: 0, label: 'Never (Keep all)' },
-  { value: 30, label: 'After 30 minutes' },
-  { value: 120, label: 'After 2 hours' },
-  { value: 1440, label: 'After 24 hours' },
-] as const;
+  { value: '0', label: 'Never (Keep all)' },
+  { value: '30', label: 'After 30 minutes' },
+  { value: '120', label: 'After 2 hours' },
+  { value: '1440', label: 'After 24 hours' },
+];
+
+const SIDEBAR_LABELS: Record<SidebarNavId, { label: string; icon: string; desc: string }> = {
+  home: { label: 'Home', icon: 'home', desc: 'Highlights rail, recently added, and quick actions' },
+  search: { label: 'Search', icon: 'search', desc: 'Catalog search, playlist import, and Soulseek' },
+  library: { label: 'Library', icon: 'library_music', desc: 'Your local albums and artists' },
+  wanted: { label: 'Wanted', icon: 'playlist_add', desc: 'Missing tracks and new drops from followed artists' },
+  mastering: { label: 'Mastering', icon: 'graphic_eq', desc: 'FFT forensics and lossless upgrade hunt' },
+  downloads: { label: 'Downloads', icon: 'download', desc: 'Live transfer queue and completed imports' },
+};
+
+type CanonicalSection =
+  | 'appearance'
+  | 'sidebar'
+  | 'library'
+  | 'downloads'
+  | 'remote'
+  | 'audio'
+  | 'updates';
+
+const SETTINGS_CATEGORIES: Array<{ id: CanonicalSection; label: string; icon: string }> = [
+  { id: 'appearance', label: 'Appearance', icon: 'palette' },
+  { id: 'sidebar', label: 'Sidebar & Navigation', icon: 'dock_to_left' },
+  { id: 'library', label: 'Library & Folders', icon: 'folder_open' },
+  { id: 'downloads', label: 'Downloads & Soulseek', icon: 'download' },
+  { id: 'remote', label: 'Phone & Remote', icon: 'smartphone' },
+  { id: 'audio', label: 'Audio & Studio', icon: 'graphic_eq' },
+  { id: 'updates', label: 'About & Updates', icon: 'info' },
+];
+
+function canonicalizeTab(tab: SettingsTab): CanonicalSection {
+  if (tab === 'soulseek') return 'downloads';
+  if (tab === 'system') return 'library';
+  return tab;
+}
 
 function renderTemplatePreview(tpl: string): string {
   const safe = (tpl || '{track} - {title}')
@@ -82,12 +100,9 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
   const {
     settingsOpen,
     settingsTab,
-    closeSettings,
     setSettingsTab,
     theme,
     setTheme,
-    uiDensity,
-    setUiDensity,
     uiZoom,
     setUiZoom,
     defaultShelfView,
@@ -96,6 +111,15 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
     setCardSize,
     reduceMotion,
     setReduceMotion,
+    dynamicColorMode,
+    setDynamicColorMode,
+    studioTelemetry,
+    setStudioTelemetry,
+    sidebarOrder,
+    sidebarHidden,
+    moveSidebarItem,
+    setSidebarItemVisible,
+    resetSidebarCustomization,
     autoCheckUpdates,
     setAutoCheckUpdates,
     startTour,
@@ -103,6 +127,7 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
   } = useUiPrefsStore();
 
   const isOpen = inline || settingsOpen;
+  const activeSection = canonicalizeTab(settingsTab);
 
   const { data: settings } = useQuery({
     queryKey: ['settings'],
@@ -117,12 +142,12 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
   const { data: pairing } = useQuery({
     queryKey: ['remote-pairing'],
     queryFn: api.getRemotePairing,
-    enabled: isOpen && settingsTab === 'remote',
+    enabled: isOpen && activeSection === 'remote',
   });
   const { data: peers = [], refetch: refetchPeers } = useQuery({
     queryKey: ['peer-reputations'],
     queryFn: api.getPeerReputations,
-    enabled: settingsOpen && settingsTab === 'downloads',
+    enabled: isOpen && activeSection === 'downloads',
   });
 
   const {
@@ -135,13 +160,16 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
     installDesktop: installUpdate,
   } = useUpdaterStore();
 
-  // Form states synced from settings
+  // Text / path inputs (dirty-only inline Save/Discard bar)
   const [libraryPath, setLibraryPath] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [listenPort, setListenPort] = useState(50300);
+  const [filenameTemplate, setFilenameTemplate] = useState('{track} - {title}');
+  const [remotePublicUrl, setRemotePublicUrl] = useState('');
+
+  // Auto-saved toggles & lists
   const [upnp, setUpnp] = useState(true);
-  const [showUpnpDetails, setShowUpnpDetails] = useState(false);
   const [allowLossy, setAllowLossy] = useState(true);
   const [preferHires, setPreferHires] = useState(true);
   const [manualSource, setManualSource] = useState(false);
@@ -150,7 +178,6 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
   const [maxConcurrent, setMaxConcurrent] = useState(3);
   const [minSpeedKbps, setMinSpeedKbps] = useState(0);
   const [autoClearMins, setAutoClearMins] = useState(0);
-  const [filenameTemplate, setFilenameTemplate] = useState('{track} - {title}');
   const [excludedShares, setExcludedShares] = useState<string[]>([]);
   const [newShareInput, setNewShareInput] = useState('');
   const [localOnlyFolders, setLocalOnlyFolders] = useState<string[]>([]);
@@ -158,10 +185,10 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
   const [launchAtStartup, setLaunchAtStartup] = useState(false);
   const [minimizeToTray, setMinimizeToTray] = useState(true);
   const [desktopNotif, setDesktopNotif] = useState(true);
-  const [remotePublicUrl, setRemotePublicUrl] = useState('');
   const [remoteAccessEnabled, setRemoteAccessEnabled] = useState(true);
   const [customTitlebar, setCustomTitlebar] = useState(getInitialCustomTitlebar);
   const [appIcon, setAppIcon] = useState('icon1');
+
   const [showToken, setShowToken] = useState(false);
   const [qrSvg, setQrSvg] = useState('');
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
@@ -226,7 +253,7 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
     QRCode.toString(pairingPayload, {
       type: 'svg',
       margin: 2,
-      width: 220,
+      width: 200,
       color: { dark: '#0e0d0c', light: '#ffffff' },
     })
       .then((svg) => {
@@ -239,18 +266,6 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
       alive = false;
     };
   }, [pairingPayload]);
-
-  useEffect(() => {
-    if (!settingsOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        closeSettings();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [settingsOpen, closeSettings]);
 
   const flashSaved = (key: string) => {
     setSavedNotice(key);
@@ -288,7 +303,7 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
     onSuccess: (res) => {
       if (res.path) {
         setLibraryPath(res.path);
-        patchMut.mutate({ library_path: res.path, _section: 'system' });
+        patchMut.mutate({ library_path: res.path, _section: 'library' });
       }
     },
   });
@@ -304,30 +319,20 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
 
   const unblockPeerMut = useMutation({
     mutationFn: (user: string) => api.resetPeerReputation(user),
-    onSuccess: () => {
-      void refetchPeers();
-    },
+    onSuccess: () => void refetchPeers(),
   });
 
   const resetAllPeersMut = useMutation({
     mutationFn: (scope: 'cooldown' | 'all') => api.resetAllPeerReputations(scope),
-    onSuccess: () => {
-      void refetchPeers();
-    },
+    onSuccess: () => void refetchPeers(),
   });
 
   const regenTokenMut = useMutation({
     mutationFn: api.regenerateRemoteToken,
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['remote-pairing'] });
-    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['remote-pairing'] }),
   });
 
-  const activeCooldownPeers = useMemo(
-    () => peers.filter((p) => p.is_cooled_down),
-    [peers],
-  );
-
+  const activeCooldownPeers = useMemo(() => peers.filter((p) => p.is_cooled_down), [peers]);
   const historyPeers = useMemo(
     () =>
       peers.filter(
@@ -335,7 +340,6 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
       ),
     [peers],
   );
-
   const visiblePeers = useMemo(() => {
     const base = peerFilter === 'cooldown' ? activeCooldownPeers : historyPeers;
     const q = peerSearch.trim().toLowerCase();
@@ -343,61 +347,36 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
     return base.filter((p) => p.username.toLowerCase().includes(q));
   }, [activeCooldownPeers, historyPeers, peerFilter, peerSearch]);
 
-  const downloadsDirty = useMemo(() => {
-    if (!settings) return false;
-    const savedTpl = settings.filename_template || '{track} - {title}';
-    const currentTpl = filenameTemplate.trim() || '{track} - {title}';
-    const savedForensics = settings.forensics_mode === 'strict' ? 'strict' : 'smart';
-    return (
-      maxConcurrent !== (settings.max_concurrent_downloads ?? 3) ||
-      minSpeedKbps !== (settings.min_peer_speed_kbps ?? 0) ||
-      autoClearMins !== (settings.auto_clear_completed_mins ?? 0) ||
-      currentTpl !== savedTpl ||
-      preferHires !== settings.prefer_hires_24bit ||
-      allowLossy !== settings.allow_lossy_fallback ||
-      manualSource !== settings.manual_source_selection ||
-      forensicsMode !== savedForensics
-    );
-  }, [
-    settings,
-    maxConcurrent,
-    minSpeedKbps,
-    autoClearMins,
-    filenameTemplate,
-    preferHires,
-    allowLossy,
-    manualSource,
-    forensicsMode,
-  ]);
-
-  const soulseekDirty = useMemo(() => {
-    if (!settings) return false;
-    const savedShares = settings.excluded_share_dirs ?? [];
-    const sharesChanged =
-      excludedShares.length !== savedShares.length ||
-      excludedShares.some((dir, idx) => dir !== savedShares[idx]);
-    return (
-      username !== (settings.soulseek_username ?? '') ||
-      password.length > 0 ||
-      listenPort !== settings.listen_port ||
-      upnp !== settings.upnp_enabled ||
-      sharesChanged
-    );
-  }, [settings, username, password, listenPort, upnp, excludedShares]);
-
-  const remoteUrlDirty = useMemo(() => {
-    if (!settings) return false;
-    return remotePublicUrl.trim() !== (settings.remote_public_url ?? '').trim();
-  }, [settings, remotePublicUrl]);
-
+  // Dirty checks for text/path forms ONLY (toggles & dropdowns auto-save)
   const libraryPathDirty = useMemo(() => {
     if (!settings) return false;
     const trimmed = libraryPath.trim();
     return trimmed.length > 0 && trimmed !== (settings.library_path ?? '').trim();
   }, [settings, libraryPath]);
 
+  const soulseekCredsDirty = useMemo(() => {
+    if (!settings) return false;
+    return (
+      username !== (settings.soulseek_username ?? '') ||
+      password.length > 0 ||
+      listenPort !== settings.listen_port
+    );
+  }, [settings, username, password, listenPort]);
+
+  const filenameDirty = useMemo(() => {
+    if (!settings) return false;
+    const savedTpl = settings.filename_template || '{track} - {title}';
+    const currentTpl = filenameTemplate.trim() || '{track} - {title}';
+    return currentTpl !== savedTpl;
+  }, [settings, filenameTemplate]);
+
+  const remoteUrlDirty = useMemo(() => {
+    if (!settings) return false;
+    return remotePublicUrl.trim() !== (settings.remote_public_url ?? '').trim();
+  }, [settings, remotePublicUrl]);
+
   const copyText = (key: 'caddy' | 'code' | 'token', text: string) => {
-    navigator.clipboard.writeText(text);
+    void navigator.clipboard.writeText(text);
     setCopiedKey(key);
     window.setTimeout(() => setCopiedKey(null), 1800);
   };
@@ -414,1320 +393,1253 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
   })();
 
   const caddySnippet = `${caddyHost} {\n    reverse_proxy 127.0.0.1:${settings?.server_port ?? 48120}\n}`;
-  const ledTone = slskd?.logged_in
-    ? 'online'
-    : slskd?.paused_by_user
-      ? 'paused'
-      : 'offline';
-
-  const navItems: Array<{
-    id: SettingsTab;
-    label: string;
-    icon: typeof Palette;
-    badge?: number;
-  }> = [
-    { id: 'appearance', label: 'Appearance', icon: Palette },
-    {
-      id: 'downloads',
-      label: 'Downloads & Naming',
-      icon: Download,
-      badge: peers.filter((p) => p.is_cooled_down).length || undefined,
-    },
-    { id: 'soulseek', label: 'Soulseek & Shares', icon: Server },
-    { id: 'remote', label: 'Phone & Remote', icon: Smartphone },
-    { id: 'system', label: 'Library & System', icon: HardDrive },
-    {
-      id: 'updates',
-      label: 'Updates & Help',
-      icon: HelpCircle,
-      badge: updateInfo?.available ? 1 : undefined,
-    },
-  ];
-
-  const handleNotificationToggle = async (checked: boolean) => {
-    setDesktopNotif(checked);
-    if (checked && typeof Notification !== 'undefined' && Notification.permission === 'default') {
-      try {
-        await Notification.requestPermission();
-      } catch {
-        // ignore permission failure in restricted webview
-      }
-    }
-    patchMut.mutate({ desktop_notifications_on_import: checked, _section: 'system' });
-  };
 
   return (
-    <div
-      onClick={inline ? undefined : closeSettings}
-      className={
-        inline
-          ? 'w-full'
-          : 'crate-backdrop-in fixed inset-0 z-[70] flex items-center justify-center overflow-hidden bg-black/65 p-3 sm:p-6'
-      }
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        style={inline ? { borderRadius: 'var(--r-xl)' } : undefined}
-        className={
-          inline
-            ? 'flex min-h-[calc(100vh-140px)] w-full flex-col overflow-hidden border border-hairline bg-rail'
-            : 'crate-modal-in flex max-h-full min-h-0 w-full max-w-4xl flex-col overflow-hidden rounded-[8px] border border-hairline-strong bg-rail shadow-2xl'
-        }
-      >
-        {/* Top bar */}
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-hairline px-5 py-3">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-7 w-7 items-center justify-center rounded-[6px] border border-hairline bg-desk text-ink-2">
-              <RotaryDialIcon className="h-3.5 w-3.5" />
-            </div>
-            <div>
-              <h2 className="pd-heading-sm text-ink">
-                Crate Settings
-              </h2>
-              <p className="text-[12px] text-muted">
-                Surface theme, transfers, Soulseek shares, remote pairing &amp; system
-              </p>
-            </div>
-          </div>
-
-          {!inline && (
-            <button
-              type="button"
-              onClick={closeSettings}
-              className="crate-press flex h-7 w-7 items-center justify-center rounded-[6px] text-ink-2 hover:bg-hover hover:text-ink"
-              aria-label="Close settings"
-            >
-              <X size={16} weight="regular" />
-            </button>
-          )}
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="pd-display-md text-[var(--pd-ink-1)]">Settings</h1>
+          <p className="pd-body-sm mt-1 text-[var(--pd-ink-2)]">
+            Toggles and selections save automatically. Text and path changes prompt before saving.
+          </p>
         </div>
+        {savedNotice && (
+          <Badge tone="ok" icon="check_circle">
+            Saved
+          </Badge>
+        )}
+      </div>
 
-        {/* Left Rail + Scrollable Panel */}
-        <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-          {/* Left Rail (horizontal chips on narrow screens) */}
-          <nav
-            aria-label="Settings sections"
-            className="flex shrink-0 gap-1 overflow-x-auto border-b border-hairline bg-canvas p-2.5 md:w-56 md:flex-col md:border-r md:border-b-0 md:p-3"
-          >
-            {navItems.map(({ id, label, icon: Icon, badge }) => {
-              const active = settingsTab === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setSettingsTab(id)}
-                  className={`crate-press flex h-[34px] shrink-0 items-center justify-between gap-2 rounded-[6px] border px-3 text-left text-[13px] font-medium transition-colors ${
-                    active
-                      ? 'border-accent/35 bg-accent/15 text-accent'
-                      : 'border-transparent text-ink-2 hover:bg-hover hover:text-ink'
-                  }`}
-                >
-                  <span className="flex items-center gap-2.5 whitespace-nowrap">
-                    <Icon size={16} weight={active ? 'fill' : 'regular'} className="shrink-0" />
-                    <span>{label}</span>
-                  </span>
-                  {badge ? (
-                    <span
-                      className={`rounded-[4px] px-1.5 py-0.5 font-mono-spec text-[10.5px] leading-none ${
-                        active
-                          ? 'bg-accent/20 text-accent'
-                          : 'bg-status-lossy/15 text-status-lossy'
-                      }`}
-                    >
-                      {badge}
-                    </span>
-                  ) : null}
-                </button>
-              );
-            })}
-          </nav>
+      {/* Left Category Rail + Spacious 20px-Rounded Section Cards */}
+      <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
+        <nav
+          aria-label="Settings categories"
+          className="flex shrink-0 gap-1 overflow-x-auto pb-1 lg:w-[228px] lg:flex-col lg:overflow-visible lg:pb-0"
+        >
+          {SETTINGS_CATEGORIES.map((cat) => {
+            const active = activeSection === cat.id;
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => setSettingsTab(cat.id)}
+                style={{
+                  height: 'var(--pd-h-md)',
+                  borderRadius: 'var(--r-pill)',
+                  backgroundColor: active
+                    ? 'color-mix(in srgb, var(--pd-accent) 14%, transparent)'
+                    : 'transparent',
+                  color: active ? 'var(--pd-accent)' : 'var(--pd-ink-2)',
+                }}
+                className="pd-press pd-body-sm flex shrink-0 items-center gap-3 px-4 font-medium transition-colors cursor-pointer hover:bg-[var(--pd-surface-2)] hover:text-[var(--pd-ink-1)]"
+              >
+                <Icon name={cat.icon} size={20} filled={active} />
+                <span className="truncate">{cat.label}</span>
+              </button>
+            );
+          })}
+        </nav>
 
-          {/* Content pane */}
-          <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6">
-            {/* 1. APPEARANCE */}
-            {settingsTab === 'appearance' && (
-              <div className="space-y-6">
+        <div className="min-w-0 flex-1 space-y-5">
+          {/* 1. APPEARANCE */}
+          {activeSection === 'appearance' && (
+            <>
+              <Card radius="xl" padding="lg" className="space-y-5">
                 <div>
-                  <h3 className="text-[14px] font-semibold text-ink">Surface Theme</h3>
-                  <p className="mt-0.5 text-[12px] text-ink-2">
-                    Calibrated surface layers, borders, and signal accent stored per device.
+                  <h2 className="pd-heading-sm text-[var(--pd-ink-1)]">Theme &amp; Dynamic Color</h2>
+                  <p className="pd-caption mt-0.5 text-[var(--pd-ink-2)]">
+                    Choose your base surface and optional album-art color harmonization.
                   </p>
-                  <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                    {SURFACE_THEMES.map((t) => {
-                      const active = theme === t.id;
-                      return (
-                        <button
-                          key={t.id}
-                          type="button"
-                          onClick={() => setTheme(t.id)}
-                          className={`crate-press flex flex-col rounded-[8px] border p-2.5 text-left transition-colors ${
-                            active
-                              ? 'border-accent bg-accent/10 ring-1 ring-accent/35'
-                              : 'border-hairline bg-desk hover:border-hairline-strong'
-                          }`}
-                        >
-                          {/* Miniature hardware chassis preview */}
-                          <div
-                            className="mb-2 flex h-11 w-full overflow-hidden rounded-[6px] border border-black/20"
-                            style={{ backgroundColor: t.canvas }}
-                          >
-                            <div
-                              className="h-full w-4 shrink-0"
-                              style={{ backgroundColor: t.rail }}
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  {SURFACE_THEMES.map((t) => {
+                    const selected = theme === t.id;
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => setTheme(t.id)}
+                        style={{
+                          borderRadius: 'var(--r-lg)',
+                          backgroundColor: 'var(--pd-surface-3)',
+                          border: selected
+                            ? '2px solid var(--pd-accent)'
+                            : '1px solid var(--pd-hairline)',
+                        }}
+                        className="pd-press flex flex-col gap-2.5 p-3.5 text-left cursor-pointer"
+                      >
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className="h-4 w-4 rounded-full border border-white/15"
+                              style={{ backgroundColor: t.canvas }}
                             />
-                            <div className="flex flex-1 flex-col justify-between p-1.5">
-                              <div
-                                className="h-1.5 w-8 rounded-[2px] opacity-80"
-                                style={{ backgroundColor: t.ink }}
-                              />
-                              <div className="flex items-center gap-1">
-                                <span
-                                  className="h-2.5 flex-1 rounded-[2px]"
-                                  style={{ backgroundColor: t.desk }}
-                                />
-                                <span
-                                  className="h-2.5 w-2.5 rounded-[2px]"
-                                  style={{ backgroundColor: t.accent }}
-                                />
-                              </div>
-                            </div>
+                            <span
+                              className="h-4 w-4 rounded-full border border-white/15"
+                              style={{ backgroundColor: t.desk }}
+                            />
+                            <span
+                              className="h-4 w-4 rounded-full"
+                              style={{ backgroundColor: t.accent }}
+                            />
                           </div>
-                          <p className="text-[12.5px] font-semibold text-ink">{t.label}</p>
-                          <p className="text-[11px] text-muted">{t.tagline}</p>
-                        </button>
-                      );
-                    })}
-                  </div>
+                          {selected && (
+                            <Icon name="check_circle" size={18} filled className="text-[var(--pd-accent)]" />
+                          )}
+                        </div>
+                        <div>
+                          <p className="pd-body-sm font-semibold text-[var(--pd-ink-1)]">{t.label}</p>
+                          <p className="pd-caption text-[var(--pd-ink-2)]">{t.tagline}</p>
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
 
-                <div>
-                  <h3 className="text-[14px] font-semibold text-ink">App Icon</h3>
-                  <p className="mt-0.5 text-[12px] text-ink-2">
-                    Updates the desktop window and system tray icon immediately.
-                  </p>
-                  <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                    {APP_ICON_OPTIONS.map((opt) => {
-                      const active = appIcon === opt.id;
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => {
-                            setAppIcon(opt.id);
-                            patchMut.mutate({ app_icon: opt.id, _section: 'appearance' });
-                          }}
-                          className={`crate-press flex flex-col items-center rounded-[8px] border p-2.5 text-center transition-colors ${
-                            active
-                              ? 'border-accent bg-accent/10 ring-1 ring-accent/35'
-                              : 'border-hairline bg-desk hover:border-hairline-strong'
-                          }`}
-                        >
-                          <img
-                            src={opt.src}
-                            alt={opt.label}
-                            className="mb-2 h-12 w-12 rounded-[6px] object-cover"
-                            draggable={false}
-                          />
-                          <p className="text-[12px] font-medium text-ink">{opt.label}</p>
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <p className="mt-2 text-[11px] text-muted">
-                    On Windows, updates the window, tray, taskbar button, and Start Menu shortcuts live; the static installer/exe icon stays on the default until a new build.
-                  </p>
-                </div>
-
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                   <div>
-                    <h3 className="text-[13.5px] font-semibold text-ink">UI Zoom</h3>
-                    <p className="mt-0.5 text-[12px] text-ink-2">
-                      Scales interface text &amp; spacing.
+                    <p className="pd-body-md font-medium text-[var(--pd-ink-1)]">Dynamic Color</p>
+                    <p className="pd-caption text-[var(--pd-ink-2)]">
+                      Harmonize accents or subtly tint surfaces from active album artwork.
                     </p>
-                    <div className="mt-2">
-                      <SegmentedControl<`${UiZoom}`>
-                        size="sm"
-                        value={`${uiZoom}` as `${UiZoom}`}
-                        onChange={(v) => setUiZoom(Number(v) as UiZoom)}
-                        options={UI_ZOOM_STEPS.map((step) => ({
-                          value: `${step}` as `${UiZoom}`,
-                          label: `${step}%`,
-                        }))}
-                      />
-                    </div>
                   </div>
-
-                  <div>
-                    <h3 className="text-[13.5px] font-semibold text-ink">UI Density</h3>
-                    <p className="mt-0.5 text-[12px] text-ink-2">Tightens track rows &amp; lists.</p>
-                    <div className="mt-2">
-                      <SegmentedControl<UiDensity>
-                        size="sm"
-                        value={uiDensity}
-                        onChange={setUiDensity}
-                        options={[
-                          { value: 'comfortable', label: 'Comfortable' },
-                          { value: 'compact', label: 'Compact' },
-                        ]}
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div>
-                    <h3 className="text-[13.5px] font-semibold text-ink">Card Size</h3>
-                    <div className="mt-2">
-                      <SegmentedControl<CardSize>
-                        size="sm"
-                        value={cardSize}
-                        onChange={setCardSize}
-                        options={[
-                          { value: 'compact', label: 'Compact' },
-                          { value: 'comfortable', label: 'Medium' },
-                          { value: 'large', label: 'Large' },
-                        ]}
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <h3 className="text-[13.5px] font-semibold text-ink">Default Shelf View</h3>
-                    <div className="mt-2">
-                      <SegmentedControl<ShelfViewMode>
-                        size="sm"
-                        value={defaultShelfView}
-                        onChange={setDefaultShelfView}
-                        options={[
-                          { value: 'albums', label: 'Albums' },
-                          { value: 'artists', label: 'Artists' },
-                        ]}
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="space-y-2.5">
-                  {isTauriDesktop() && (
-                    <ToggleRow
-                      label="Custom Titlebar"
-                      description="Use Crate's frameless studio titlebar instead of the native OS window bar."
-                      checked={customTitlebar}
-                      onChange={(checked) => {
-                        setCustomTitlebar(checked);
-                        (
-                          window as unknown as { __CRATE_CUSTOM_TITLEBAR__?: boolean }
-                        ).__CRATE_CUSTOM_TITLEBAR__ = checked;
-                        patchMut.mutate({ custom_titlebar: checked, _section: 'appearance' });
-                      }}
-                    />
-                  )}
-                  <ToggleRow
-                    label="Reduce Motion"
-                    description="Disable view transitions and skeleton shimmer."
-                    checked={reduceMotion}
-                    onChange={setReduceMotion}
+                  <Segmented<PdDynamicColorMode>
+                    size="md"
+                    value={dynamicColorMode}
+                    onChange={setDynamicColorMode}
+                    options={[
+                      { value: 'off', label: 'Off' },
+                      { value: 'accent', label: 'Accent Only' },
+                      { value: 'full-tint', label: 'Full Tint' },
+                    ]}
                   />
                 </div>
+              </Card>
+
+              <Card radius="xl" padding="lg" className="space-y-5">
+                <div>
+                  <h2 className="pd-heading-sm text-[var(--pd-ink-1)]">App Icon</h2>
+                  <p className="pd-caption mt-0.5 text-[var(--pd-ink-2)]">
+                    Updates the desktop window, taskbar, tray, and Windows Start Menu shortcut live.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  {APP_ICON_OPTIONS.map((opt) => {
+                    const selected = appIcon === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          setAppIcon(opt.id);
+                          patchMut.mutate({ app_icon: opt.id, _section: 'appearance' });
+                        }}
+                        style={{
+                          borderRadius: 'var(--r-lg)',
+                          backgroundColor: 'var(--pd-surface-3)',
+                          border: selected
+                            ? '2px solid var(--pd-accent)'
+                            : '1px solid var(--pd-hairline)',
+                        }}
+                        className="pd-press flex flex-col items-center gap-2.5 p-3.5 text-center cursor-pointer"
+                      >
+                        <img
+                          src={opt.src}
+                          alt={opt.label}
+                          className="h-12 w-12 rounded-xl object-contain"
+                        />
+                        <span className="pd-caption font-medium text-[var(--pd-ink-1)]">
+                          {opt.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </Card>
+
+              <Card radius="xl" padding="lg" className="space-y-4">
+                <h2 className="pd-heading-sm text-[var(--pd-ink-1)]">Interface &amp; Accessibility</h2>
+
+                <div className="divide-y divide-[var(--pd-hairline)]">
+                  {isTauriDesktop() && (
+                    <div className="py-2">
+                      <ToggleRow
+                        title="Custom Titlebar"
+                        description="Use Crate's integrated top strip and window controls instead of the OS frame."
+                        checked={customTitlebar}
+                        onChange={(v) => {
+                          setCustomTitlebar(v);
+                          patchMut.mutate({ custom_titlebar: v, _section: 'appearance' });
+                        }}
+                      />
+                    </div>
+                  )}
+                  <div className="py-2">
+                    <ToggleRow
+                      title="Studio Telemetry"
+                      description="Reveal inline audio specs (24/96, 320k), peer usernames, and live sidebar speeds. Shortcut: Shift+I."
+                      checked={studioTelemetry}
+                      onChange={setStudioTelemetry}
+                    />
+                  </div>
+                  <div className="py-2">
+                    <ToggleRow
+                      title="Reduce Motion"
+                      description="Replace spring transitions with subtle opacity fades."
+                      checked={reduceMotion}
+                      onChange={setReduceMotion}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 pt-2 sm:grid-cols-3">
+                  <div>
+                    <p className="pd-caption mb-1.5 text-[var(--pd-ink-2)]">Interface Zoom</p>
+                    <Select
+                      size="md"
+                      value={String(uiZoom)}
+                      onChange={(v) => setUiZoom(Number(v) as UiZoom)}
+                      options={UI_ZOOM_STEPS.map((z) => ({ value: String(z), label: `${z}%` }))}
+                    />
+                  </div>
+                  <div>
+                    <p className="pd-caption mb-1.5 text-[var(--pd-ink-2)]">Album Grid Density</p>
+                    <Select
+                      size="md"
+                      value={cardSize}
+                      onChange={(v) => setCardSize(v as CardSize)}
+                      options={[
+                        { value: 'compact', label: 'Compact' },
+                        { value: 'comfortable', label: 'Comfortable' },
+                        { value: 'large', label: 'Large' },
+                      ]}
+                    />
+                  </div>
+                  <div>
+                    <p className="pd-caption mb-1.5 text-[var(--pd-ink-2)]">Default Library View</p>
+                    <Select
+                      size="md"
+                      value={defaultShelfView}
+                      onChange={(v) => setDefaultShelfView(v as ShelfViewMode)}
+                      options={[
+                        { value: 'albums', label: 'Albums' },
+                        { value: 'artists', label: 'Artists' },
+                      ]}
+                    />
+                  </div>
+                </div>
+              </Card>
+            </>
+          )}
+
+          {/* 2. SIDEBAR & NAVIGATION */}
+          {activeSection === 'sidebar' && (
+            <Card radius="xl" padding="lg" className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="pd-heading-sm text-[var(--pd-ink-1)]">Sidebar Customization</h2>
+                  <p className="pd-caption mt-0.5 text-[var(--pd-ink-2)]">
+                    Toggle visibility and reorder navigation items. Changes apply immediately.
+                  </p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  icon="restart_alt"
+                  onClick={resetSidebarCustomization}
+                >
+                  Reset Default Order
+                </Button>
               </div>
-            )}
 
-            {/* 2. DOWNLOADS & NAMING */}
-            {settingsTab === 'downloads' && (
-              <div className="space-y-6">
-                <div className="grid items-end gap-4 sm:grid-cols-3">
+              <div className="divide-y divide-[var(--pd-hairline)]">
+                {sidebarOrder.map((id, idx) => {
+                  const info = SIDEBAR_LABELS[id];
+                  const visible = id === 'home' || !sidebarHidden.includes(id);
+                  return (
+                    <div
+                      key={id}
+                      className="flex items-center justify-between gap-4 py-3"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <div
+                          style={{
+                            backgroundColor: 'var(--pd-surface-3)',
+                            borderRadius: 'var(--r-sm)',
+                          }}
+                          className="flex h-9 w-9 shrink-0 items-center justify-center text-[var(--pd-ink-2)]"
+                        >
+                          <Icon name={info.icon} size={20} filled={visible} />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="pd-body-md font-medium text-[var(--pd-ink-1)]">
+                            {info.label}
+                          </p>
+                          <p className="pd-caption truncate text-[var(--pd-ink-2)]">{info.desc}</p>
+                        </div>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-2">
+                        <IconButton
+                          size="sm"
+                          variant="ghost"
+                          icon="arrow_upward"
+                          label={`Move ${info.label} up`}
+                          disabled={idx === 0}
+                          onClick={() => moveSidebarItem(id, -1)}
+                        />
+                        <IconButton
+                          size="sm"
+                          variant="ghost"
+                          icon="arrow_downward"
+                          label={`Move ${info.label} down`}
+                          disabled={idx === sidebarOrder.length - 1}
+                          onClick={() => moveSidebarItem(id, 1)}
+                        />
+                        <Toggle
+                          checked={visible}
+                          disabled={id === 'home'}
+                          onChange={(next) => setSidebarItemVisible(id, next)}
+                          aria-label={`Show ${info.label} in sidebar`}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </Card>
+          )}
+
+          {/* 3. LIBRARY & FOLDERS */}
+          {activeSection === 'library' && (
+            <>
+              <Card radius="xl" padding="lg" className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h3 className="text-[13.5px] font-semibold text-ink">Concurrent Transfers</h3>
-                    <p className="mt-0.5 text-[12px] text-ink-2">Parallel peer slots (1–4).</p>
-                    <div className="mt-2.5">
-                      <SegmentedControl<'1' | '2' | '3' | '4'>
+                    <h2 className="pd-heading-sm text-[var(--pd-ink-1)]">Music Library Folder</h2>
+                    <p className="pd-caption mt-0.5 text-[var(--pd-ink-2)]">
+                      Root directory scanned by Crate and shared with Soulseek.
+                    </p>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    icon="refresh"
+                    loading={scanMut.isPending}
+                    onClick={() => scanMut.mutate()}
+                  >
+                    Rescan Disk
+                  </Button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="min-w-[240px] flex-1">
+                    <Input
+                      size="md"
+                      value={libraryPath}
+                      onChange={(e) => setLibraryPath(e.target.value)}
+                      placeholder="C:\Users\you\Music"
+                      className="font-mono text-[13px]"
+                    />
+                  </div>
+                  <Button
+                    size="md"
+                    variant="secondary"
+                    icon="folder_open"
+                    loading={pickFolderMut.isPending}
+                    onClick={() => pickFolderMut.mutate()}
+                  >
+                    Browse
+                  </Button>
+                </div>
+
+                {libraryPathDirty && (
+                  <div
+                    style={{
+                      borderRadius: 'var(--r-md)',
+                      backgroundColor: 'var(--pd-surface-3)',
+                    }}
+                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5"
+                  >
+                    <span className="pd-body-sm text-[var(--pd-ink-1)]">
+                      Unsaved library path change
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <Button
                         size="sm"
-                        className="h-10"
-                        value={String(Math.min(4, Math.max(1, maxConcurrent))) as '1' | '2' | '3' | '4'}
-                        onChange={(v) => setMaxConcurrent(Number(v))}
-                        options={[
-                          { value: '1', label: '1' },
-                          { value: '2', label: '2' },
-                          { value: '3', label: '3' },
-                          { value: '4', label: '4' },
-                        ]}
-                      />
+                        variant="ghost"
+                        onClick={() => setLibraryPath(settings?.library_path ?? '')}
+                      >
+                        Discard
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        icon="save"
+                        loading={patchMut.isPending}
+                        onClick={() =>
+                          patchMut.mutate({ library_path: libraryPath.trim(), _section: 'library' })
+                        }
+                      >
+                        Save Path
+                      </Button>
                     </div>
                   </div>
+                )}
+              </Card>
 
-                  <label className="block">
-                    <span className="block text-[13.5px] font-semibold text-ink">
-                      Min Peer Speed (KB/s)
-                    </span>
-                    <span className="mt-0.5 block text-[12px] text-ink-2">
-                      0 = allow any speed
-                    </span>
-                    <input
+              <Card radius="xl" padding="lg" className="space-y-4">
+                <div>
+                  <h2 className="pd-heading-sm text-[var(--pd-ink-1)]">Local-Only Ignored Folders</h2>
+                  <p className="pd-caption mt-0.5 text-[var(--pd-ink-2)]">
+                    Subfolders excluded from missing-track and upgrade hunts (e.g. voice memos, DJ edits).
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="min-w-[200px] flex-1">
+                    <Input
+                      size="md"
+                      value={newLocalOnlyInput}
+                      onChange={(e) => setNewLocalOnlyInput(e.target.value)}
+                      placeholder="Folder name (e.g. Demos, Podcasts)"
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && newLocalOnlyInput.trim()) {
+                          const next = Array.from(
+                            new Set([...localOnlyFolders, newLocalOnlyInput.trim()]),
+                          );
+                          setLocalOnlyFolders(next);
+                          setNewLocalOnlyInput('');
+                          patchMut.mutate({ local_only_folders: next, _section: 'library' });
+                        }
+                      }}
+                    />
+                  </div>
+                  <Button
+                    size="md"
+                    variant="secondary"
+                    icon="add"
+                    disabled={!newLocalOnlyInput.trim()}
+                    onClick={() => {
+                      const next = Array.from(
+                        new Set([...localOnlyFolders, newLocalOnlyInput.trim()]),
+                      );
+                      setLocalOnlyFolders(next);
+                      setNewLocalOnlyInput('');
+                      patchMut.mutate({ local_only_folders: next, _section: 'library' });
+                    }}
+                  >
+                    Add Folder
+                  </Button>
+                </div>
+
+                {localOnlyFolders.length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {localOnlyFolders.map((dir) => (
+                      <div
+                        key={dir}
+                        style={{
+                          borderRadius: 'var(--r-pill)',
+                          backgroundColor: 'var(--pd-surface-3)',
+                        }}
+                        className="inline-flex h-8 items-center gap-1.5 pl-3 pr-1 text-[var(--pd-ink-1)]"
+                      >
+                        <span className="pd-caption font-medium">{dir}</span>
+                        <IconButton
+                          size="sm"
+                          variant="ghost"
+                          pill
+                          icon="close"
+                          label={`Remove ${dir}`}
+                          onClick={() => {
+                            const next = localOnlyFolders.filter((d) => d !== dir);
+                            setLocalOnlyFolders(next);
+                            patchMut.mutate({ local_only_folders: next, _section: 'library' });
+                          }}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </Card>
+
+              <Card radius="xl" padding="lg" className="space-y-3">
+                <h2 className="pd-heading-sm text-[var(--pd-ink-1)]">Desktop &amp; Maintenance</h2>
+                <div className="divide-y divide-[var(--pd-hairline)]">
+                  <div className="py-2">
+                    <ToggleRow
+                      title="Fetch Synced Lyrics on Import"
+                      description="Automatically save .lrc lyrics alongside imported lossless tracks."
+                      checked={fetchLyricsOnImport}
+                      onChange={(v) => {
+                        setFetchLyricsOnImport(v);
+                        patchMut.mutate({ fetch_lyrics_on_import: v, _section: 'library' });
+                      }}
+                    />
+                  </div>
+                  <div className="py-2">
+                    <ToggleRow
+                      title="Launch Crate at Startup"
+                      description="Start in the background when you sign in to Windows."
+                      checked={launchAtStartup}
+                      onChange={(v) => {
+                        setLaunchAtStartup(v);
+                        patchMut.mutate({ launch_at_startup: v, _section: 'library' });
+                      }}
+                    />
+                  </div>
+                  <div className="py-2">
+                    <ToggleRow
+                      title="Minimize to System Tray on Close"
+                      description="Keep downloads running quietly in the tray when closing the window."
+                      checked={minimizeToTray}
+                      onChange={(v) => {
+                        setMinimizeToTray(v);
+                        patchMut.mutate({ minimize_to_tray_on_close: v, _section: 'library' });
+                      }}
+                    />
+                  </div>
+                  <div className="py-2">
+                    <ToggleRow
+                      title="Desktop Notifications on Import"
+                      description="Show a subtle OS toast when a track or album finishes importing."
+                      checked={desktopNotif}
+                      onChange={(v) => {
+                        setDesktopNotif(v);
+                        patchMut.mutate({
+                          desktop_notifications_on_import: v,
+                          _section: 'library',
+                        });
+                      }}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                  <div>
+                    <p className="pd-body-sm font-medium text-[var(--pd-ink-1)]">Staging Cache</p>
+                    <p className="pd-caption text-[var(--pd-ink-2)]">
+                      {stagingNotice ?? 'Clear leftover temporary files from cancelled transfers.'}
+                    </p>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    icon="cleaning_services"
+                    loading={cleanupStagingMut.isPending}
+                    onClick={() => cleanupStagingMut.mutate()}
+                  >
+                    Clean Staging
+                  </Button>
+                </div>
+              </Card>
+            </>
+          )}
+
+          {/* 4. DOWNLOADS & SOULSEEK */}
+          {activeSection === 'downloads' && (
+            <>
+              <Card radius="xl" padding="lg" className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <h2 className="pd-heading-sm text-[var(--pd-ink-1)]">Soulseek Connection</h2>
+                    <Badge
+                      tone={
+                        slskd?.logged_in
+                          ? 'ok'
+                          : slskd?.paused_by_user
+                            ? 'warn'
+                            : slskd?.error
+                              ? 'err'
+                              : 'neutral'
+                      }
+                    >
+                      {slskd?.logged_in
+                        ? 'Online'
+                        : slskd?.paused_by_user
+                          ? 'Paused'
+                          : slskd?.error
+                            ? 'Error'
+                            : 'Offline'}
+                    </Badge>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    icon={slskd?.paused_by_user ? 'play_arrow' : 'pause'}
+                    loading={pauseMut.isPending}
+                    onClick={() => pauseMut.mutate()}
+                  >
+                    {slskd?.paused_by_user ? 'Resume Soulseek' : 'Pause for Nicotine+'}
+                  </Button>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div>
+                    <p className="pd-caption mb-1.5 text-[var(--pd-ink-2)]">Soulseek Username</p>
+                    <Input
+                      size="md"
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value)}
+                      placeholder="username"
+                    />
+                  </div>
+                  <div>
+                    <p className="pd-caption mb-1.5 text-[var(--pd-ink-2)]">
+                      Password (leave blank to keep)
+                    </p>
+                    <Input
+                      size="md"
+                      type="password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="••••••••"
+                    />
+                  </div>
+                  <div>
+                    <p className="pd-caption mb-1.5 text-[var(--pd-ink-2)]">Listen Port</p>
+                    <Input
+                      size="md"
                       type="number"
-                      min={0}
-                      step={50}
-                      value={minSpeedKbps}
-                      onChange={(e) => setMinSpeedKbps(Math.max(0, Number(e.target.value) || 0))}
-                      className="mt-2.5 h-10 w-full rounded-xl border border-hairline bg-canvas px-3 font-mono-spec text-[13px] text-ink focus:border-accent/50 focus:outline-none"
+                      value={String(listenPort)}
+                      onChange={(e) => setListenPort(Number(e.target.value) || 50300)}
                     />
-                  </label>
-
-                  <div>
-                    <h3 className="text-[13.5px] font-semibold text-ink">Auto-Clear Done</h3>
-                    <p className="mt-0.5 text-[12px] text-ink-2">Prune completed Deck rows.</p>
-                    <div className="mt-2.5">
-                      <SelectDropdown<number>
-                        ariaLabel="Auto-clear completed downloads"
-                        value={autoClearMins}
-                        onChange={setAutoClearMins}
-                        options={AUTO_CLEAR_OPTIONS}
-                      />
-                    </div>
                   </div>
                 </div>
 
-                {/* Quality & Selection Preferences */}
-                <div className="space-y-4">
-                  <div className="grid gap-2.5 sm:grid-cols-2">
-                    <ToggleRow
-                      label="Prefer 24-Bit Hi-Res"
-                      description="Target 24/96 studio masters when the swarm offers them."
-                      checked={preferHires}
-                      onChange={setPreferHires}
-                    />
-                    <ToggleRow
-                      label="Allow Lossy Fallback"
-                      description="Grab 320k MP3 when no lossless FLAC copy exists."
-                      checked={allowLossy}
-                      onChange={setAllowLossy}
-                    />
-                    <ToggleRow
-                      label="Ask Source on Grab"
-                      description="Open Pick Source instead of auto-selecting a peer."
-                      checked={manualSource}
-                      onChange={setManualSource}
+                {soulseekCredsDirty && (
+                  <div
+                    style={{
+                      borderRadius: 'var(--r-md)',
+                      backgroundColor: 'var(--pd-surface-3)',
+                    }}
+                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5"
+                  >
+                    <span className="pd-body-sm text-[var(--pd-ink-1)]">
+                      Unsaved Soulseek connection changes
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          setUsername(settings?.soulseek_username ?? '');
+                          setPassword('');
+                          setListenPort(settings?.listen_port ?? 50300);
+                        }}
+                      >
+                        Discard
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        icon="save"
+                        loading={patchMut.isPending}
+                        onClick={() =>
+                          patchMut.mutate({
+                            soulseek_username: username.trim(),
+                            ...(password ? { soulseek_password: password } : {}),
+                            listen_port: listenPort,
+                            _section: 'downloads',
+                          })
+                        }
+                      >
+                        Save &amp; Reconnect
+                      </Button>
+                    </div>
+                  </div>
+                )}
+
+                <div className="pt-1">
+                  <ToggleRow
+                    title="UPnP Automatic Port Forwarding"
+                    description="Open your Soulseek listen port automatically on supported routers."
+                    checked={upnp}
+                    onChange={(v) => {
+                      setUpnp(v);
+                      patchMut.mutate({ upnp_enabled: v, _section: 'downloads' });
+                    }}
+                  />
+                </div>
+              </Card>
+
+              <Card radius="xl" padding="lg" className="space-y-4">
+                <h2 className="pd-heading-sm text-[var(--pd-ink-1)]">Queue &amp; Naming</h2>
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                  <div>
+                    <p className="pd-caption mb-1.5 text-[var(--pd-ink-2)]">
+                      Max Concurrent Downloads
+                    </p>
+                    <Select
+                      size="md"
+                      value={String(maxConcurrent)}
+                      onChange={(v) => {
+                        const n = Number(v);
+                        setMaxConcurrent(n);
+                        patchMut.mutate({ max_concurrent_downloads: n, _section: 'downloads' });
+                      }}
+                      options={[1, 2, 3, 4, 5, 6].map((n) => ({
+                        value: String(n),
+                        label: `${n} simultaneous`,
+                      }))}
                     />
                   </div>
-
                   <div>
-                    <h3 className="text-[13.5px] font-semibold text-ink">Spectral Forensics Policy</h3>
-                    <p className="mt-0.5 text-[12px] text-ink-2">
-                      Smart mode accepts ~19.8 kHz FLAC masters with valid MD5 or peer consensus while blocking 128k transcodes and fake 24-bit upsamples.
+                    <p className="pd-caption mb-1.5 text-[var(--pd-ink-2)]">Min Peer Speed</p>
+                    <Select
+                      size="md"
+                      value={String(minSpeedKbps)}
+                      onChange={(v) => {
+                        const n = Number(v);
+                        setMinSpeedKbps(n);
+                        patchMut.mutate({ min_peer_speed_kbps: n, _section: 'downloads' });
+                      }}
+                      options={[
+                        { value: '0', label: 'No minimum' },
+                        { value: '100', label: '100 KB/s+' },
+                        { value: '250', label: '250 KB/s+' },
+                        { value: '500', label: '500 KB/s+' },
+                        { value: '1000', label: '1 MB/s+' },
+                      ]}
+                    />
+                  </div>
+                  <div>
+                    <p className="pd-caption mb-1.5 text-[var(--pd-ink-2)]">
+                      Auto-Clear Completed
                     </p>
-                    <div className="mt-2">
-                      <SegmentedControl<'smart' | 'strict'>
-                        value={forensicsMode}
-                        onChange={setForensicsMode}
-                        options={[
-                          { value: 'smart', label: 'Smart (Recommended)' },
-                          { value: 'strict', label: 'Strict (Pause ~19.8k)' },
-                        ]}
-                      />
-                    </div>
+                    <Select
+                      size="md"
+                      value={String(autoClearMins)}
+                      onChange={(v) => {
+                        const n = Number(v);
+                        setAutoClearMins(n);
+                        patchMut.mutate({ auto_clear_completed_mins: n, _section: 'downloads' });
+                      }}
+                      options={AUTO_CLEAR_OPTIONS}
+                    />
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-hairline bg-desk/50 p-4 space-y-3">
-                  <div>
-                    <h3 className="text-[14px] font-semibold text-ink">Imported Filename Template</h3>
-                    <p className="mt-0.5 text-[12px] text-ink-2">
-                      Tokens: <span className="font-mono-spec text-ink">{'{track}'}</span>,{' '}
-                      <span className="font-mono-spec text-ink">{'{title}'}</span>,{' '}
-                      <span className="font-mono-spec text-ink">{'{artist}'}</span>,{' '}
-                      <span className="font-mono-spec text-ink">{'{album}'}</span>
-                    </p>
+                <div className="space-y-2 pt-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="pd-caption text-[var(--pd-ink-2)]">Filename Template</p>
+                    <span className="pd-caption text-[var(--pd-ink-3)]">
+                      Preview: {renderTemplatePreview(filenameTemplate)}
+                    </span>
                   </div>
-
+                  <Input
+                    size="md"
+                    value={filenameTemplate}
+                    onChange={(e) => setFilenameTemplate(e.target.value)}
+                    placeholder="{track} - {title}"
+                  />
                   <div className="flex flex-wrap gap-1.5">
                     {FILENAME_PRESETS.map((p) => (
-                      <button
+                      <Button
                         key={p.value}
-                        type="button"
+                        size="sm"
+                        variant={filenameTemplate === p.value ? 'secondary' : 'ghost'}
                         onClick={() => setFilenameTemplate(p.value)}
-                        className={`crate-press rounded-lg border px-2.5 py-1 text-[12px] ${
-                          filenameTemplate === p.value
-                            ? 'border-accent/40 bg-accent/12 font-medium text-accent'
-                            : 'border-hairline bg-rail text-ink-2 hover:text-ink'
-                        }`}
                       >
                         {p.label}
-                      </button>
+                      </Button>
                     ))}
                   </div>
 
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    <input
-                      value={filenameTemplate}
-                      onChange={(e) => setFilenameTemplate(e.target.value)}
-                      placeholder="{track} - {title}"
-                      className="h-10 rounded-xl border border-hairline bg-canvas px-3.5 font-mono-spec text-[13px] text-ink focus:border-accent/50 focus:outline-none"
-                    />
+                  {filenameDirty && (
                     <div
-                      aria-label="Filename template preview"
-                      className="flex h-10 items-center gap-2 rounded-xl border border-dashed border-hairline bg-rail/55 px-3.5 select-all"
+                      style={{
+                        borderRadius: 'var(--r-md)',
+                        backgroundColor: 'var(--pd-surface-3)',
+                      }}
+                      className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5"
                     >
-                      <span className="shrink-0 font-mono-spec text-[10.5px] uppercase tracking-wider text-muted">
-                        Preview
+                      <span className="pd-body-sm text-[var(--pd-ink-1)]">
+                        Unsaved filename template
                       </span>
-                      <span className="truncate font-mono-spec text-[12.5px] text-ink-2">
-                        {renderTemplatePreview(filenameTemplate)}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-end gap-3">
-                  {savedNotice === 'downloads' && (
-                    <span className="inline-flex items-center gap-1 text-[12.5px] text-status-verified">
-                      <Check className="h-3.5 w-3.5" /> Saved download settings
-                    </span>
-                  )}
-                  <button
-                    type="button"
-                    disabled={patchMut.isPending || !downloadsDirty}
-                    onClick={() =>
-                      patchMut.mutate({
-                        max_concurrent_downloads: maxConcurrent,
-                        min_peer_speed_kbps: minSpeedKbps,
-                        auto_clear_completed_mins: autoClearMins,
-                        filename_template: filenameTemplate.trim() || '{track} - {title}',
-                        prefer_hires_24bit: preferHires,
-                        allow_lossy_fallback: allowLossy,
-                        manual_source_selection: manualSource,
-                        forensics_mode: forensicsMode,
-                        _section: 'downloads',
-                      })
-                    }
-                    className={`crate-press inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-[13px] font-medium transition-colors ${
-                      downloadsDirty
-                        ? 'bg-accent text-accent-ink hover:bg-accent/90 disabled:opacity-60'
-                        : 'cursor-not-allowed border border-hairline bg-desk text-muted'
-                    }`}
-                  >
-                    <Save className="h-3.5 w-3.5" />
-                    Save Transfers &amp; Naming
-                  </button>
-                </div>
-
-                {/* Blocked / Cooled-down Peers Manager */}
-                <div className="border-t border-hairline pt-5 space-y-3">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <h3 className="flex items-center gap-1.5 text-[14px] font-semibold text-ink">
-                        <ShieldAlert className="h-4 w-4 text-status-lossy" />
-                        Cooled-Down &amp; Flagged Peers ({historyPeers.length})
-                      </h3>
-                      <p className="text-[12px] text-ink-2">
-                        Peers placed on 30-minute cooldown after rejections, stalls, or bad DSP.
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      {(peerFilter === 'cooldown' ? activeCooldownPeers.length : historyPeers.length) > 0 && (
-                        <button
-                          type="button"
-                          disabled={resetAllPeersMut.isPending}
+                      <div className="flex items-center gap-2">
+                        <Button
+                          size="sm"
+                          variant="ghost"
                           onClick={() =>
-                            resetAllPeersMut.mutate(peerFilter === 'cooldown' ? 'cooldown' : 'all')
+                            setFilenameTemplate(settings?.filename_template || '{track} - {title}')
                           }
-                          className="crate-press inline-flex items-center gap-1 rounded-lg border border-status-warn/30 bg-status-warn/10 px-2.5 py-1 text-[12px] font-medium text-status-warn hover:bg-status-warn/18 disabled:opacity-50"
                         >
-                          <RotateCcw className="h-3 w-3" />
-                          {peerFilter === 'cooldown' ? 'Unblock All' : 'Reset All'}
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => void refetchPeers()}
-                        className="crate-press inline-flex items-center gap-1 rounded-lg border border-hairline bg-desk px-2.5 py-1 text-[12px] text-ink-2 hover:text-ink"
-                      >
-                        <RefreshCw className="h-3 w-3" />
-                        Refresh
-                      </button>
+                          Discard
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          icon="save"
+                          loading={patchMut.isPending}
+                          onClick={() =>
+                            patchMut.mutate({
+                              filename_template: filenameTemplate.trim() || '{track} - {title}',
+                              _section: 'downloads',
+                            })
+                          }
+                        >
+                          Save Template
+                        </Button>
+                      </div>
                     </div>
-                  </div>
+                  )}
+                </div>
+              </Card>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2.5">
-                    <SegmentedControl<'cooldown' | 'history'>
+              <Card radius="xl" padding="lg" className="space-y-4">
+                <div>
+                  <h2 className="pd-heading-sm text-[var(--pd-ink-1)]">Excluded Share Folders</h2>
+                  <p className="pd-caption mt-0.5 text-[var(--pd-ink-2)]">
+                    Subfolders kept private from Soulseek uploads.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="min-w-[200px] flex-1">
+                    <Input
+                      size="md"
+                      value={newShareInput}
+                      onChange={(e) => setNewShareInput(e.target.value)}
+                      placeholder="Folder name to exclude from sharing"
+                    />
+                  </div>
+                  <Button
+                    size="md"
+                    variant="secondary"
+                    icon="add"
+                    disabled={!newShareInput.trim()}
+                    onClick={() => {
+                      const next = Array.from(new Set([...excludedShares, newShareInput.trim()]));
+                      setExcludedShares(next);
+                      setNewShareInput('');
+                      patchMut.mutate({ excluded_share_dirs: next, _section: 'downloads' });
+                    }}
+                  >
+                    Exclude
+                  </Button>
+                </div>
+                {excludedShares.length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {excludedShares.map((dir) => (
+                      <div
+                        key={dir}
+                        style={{
+                          borderRadius: 'var(--r-pill)',
+                          backgroundColor: 'var(--pd-surface-3)',
+                        }}
+                        className="inline-flex h-8 items-center gap-1.5 pl-3 pr-1 text-[var(--pd-ink-1)]"
+                      >
+                        <span className="pd-caption font-medium">{dir}</span>
+                        <IconButton
+                          size="sm"
+                          variant="ghost"
+                          pill
+                          icon="close"
+                          label={`Remove ${dir}`}
+                          onClick={() => {
+                            const next = excludedShares.filter((d) => d !== dir);
+                            setExcludedShares(next);
+                            patchMut.mutate({ excluded_share_dirs: next, _section: 'downloads' });
+                          }}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </Card>
+
+              {/* Peer Cooldown Table (tucked neatly at bottom) */}
+              <Card radius="xl" padding="lg" className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="pd-heading-sm text-[var(--pd-ink-1)]">Peer Reputation</h2>
+                    <p className="pd-caption mt-0.5 text-[var(--pd-ink-2)]">
+                      Peers automatically cooled down after stalls, rejections, or failed FFT checks.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Segmented<'cooldown' | 'history'>
                       size="sm"
                       value={peerFilter}
                       onChange={setPeerFilter}
                       options={[
-                        {
-                          value: 'cooldown',
-                          label: 'Active Cooldown',
-                          badge: activeCooldownPeers.length,
-                        },
-                        {
-                          value: 'history',
-                          label: 'History',
-                          badge: historyPeers.length,
-                        },
+                        { value: 'cooldown', label: 'Cooled Down', badge: activeCooldownPeers.length },
+                        { value: 'history', label: 'All Flagged', badge: historyPeers.length },
                       ]}
                     />
-
-                    <div className="relative min-w-[180px] flex-1 sm:max-w-[240px]">
-                      <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
-                      <input
-                        value={peerSearch}
-                        onChange={(e) => setPeerSearch(e.target.value)}
-                        placeholder="Search peers…"
-                        className="h-9 w-full rounded-xl border border-hairline bg-canvas pr-7 pl-8 text-[12.5px] text-ink placeholder:text-muted focus:border-accent/50 focus:outline-none"
-                      />
-                      {peerSearch && (
-                        <button
-                          type="button"
-                          onClick={() => setPeerSearch('')}
-                          aria-label="Clear peer search"
-                          className="absolute top-1/2 right-2 -translate-y-1/2 text-muted hover:text-ink"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {visiblePeers.length === 0 ? (
-                    <p className="rounded-xl border border-hairline bg-desk/40 px-4 py-3 text-[12.5px] text-muted">
-                      {peerSearch.trim()
-                        ? `No peers matching "${peerSearch.trim()}".`
-                        : peerFilter === 'cooldown'
-                          ? 'No peers are currently on active cooldown.'
-                          : 'No cooled-down or flagged peers recorded right now.'}
-                    </p>
-                  ) : (
-                    <div className="max-h-56 divide-y divide-hairline overflow-y-auto rounded-xl border border-hairline bg-desk/50">
-                      {visiblePeers.map((peer) => (
-                        <div
-                          key={peer.username}
-                          className="flex items-center justify-between gap-3 px-3.5 py-2.5"
-                        >
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2">
-                              <span className="truncate font-mono-spec text-[12.5px] font-medium text-ink">
-                                {peer.username}
-                              </span>
-                              {peer.is_cooled_down && (
-                                <span className="rounded border border-status-warn/30 bg-status-warn/10 px-1.5 py-0.5 text-[10.5px] font-medium text-status-warn">
-                                  Cooldown
-                                </span>
-                              )}
-                            </div>
-                            <p className="mt-0.5 font-mono-spec text-[11px] text-muted">
-                              ok:{peer.completed_count} · rej:{peer.reject_count} · stall:{peer.stall_count} · fake:{peer.fake_count}
-                              {peer.avg_speed_bps > 0 ? ` · ${formatSpeed(peer.avg_speed_bps)}` : ''}
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            disabled={unblockPeerMut.isPending}
-                            onClick={() => unblockPeerMut.mutate(peer.username)}
-                            className="crate-press inline-flex shrink-0 items-center gap-1 rounded-lg border border-hairline bg-rail px-2.5 py-1 text-[12px] font-medium text-ink hover:bg-hover"
-                          >
-                            <RotateCcw className="h-3 w-3" />
-                            Unblock
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* 3. SOULSEEK & SHARES */}
-            {settingsTab === 'soulseek' && (
-              <div className="space-y-5">
-                {/* Live Daemon + UPnP Telemetry */}
-                <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-hairline bg-desk p-4">
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex items-center gap-2">
-                      <HardwareLed tone={ledTone} />
-                      <span className="text-[14px] font-semibold text-ink">
-                        {slskd?.logged_in
-                          ? 'Connected to Soulseek'
-                          : slskd?.paused_by_user
-                            ? 'Paused for Nicotine+'
-                            : slskd?.running
-                              ? 'Connecting…'
-                              : 'Daemon Offline'}
-                      </span>
-                    </div>
-                    <p className="text-[12px] text-ink-2">
-                      {slskd?.shared_directories?.length
-                        ? `Sharing ${slskd.shared_directories.length} director${slskd.shared_directories.length === 1 ? 'y' : 'ies'}`
-                        : 'Configure credentials below to start slskd.'}
-                    </p>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p
-                        title={slskd?.upnp_error ?? undefined}
-                        className={`font-mono-spec text-[11.5px] ${
-                          !slskd?.upnp_enabled
-                            ? 'text-muted'
-                            : slskd?.upnp_mapped
-                              ? 'text-sage'
-                              : slskd?.upnp_error
-                                ? 'text-amber'
-                                : 'text-ink-2'
-                        }`}
+                    {activeCooldownPeers.length > 0 && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        loading={resetAllPeersMut.isPending}
+                        onClick={() => resetAllPeersMut.mutate('cooldown')}
                       >
-                        PORT {slskd?.listen_port ?? listenPort} ·{' '}
-                        {!slskd?.upnp_enabled
-                          ? 'UPnP: Disabled'
-                          : slskd?.upnp_mapped
-                            ? 'UPnP: Mapped'
-                            : slskd?.upnp_error
-                              ? 'UPnP unavailable — router did not respond'
-                              : 'UPnP: Pending'}
-                      </p>
-                      {slskd?.upnp_enabled && !slskd?.upnp_mapped && slskd?.upnp_error && (
-                        <button
-                          type="button"
-                          onClick={() => setShowUpnpDetails((v) => !v)}
-                          className="text-[11px] text-muted underline decoration-hairline-strong underline-offset-2 hover:text-ink"
-                        >
-                          {showUpnpDetails ? 'Hide details' : 'Details'}
-                        </button>
-                      )}
-                    </div>
-                    {showUpnpDetails && slskd?.upnp_error && (
-                      <p className="mt-1 rounded-lg border border-amber/25 bg-amber/8 px-2.5 py-1.5 font-mono-spec text-[11px] text-ink-2 break-all">
-                        {slskd.upnp_error}
-                      </p>
-                    )}
-                    {slskd?.error && (
-                      <p className="mt-1 rounded-lg border border-status-warn/30 bg-status-warn/10 px-2.5 py-1.5 font-mono-spec text-[11.5px] text-status-warn break-all">
-                        {slskd.error}
-                      </p>
+                        Unblock All
+                      </Button>
                     )}
                   </div>
-
-                  <button
-                    type="button"
-                    disabled={pauseMut.isPending}
-                    onClick={() => pauseMut.mutate()}
-                    className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-hairline bg-rail px-3.5 py-2 text-[12.5px] font-medium text-ink hover:bg-hover"
-                  >
-                    {slskd?.paused_by_user ? (
-                      <>
-                        <Play className="h-3.5 w-3.5 text-sage" />
-                        Resume Daemon
-                      </>
-                    ) : (
-                      <>
-                        <Pause className="h-3.5 w-3.5 text-amber" />
-                        Pause for Nicotine+
-                      </>
-                    )}
-                  </button>
                 </div>
 
-                {/* Credentials & Port */}
-                <div className="grid gap-3.5 sm:grid-cols-2">
-                  <label className="block text-[12.5px]">
-                    <span className="font-medium text-ink-2">Soulseek Username</span>
-                    <input
-                      value={username}
-                      onChange={(e) => setUsername(e.target.value)}
-                      className="mt-1.5 w-full rounded-xl border border-hairline bg-canvas px-3.5 py-2 text-[13.5px] text-ink focus:border-accent/50 focus:outline-none"
-                    />
-                  </label>
-                  <label className="block text-[12.5px]">
-                    <span className="font-medium text-ink-2">
-                      Password {settings?.has_soulseek_password ? '(stored)' : ''}
-                    </span>
-                    <input
-                      type="password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder={settings?.has_soulseek_password ? '••••••••' : 'Enter password'}
-                      className="mt-1.5 w-full rounded-xl border border-hairline bg-canvas px-3.5 py-2 text-[13.5px] text-ink focus:border-accent/50 focus:outline-none"
-                    />
-                  </label>
-                </div>
-
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <label className="block text-[12.5px]">
-                    <span className="font-medium text-ink-2">Listen Port</span>
-                    <input
-                      type="number"
-                      value={listenPort}
-                      onChange={(e) => setListenPort(Number(e.target.value) || 50300)}
-                      className="mt-1.5 w-full rounded-xl border border-hairline bg-canvas px-3.5 py-2 font-mono-spec text-[13.5px] text-ink focus:border-accent/50 focus:outline-none"
-                    />
-                  </label>
-                  <ToggleRow
-                    label="Auto UPnP Port Forwarding"
-                    description="Open listen port on your router for reachable peer transfers."
-                    checked={upnp}
-                    onChange={setUpnp}
+                {historyPeers.length > 0 && (
+                  <SearchInput
+                    size="sm"
+                    value={peerSearch}
+                    onValueChange={setPeerSearch}
+                    placeholder="Filter peer username…"
+                    className="max-w-xs"
                   />
-                </div>
+                )}
 
-                {/* Excluded Share Folders */}
-                <div className="rounded-xl border border-hairline bg-desk/50 p-4 space-y-3">
-                  <div>
-                    <h3 className="text-[13.5px] font-semibold text-ink">
-                      Excluded Share Folders
-                    </h3>
-                    <p className="mt-0.5 text-[12px] text-ink-2">
-                      Subfolders under your Music library omitted from your Soulseek slskd share list.
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {excludedShares.length === 0 ? (
-                      <span className="text-[12px] text-muted">No excluded share folders</span>
-                    ) : (
-                      excludedShares.map((dir) => (
-                        <span
-                          key={dir}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-rail px-2.5 py-1 font-mono-spec text-[12px] text-ink"
+                {visiblePeers.length === 0 ? (
+                  <EmptyState
+                    icon="verified_user"
+                    title="No peers in cooldown"
+                    description="All Soulseek peers are currently eligible for downloads."
+                  />
+                ) : (
+                  <div className="max-h-60 divide-y divide-[var(--pd-hairline)] overflow-y-auto">
+                    {visiblePeers.map((p) => (
+                      <div
+                        key={p.username}
+                        className="flex items-center justify-between gap-3 py-2.5"
+                      >
+                        <div className="min-w-0">
+                          <p className="selectable pd-body-sm truncate font-medium text-[var(--pd-ink-1)]">
+                            {p.username}
+                          </p>
+                          <p className="pd-caption pd-tabular text-[var(--pd-ink-2)]">
+                            {p.reject_count} rejects · {p.stall_count} stalls · {p.fake_count} fakes
+                            {p.avg_speed_bps > 0 ? ` · ${formatSpeed(p.avg_speed_bps)}` : ''}
+                          </p>
+                        </div>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => unblockPeerMut.mutate(p.username)}
                         >
-                          {dir}
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setExcludedShares((prev) => prev.filter((x) => x !== dir))
-                            }
-                            className="text-muted hover:text-accent"
-                            aria-label={`Remove ${dir}`}
-                          >
-                            <X className="h-3 w-3" />
-                          </button>
-                        </span>
-                      ))
-                    )}
+                          Reset
+                        </Button>
+                      </div>
+                    ))}
                   </div>
-                  <div className="flex gap-2">
-                    <input
-                      value={newShareInput}
-                      onChange={(e) => setNewShareInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && newShareInput.trim()) {
-                          e.preventDefault();
-                          const v = newShareInput.trim();
-                          if (!excludedShares.includes(v)) {
-                            setExcludedShares((prev) => [...prev, v]);
-                          }
-                          setNewShareInput('');
-                        }
-                      }}
-                      placeholder="Folder name (e.g. staging, Private)"
-                      className="min-w-0 flex-1 rounded-xl border border-hairline bg-canvas px-3 py-1.5 text-[13px] text-ink focus:border-accent/50 focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const v = newShareInput.trim();
-                        if (v && !excludedShares.includes(v)) {
-                          setExcludedShares((prev) => [...prev, v]);
-                        }
-                        setNewShareInput('');
-                      }}
-                      className="crate-press inline-flex items-center gap-1 rounded-xl border border-hairline bg-rail px-3 py-1.5 text-[12.5px] font-medium text-ink hover:bg-hover"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      Add
-                    </button>
-                  </div>
-                </div>
+                )}
+              </Card>
+            </>
+          )}
 
-                <div className="flex items-center justify-end gap-3">
-                  {savedNotice === 'soulseek' && (
-                    <span className="inline-flex items-center gap-1 text-[12.5px] text-status-verified">
-                      <Check className="h-3.5 w-3.5" /> Saved &amp; synced slskd
-                    </span>
-                  )}
-                  <button
-                    type="button"
-                    disabled={patchMut.isPending || !soulseekDirty}
-                    onClick={() =>
-                      patchMut.mutate({
-                        soulseek_username: username,
-                        ...(password ? { soulseek_password: password } : {}),
-                        listen_port: listenPort,
-                        upnp_enabled: upnp,
-                        excluded_share_dirs: excludedShares,
-                        _section: 'soulseek',
-                      })
-                    }
-                    className={`crate-press inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-[13px] font-medium transition-colors ${
-                      soulseekDirty
-                        ? 'bg-accent text-accent-ink hover:bg-accent/90 disabled:opacity-60'
-                        : 'cursor-not-allowed border border-hairline bg-desk text-muted'
-                    }`}
-                  >
-                    <Save className="h-3.5 w-3.5" />
-                    Save Soulseek Settings
-                  </button>
-                </div>
+          {/* 5. PHONE & REMOTE */}
+          {activeSection === 'remote' && (
+            <Card radius="xl" padding="lg" className="space-y-5">
+              <div>
+                <h2 className="pd-heading-sm text-[var(--pd-ink-1)]">Android Companion &amp; Remote Access</h2>
+                <p className="pd-caption mt-0.5 text-[var(--pd-ink-2)]">
+                  Pair your Android phone to dig, queue downloads, and monitor your PC from anywhere.
+                </p>
               </div>
-            )}
 
-            {/* 4. PHONE & REMOTE */}
-            {settingsTab === 'remote' && (
-              <div className="space-y-5">
-                <ToggleRow
-                  label="Allow Caddy Remote Connections"
-                  description="Require bearer token on proxied requests while keeping localhost zero-friction."
-                  checked={remoteAccessEnabled}
-                  onChange={(checked) => {
-                    setRemoteAccessEnabled(checked);
-                    patchMut.mutate({ remote_access_enabled: checked, _section: 'remote' });
-                  }}
+              <ToggleRow
+                title="Enable Remote Companion API"
+                description="Allow paired mobile devices to connect to this PC over LAN or reverse proxy."
+                checked={remoteAccessEnabled}
+                onChange={(v) => {
+                  setRemoteAccessEnabled(v);
+                  patchMut.mutate({ remote_access_enabled: v, _section: 'remote' });
+                }}
+              />
+
+              <div className="space-y-2">
+                <p className="pd-caption text-[var(--pd-ink-2)]">
+                  Public HTTPS URL (optional, for away-from-home access via Caddy / Tailscale)
+                </p>
+                <Input
+                  size="md"
+                  value={remotePublicUrl}
+                  onChange={(e) => setRemotePublicUrl(e.target.value)}
+                  placeholder="https://crate.yourdomain.com"
                 />
-
-                <div className="rounded-xl border border-hairline bg-desk/50 p-4 space-y-3">
-                  <label className="block text-[12.5px]">
-                    <span className="font-medium text-ink-2">Public Caddy HTTPS URL</span>
-                    <div className="mt-1.5 flex gap-2">
-                      <input
-                        value={remotePublicUrl}
-                        onChange={(e) => setRemotePublicUrl(e.target.value)}
-                        placeholder="https://crate.yourdomain.com"
-                        className="min-w-0 flex-1 rounded-xl border border-hairline bg-canvas px-3.5 py-2 font-mono-spec text-[13px] text-ink focus:border-accent/50 focus:outline-none"
-                      />
-                      <button
-                        type="button"
-                        disabled={patchMut.isPending || !remoteUrlDirty}
+                {remoteUrlDirty && (
+                  <div
+                    style={{
+                      borderRadius: 'var(--r-md)',
+                      backgroundColor: 'var(--pd-surface-3)',
+                    }}
+                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5"
+                  >
+                    <span className="pd-body-sm text-[var(--pd-ink-1)]">
+                      Unsaved public URL
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setRemotePublicUrl(settings?.remote_public_url ?? '')}
+                      >
+                        Discard
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        icon="save"
+                        loading={patchMut.isPending}
                         onClick={() =>
                           patchMut.mutate({
                             remote_public_url: remotePublicUrl.trim(),
                             _section: 'remote',
                           })
                         }
-                        className={`crate-press inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-[12.5px] font-medium transition-colors ${
-                          remoteUrlDirty
-                            ? 'bg-accent text-accent-ink hover:bg-accent/90 disabled:opacity-60'
-                            : 'cursor-not-allowed border border-hairline bg-desk text-muted'
-                        }`}
                       >
-                        <Save className="h-3.5 w-3.5" />
                         Save URL
-                      </button>
+                      </Button>
                     </div>
-                  </label>
-                  {savedNotice === 'remote' && (
-                    <p className="text-[12px] text-sage">Saved remote configuration</p>
+                  </div>
+                )}
+              </div>
+
+              {pairing && (
+                <div className="grid grid-cols-1 gap-5 pt-2 md:grid-cols-[220px_1fr]">
+                  <div
+                    style={{ borderRadius: 'var(--r-lg)' }}
+                    className="flex items-center justify-center bg-white p-3"
+                    dangerouslySetInnerHTML={{ __html: qrSvg }}
+                  />
+                  <div className="space-y-4">
+                    <div>
+                      <p className="pd-caption text-[var(--pd-ink-2)]">Pairing URL</p>
+                      <div className="mt-1 flex flex-wrap items-center gap-2">
+                        <code className="selectable pd-caption rounded-lg bg-[var(--pd-surface-3)] px-3 py-1.5 text-[var(--pd-ink-1)]">
+                          {effectiveRemoteUrl || `http://127.0.0.1:${pairing.server_port}`}
+                        </code>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          icon={copiedKey === 'code' ? 'check' : 'content_copy'}
+                          onClick={() =>
+                            copyText(
+                              'code',
+                              effectiveRemoteUrl || `http://127.0.0.1:${pairing.server_port}`,
+                            )
+                          }
+                        >
+                          {copiedKey === 'code' ? 'Copied' : 'Copy'}
+                        </Button>
+                      </div>
+                    </div>
+
+                    <div>
+                      <p className="pd-caption text-[var(--pd-ink-2)]">Bearer Token</p>
+                      <div className="mt-1 flex flex-wrap items-center gap-2">
+                        <code className="selectable pd-caption rounded-lg bg-[var(--pd-surface-3)] px-3 py-1.5 text-[var(--pd-ink-1)]">
+                          {showToken ? pairing.token : '••••••••••••••••••••••••'}
+                        </code>
+                        <IconButton
+                          size="sm"
+                          variant="secondary"
+                          icon={showToken ? 'visibility_off' : 'visibility'}
+                          label={showToken ? 'Hide token' : 'Show token'}
+                          onClick={() => setShowToken((v) => !v)}
+                        />
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          icon={copiedKey === 'token' ? 'check' : 'content_copy'}
+                          onClick={() => copyText('token', pairing.token)}
+                        >
+                          {copiedKey === 'token' ? 'Copied' : 'Copy'}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          icon="refresh"
+                          loading={regenTokenMut.isPending}
+                          onClick={() => regenTokenMut.mutate()}
+                        >
+                          Regenerate
+                        </Button>
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <p className="pd-caption text-[var(--pd-ink-2)]">Caddyfile Snippet</p>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          icon={copiedKey === 'caddy' ? 'check' : 'content_copy'}
+                          onClick={() => copyText('caddy', caddySnippet)}
+                        >
+                          {copiedKey === 'caddy' ? 'Copied' : 'Copy'}
+                        </Button>
+                      </div>
+                      <pre className="selectable mt-1 overflow-x-auto rounded-xl bg-[var(--pd-surface-3)] p-3 font-mono text-[12px] text-[var(--pd-ink-1)]">
+                        {caddySnippet}
+                      </pre>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </Card>
+          )}
+
+          {/* 6. AUDIO & STUDIO */}
+          {activeSection === 'audio' && (
+            <Card radius="xl" padding="lg" className="space-y-4">
+              <div>
+                <h2 className="pd-heading-sm text-[var(--pd-ink-1)]">Audio Quality &amp; Mastering DSP</h2>
+                <p className="pd-caption mt-0.5 text-[var(--pd-ink-2)]">
+                  Control lossless preferences, FFT spectral verification, and source selection.
+                </p>
+              </div>
+
+              <div className="divide-y divide-[var(--pd-hairline)]">
+                <div className="py-2">
+                  <ToggleRow
+                    title="Prefer 24-Bit Hi-Res Masters"
+                    description="Rank verified 24-bit FLAC releases above 16-bit CD rips when available."
+                    checked={preferHires}
+                    onChange={(v) => {
+                      setPreferHires(v);
+                      patchMut.mutate({ prefer_hires_24bit: v, _section: 'audio' });
+                    }}
+                  />
+                </div>
+                <div className="py-2">
+                  <ToggleRow
+                    title="Allow Lossy Fallback (320k MP3)"
+                    description="Fall back to high-bitrate MP3 only when zero lossless peers exist."
+                    checked={allowLossy}
+                    onChange={(v) => {
+                      setAllowLossy(v);
+                      patchMut.mutate({ allow_lossy_fallback: v, _section: 'audio' });
+                    }}
+                  />
+                </div>
+                <div className="py-2">
+                  <ToggleRow
+                    title="Manual Source Selection"
+                    description="Always open the Soulseek candidate picker before starting a download."
+                    checked={manualSource}
+                    onChange={(v) => {
+                      setManualSource(v);
+                      patchMut.mutate({ manual_source_selection: v, _section: 'audio' });
+                    }}
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                <div>
+                  <p className="pd-body-md font-medium text-[var(--pd-ink-1)]">
+                    FFT Forensics Strictness
+                  </p>
+                  <p className="pd-caption text-[var(--pd-ink-2)]">
+                    Smart mode allows warm vintage masters; Strict flags any shelf below 19 kHz.
+                  </p>
+                </div>
+                <Segmented<'smart' | 'strict'>
+                  size="md"
+                  value={forensicsMode}
+                  onChange={(v) => {
+                    setForensicsMode(v);
+                    patchMut.mutate({ forensics_mode: v, _section: 'audio' });
+                  }}
+                  options={[
+                    { value: 'smart', label: 'Smart' },
+                    { value: 'strict', label: 'Strict' },
+                  ]}
+                />
+              </div>
+            </Card>
+          )}
+
+          {/* 7. ABOUT & UPDATES */}
+          {activeSection === 'updates' && (
+            <Card radius="xl" padding="lg" className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="flex items-center gap-3.5">
+                  <img
+                    src={`/app-icons/${appIcon}.png`}
+                    alt="Crate"
+                    className="h-12 w-12 rounded-xl object-contain"
+                  />
+                  <div>
+                    <h2 className="pd-heading-sm text-[var(--pd-ink-1)]">Crate Desktop</h2>
+                    <p className="pd-caption pd-tabular text-[var(--pd-ink-2)]">
+                      Version {displayVersion} · Platter Dynamic 1
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    size="md"
+                    variant="secondary"
+                    icon="refresh"
+                    loading={updateChecking}
+                    onClick={() => void checkUpdate()}
+                  >
+                    Check for Updates
+                  </Button>
+                  {updateInfo?.available && (
+                    <Button
+                      size="md"
+                      variant="primary"
+                      icon="upgrade"
+                      loading={updateStage === 'downloading' || updateStage === 'installing'}
+                      onClick={() => void installUpdate()}
+                    >
+                      {updateStage === 'downloading'
+                        ? `Downloading ${updatePercent}%`
+                        : `Install v${updateInfo.version}`}
+                    </Button>
                   )}
                 </div>
-
-                {/* Pairing QR + Token */}
-                <div className="grid items-center gap-5 rounded-xl border border-hairline bg-desk/50 p-4 sm:grid-cols-[200px_1fr]">
-                  <div className="mx-auto flex flex-col items-center justify-center rounded-xl bg-white p-3 sm:mx-0">
-                    {qrSvg ? (
-                      <div
-                        className="h-44 w-44 [&>svg]:h-full [&>svg]:w-full"
-                        dangerouslySetInnerHTML={{ __html: qrSvg }}
-                      />
-                    ) : (
-                      <Loader2 className="h-6 w-6 animate-spin text-zinc-500" />
-                    )}
-                  </div>
-
-                  <div className="min-w-0 space-y-3">
-                    <div className="flex items-center gap-1.5 text-[13px] font-semibold text-ink">
-                      <KeyRound className="h-4 w-4 text-brass" />
-                      <span>Android Companion Pairing</span>
-                    </div>
-                    <p className="text-[12.5px] text-ink-2">
-                      Scan this QR code from the Crate Android APK (or paste the pairing JSON).
-                    </p>
-
-                    <div className="flex items-center gap-2 rounded-xl border border-hairline bg-canvas px-3 py-2">
-                      <span className="min-w-0 flex-1 truncate font-mono-spec text-[12px] text-ink">
-                        {pairing
-                          ? showToken
-                            ? pairing.token
-                            : '•'.repeat(24)
-                          : 'Loading token…'}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setShowToken((v) => !v)}
-                        className="text-ink-2 hover:text-ink"
-                        aria-label="Toggle token visibility"
-                      >
-                        {showToken ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-                      </button>
-                      {pairing && (
-                        <button
-                          type="button"
-                          onClick={() => copyText('token', pairing.token)}
-                          className="inline-flex items-center gap-1 text-[12px] font-medium text-accent"
-                        >
-                          <Copy className="h-3.5 w-3.5" />
-                          {copiedKey === 'token' ? 'Copied' : 'Token'}
-                        </button>
-                      )}
-                    </div>
-
-                    <div className="flex flex-wrap gap-2">
-                      {pairingPayload && (
-                        <button
-                          type="button"
-                          onClick={() => copyText('code', pairingPayload)}
-                          className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-hairline bg-rail px-3 py-1.5 text-[12px] font-medium text-ink hover:bg-hover"
-                        >
-                          <Copy className="h-3.5 w-3.5" />
-                          {copiedKey === 'code' ? 'Copied JSON' : 'Copy Pairing JSON'}
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        disabled={regenTokenMut.isPending}
-                        onClick={() => regenTokenMut.mutate()}
-                        className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-status-lossy/30 bg-status-lossy/10 px-3 py-1.5 text-[12px] font-medium text-status-lossy hover:bg-status-lossy/18"
-                      >
-                        <RefreshCw className="h-3.5 w-3.5" />
-                        Regenerate Token
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Caddyfile Snippet */}
-                <div className="rounded-xl border border-hairline bg-desk/50 p-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-[13px] font-semibold text-ink">Caddyfile Snippet</p>
-                    <button
-                      type="button"
-                      onClick={() => copyText('caddy', caddySnippet)}
-                      className="crate-press inline-flex items-center gap-1 text-[12px] font-medium text-accent"
-                    >
-                      <Copy className="h-3.5 w-3.5" />
-                      {copiedKey === 'caddy' ? 'Copied' : 'Copy snippet'}
-                    </button>
-                  </div>
-                  <pre className="mt-2 overflow-x-auto rounded-xl border border-hairline bg-canvas p-3 font-mono-spec text-[12px] text-ink-2">
-                    {caddySnippet}
-                  </pre>
-                </div>
               </div>
-            )}
 
-            {/* 5. LIBRARY & SYSTEM */}
-            {settingsTab === 'system' && (
-              <div className="space-y-5">
-                <div className="rounded-xl border border-hairline bg-desk/50 p-4 space-y-3">
-                  <h3 className="text-[14px] font-semibold text-ink">Music Library Location</h3>
-                  <div className="flex flex-wrap gap-2">
-                    <input
-                      value={libraryPath}
-                      onChange={(e) => setLibraryPath(e.target.value)}
-                      className="min-w-0 flex-1 rounded-xl border border-hairline bg-canvas px-3.5 py-2 font-mono-spec text-[13px] text-ink focus:border-accent/50 focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      disabled={pickFolderMut.isPending}
-                      onClick={() => pickFolderMut.mutate()}
-                      className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-hairline bg-rail px-3.5 py-2 text-[12.5px] font-medium text-ink hover:bg-hover"
-                    >
-                      <FolderOpen className="h-3.5 w-3.5 text-brass" />
-                      Browse Folder…
-                    </button>
-                    <button
-                      type="button"
-                      disabled={patchMut.isPending || !libraryPathDirty}
-                      onClick={() =>
-                        patchMut.mutate({
-                          library_path: libraryPath.trim(),
-                          _section: 'system',
-                        })
-                      }
-                      className={`crate-press inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-[12.5px] font-medium transition-colors ${
-                        libraryPathDirty
-                          ? 'bg-accent text-accent-ink hover:bg-accent/90 disabled:opacity-60'
-                          : 'cursor-not-allowed border border-hairline bg-desk text-muted'
-                      }`}
-                    >
-                      <Save className="h-3.5 w-3.5" />
-                      Apply Path
-                    </button>
-                  </div>
+              {updateError && (
+                <p className="selectable pd-caption text-[var(--pd-err)]">{updateError}</p>
+              )}
 
-                  <div className="flex flex-wrap items-center gap-2.5 pt-1">
-                    <button
-                      type="button"
-                      disabled={scanMut.isPending}
-                      onClick={() => scanMut.mutate()}
-                      className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-hairline bg-rail px-3.5 py-2 text-[12.5px] font-medium text-ink hover:bg-hover"
-                    >
-                      <RefreshCw className={`h-3.5 w-3.5 ${scanMut.isPending ? 'animate-spin' : ''}`} />
-                      {scanMut.isPending ? 'Scanning Disk…' : 'Rescan Library Now'}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={cleanupStagingMut.isPending}
-                      onClick={() => cleanupStagingMut.mutate()}
-                      className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-hairline bg-rail px-3.5 py-2 text-[12.5px] font-medium text-ink-2 hover:bg-hover hover:text-ink"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      Clean Download Staging
-                    </button>
-                    {stagingNotice && (
-                      <span className="font-mono-spec text-[12px] text-sage">{stagingNotice}</span>
-                    )}
-                    {savedNotice === 'system' && (
-                      <span className="inline-flex items-center gap-1 text-[12px] text-sage">
-                        <Check className="h-3.5 w-3.5" /> Saved
-                      </span>
-                    )}
-                  </div>
-                </div>
+              <ToggleRow
+                title="Check for Updates Automatically"
+                description="Quietly check GitHub Releases on launch and show a pill when a new version is ready."
+                checked={autoCheckUpdates}
+                onChange={setAutoCheckUpdates}
+              />
 
-                {/* Local-Only Folders */}
-                <div className="rounded-xl border border-hairline bg-desk/50 p-4 space-y-3">
-                  <div>
-                    <h3 className="text-[14px] font-semibold text-ink">Local-Only / Ignored Folders</h3>
-                    <p className="mt-0.5 text-[12px] text-ink-2">
-                      Artists or folders matching these names never flag missing tracks (great for Vault, leaks &amp; DJ edits).
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {localOnlyFolders.length === 0 ? (
-                      <span className="text-[12px] text-muted">None configured</span>
-                    ) : (
-                      localOnlyFolders.map((folder) => (
-                        <span
-                          key={folder}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-rail px-2.5 py-1 font-mono-spec text-[12px] text-ink"
-                        >
-                          {folder}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const next = localOnlyFolders.filter((x) => x !== folder);
-                              setLocalOnlyFolders(next);
-                              patchMut.mutate({ local_only_folders: next, _section: 'system' });
-                            }}
-                            className="text-muted hover:text-accent"
-                            aria-label={`Remove ${folder}`}
-                          >
-                            <X className="h-3 w-3" />
-                          </button>
-                        </span>
-                      ))
-                    )}
-                  </div>
-                  <div className="flex gap-2">
-                    <input
-                      value={newLocalOnlyInput}
-                      onChange={(e) => setNewLocalOnlyInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && newLocalOnlyInput.trim()) {
-                          e.preventDefault();
-                          const v = newLocalOnlyInput.trim();
-                          if (!localOnlyFolders.includes(v)) {
-                            const next = [...localOnlyFolders, v];
-                            setLocalOnlyFolders(next);
-                            patchMut.mutate({ local_only_folders: next, _section: 'system' });
-                          }
-                          setNewLocalOnlyInput('');
-                        }
-                      }}
-                      placeholder="Folder / artist name (e.g. Vault, Bootlegs)"
-                      className="min-w-0 flex-1 rounded-xl border border-hairline bg-canvas px-3 py-1.5 text-[13px] text-ink focus:border-accent/50 focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const v = newLocalOnlyInput.trim();
-                        if (v && !localOnlyFolders.includes(v)) {
-                          const next = [...localOnlyFolders, v];
-                          setLocalOnlyFolders(next);
-                          patchMut.mutate({ local_only_folders: next, _section: 'system' });
-                        }
-                        setNewLocalOnlyInput('');
-                      }}
-                      className="crate-press inline-flex items-center gap-1 rounded-xl border border-hairline bg-rail px-3 py-1.5 text-[12.5px] font-medium text-ink hover:bg-hover"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      Add
-                    </button>
-                  </div>
-                </div>
-
-                {/* Desktop Tray & Notifications */}
-                <div className="grid gap-2.5 sm:grid-cols-2">
-                  <ToggleRow
-                    label="Launch on System Startup (Tray)"
-                    description="Launch silently minimized in the tray with Axum & slskd running."
-                    checked={launchAtStartup}
-                    onChange={(checked) => {
-                      setLaunchAtStartup(checked);
-                      patchMut.mutate({ launch_at_startup: checked, _section: 'system' });
-                    }}
-                  />
-                  <ToggleRow
-                    label="Minimize to Tray on Close"
-                    description="Clicking the window close button keeps Crate alive in the System Tray."
-                    checked={minimizeToTray}
-                    onChange={(checked) => {
-                      setMinimizeToTray(checked);
-                      patchMut.mutate({ minimize_to_tray_on_close: checked, _section: 'system' });
-                    }}
-                  />
-                  <ToggleRow
-                    label="Auto-Fetch LRCLIB Lyrics"
-                    description="Save synced .lrc next to imported tracks if no .lrc or .elrc exists."
-                    checked={fetchLyricsOnImport}
-                    onChange={(checked) => {
-                      setFetchLyricsOnImport(checked);
-                      patchMut.mutate({ fetch_lyrics_on_import: checked, _section: 'system' });
-                    }}
-                  />
-                  <ToggleRow
-                    label="Desktop Notifications on Import"
-                    description="Show a desktop notification when a downloaded track finishes verifying."
-                    checked={desktopNotif}
-                    onChange={(checked) => void handleNotificationToggle(checked)}
-                  />
-                </div>
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  icon="auto_awesome"
+                  onClick={openWhatsNew}
+                >
+                  What&apos;s New
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  icon="help"
+                  onClick={() => startTour(0)}
+                >
+                  Replay Quick Tour
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon="open_in_new"
+                  onClick={() =>
+                    window.open(`https://github.com/${GITHUB_REPO}`, '_blank', 'noopener,noreferrer')
+                  }
+                >
+                  GitHub Repository
+                </Button>
               </div>
-            )}
-
-            {/* 6. UPDATES & HELP */}
-            {settingsTab === 'updates' && (
-              <div className="space-y-5">
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hairline bg-desk p-4">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-[15px] font-semibold text-ink">Crate Desktop</span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          closeSettings();
-                          openWhatsNew();
-                        }}
-                        className="rounded-md border border-hairline bg-rail px-2 py-0.5 font-mono-spec text-[11.5px] text-brass hover:border-brass/40"
-                      >
-                        v{displayVersion}
-                      </button>
-                    </div>
-                    <p className="mt-0.5 text-[12px] text-ink-2">
-                      GitHub Releases:{' '}
-                      <span className="font-mono-spec text-ink">{GITHUB_REPO}</span>
-                    </p>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={updateChecking}
-                      onClick={() => void checkUpdate()}
-                      className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-hairline bg-rail px-3.5 py-2 text-[12.5px] font-medium text-ink hover:bg-hover disabled:opacity-50"
-                    >
-                      <RefreshCw className={`h-3.5 w-3.5 ${updateChecking ? 'animate-spin' : ''}`} />
-                      {updateChecking ? 'Checking…' : 'Check for Updates'}
-                    </button>
-
-                    {updateInfo?.available && (
-                      <button
-                        type="button"
-                        disabled={updateStage === 'downloading' || updateStage === 'installing'}
-                        onClick={() => void installUpdate()}
-                        className="crate-press inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-[12.5px] font-medium text-accent-ink hover:bg-accent/90 disabled:opacity-60"
-                      >
-                        <ArrowDownToLine className="h-3.5 w-3.5" />
-                        {updateStage === 'downloading'
-                          ? `Downloading ${updatePercent}%…`
-                          : updateStage === 'installing'
-                            ? 'Restarting…'
-                            : `Install v${updateInfo.version}`}
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {updateInfo?.available && (
-                  <div className="rounded-xl border border-brass/35 bg-brass/10 p-4 text-[13px] text-ink">
-                    <p className="font-semibold text-brass">
-                      Crate v{updateInfo.version} is ready to install
-                    </p>
-                    {updateInfo.notes && (
-                      <p className="mt-1 whitespace-pre-line text-[12.5px] text-ink-2">
-                        {updateInfo.notes}
-                      </p>
-                    )}
-                  </div>
-                )}
-
-                {updateError && (
-                  <p className="rounded-xl border border-status-warn/30 bg-status-warn/10 px-4 py-2.5 text-[12.5px] text-status-warn">
-                    {updateError}
-                  </p>
-                )}
-
-                {updateStage === 'up_to_date' && !updateInfo?.available && (
-                  <p className="text-[12.5px] text-sage">
-                    You are running the latest version of Crate (v{displayVersion}).
-                  </p>
-                )}
-
-                <ToggleRow
-                  label="Auto-Check Updates on Launch"
-                  description="Silently check once shortly after startup and show a non-blocking banner if a new release is available."
-                  checked={autoCheckUpdates}
-                  onChange={setAutoCheckUpdates}
-                />
-
-                {/* Walkthrough & Changelog */}
-                <div className="grid gap-2.5 sm:grid-cols-2">
-                  <button
-                    type="button"
-                    onClick={() => startTour(0)}
-                    className="crate-press flex items-center gap-3 rounded-xl border border-hairline bg-desk p-3.5 text-left hover:border-hairline-strong hover:bg-hover"
-                  >
-                    <Sparkles className="h-5 w-5 shrink-0 text-ink-2" />
-                    <div>
-                      <p className="text-[13.5px] font-semibold text-ink">Start Quick Tour</p>
-                      <p className="text-[12px] text-ink-2">
-                        4-step interactive walkthrough of Desk, Dig, Shelf &amp; Deck.
-                      </p>
-                    </div>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={openWhatsNew}
-                    className="crate-press flex items-center gap-3 rounded-xl border border-hairline bg-desk p-3.5 text-left hover:border-hairline-strong hover:bg-hover"
-                  >
-                    <BookOpen className="h-5 w-5 shrink-0 text-brass" />
-                    <div>
-                      <p className="text-[13.5px] font-semibold text-ink">View Full Changelog</p>
-                      <p className="text-[12px] text-ink-2">
-                        Read what changed across Crate v1.3.0, v1.2.0, v1.1.0 &amp; v1.0.1.
-                      </p>
-                    </div>
-                  </button>
-                </div>
-
-                {/* Keyboard Shortcuts */}
-                <div className="rounded-xl border border-hairline bg-desk/50 p-4">
-                  <h3 className="text-[13.5px] font-semibold text-ink">Keyboard Shortcuts</h3>
-                  <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                    {[
-                      { keys: 'Ctrl + K', desc: 'Open Quick Command Palette' },
-                      { keys: '/', desc: 'Jump to Dig Search' },
-                      { keys: 'Space', desc: 'Play / Pause preview track' },
-                      { keys: 'T', desc: 'Toggle Tape Deck console' },
-                      { keys: 'Ctrl + / - / 0', desc: 'Zoom UI in, out, or reset' },
-                      { keys: 'Esc', desc: 'Close active modal or drawer' },
-                    ].map((s) => (
-                      <div
-                        key={s.keys}
-                        className="flex items-center justify-between gap-2 rounded-lg border border-hairline bg-canvas/70 px-3 py-2"
-                      >
-                        <span className="text-[12.5px] text-ink-2">{s.desc}</span>
-                        <kbd className="rounded border border-hairline bg-rail px-2 py-0.5 font-mono-spec text-[11px] text-ink">
-                          {s.keys}
-                        </kbd>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
+            </Card>
+          )}
         </div>
       </div>
     </div>

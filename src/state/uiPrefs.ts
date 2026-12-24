@@ -13,9 +13,12 @@ export type ShelfViewMode = 'albums' | 'artists';
 export type CardSize = 'compact' | 'comfortable' | 'large';
 export type SettingsTab =
   | 'appearance'
+  | 'sidebar'
+  | 'library'
   | 'downloads'
   | 'soulseek'
   | 'remote'
+  | 'audio'
   | 'system'
   | 'updates';
 export type TapeDeckDensity = 'compact' | 'detailed';

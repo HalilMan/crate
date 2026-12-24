@@ -1,35 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  ArrowCounterClockwise,
-  ArrowsClockwise,
-  ArrowsInSimple,
-  ArrowsOutSimple,
-  ArrowUpRight,
-  Broadcast,
-  MagnifyingGlass,
-  Pause,
-  Play,
-  User,
-  VinylRecord,
-  X,
-} from '@phosphor-icons/react';
 import { api } from '../api/client';
-import { CoverImage } from './CoverImage';
 import { mediaUrl } from '../state/connection';
 import { useDownloadsUiStore } from '../state/downloadsUi';
 import { useUiPrefsStore } from '../state/uiPrefs';
-import { DigIcon, RotaryDialIcon, TransferTapeIcon } from './icons/CrateIcons';
+import { Badge, Button, CoverImage, Icon, IconButton } from '../ui';
 
 interface PaletteEntry {
   id: string;
-  section: 'Dig Search' | 'Albums' | 'Artists' | 'Quick Actions';
+  section: 'Search' | 'Albums' | 'Artists' | 'Quick Actions';
   title: string;
   subtitle: string;
   rightBadge?: string;
   thumb?: string | null;
-  icon?: ReactNode;
+  iconName: string;
+  iconTone?: string;
   run: () => void;
 }
 
@@ -91,7 +76,7 @@ export function CommandPalette({
     onSuccess: (res) => {
       qc.setQueryData(['missing', 'summary'], res);
       pushToast({
-        title: `Missing scan finished`,
+        title: 'Missing scan finished',
         subtitle: `${res.total_missing_tracks} missing across ${res.groups.length} releases`,
       });
     },
@@ -125,11 +110,12 @@ export function CommandPalette({
       list.push(
         {
           id: 'dig-catalog',
-          section: 'Dig Search',
+          section: 'Search',
           title: `Search Catalog for "${trimmed}"`,
-          subtitle: 'Typo-tolerant Deezer & MusicBrainz match against local shelf',
-          rightBadge: 'CATALOG',
-          icon: <DigIcon className="h-4 w-4 text-accent" />,
+          subtitle: 'Typo-tolerant Deezer & MusicBrainz match against local library',
+          rightBadge: 'Catalog',
+          iconName: 'search',
+          iconTone: 'text-[var(--pd-accent)]',
           run: () => {
             closeCommandPalette();
             onJumpToDig(trimmed, 'catalog');
@@ -137,11 +123,12 @@ export function CommandPalette({
         },
         {
           id: 'dig-peers',
-          section: 'Dig Search',
+          section: 'Search',
           title: `Hunt Soulseek Peers for "${trimmed}"`,
-          subtitle: 'Direct raw slskd swarm query sorted by verified quality & speed',
-          rightBadge: 'PEERS',
-          icon: <ArrowUpRight size={16} weight="regular" className="text-brass" />,
+          subtitle: 'Direct raw Soulseek swarm query sorted by verified quality & speed',
+          rightBadge: 'Peers',
+          iconName: 'travel_explore',
+          iconTone: 'text-[var(--pd-hires)]',
           run: () => {
             closeCommandPalette();
             onJumpToDig(trimmed, 'peers');
@@ -159,10 +146,10 @@ export function CommandPalette({
         id: `album-${a.id}`,
         section: 'Albums',
         title: a.title,
-        subtitle: `${a.artist_name}${a.release_year ? ` · ${a.release_year}` : ''} · ${a.effective_owned_tracks}${a.expected_tracks ? `/${a.expected_tracks}` : ''} TRK`,
+        subtitle: `${a.artist_name}${a.release_year ? ` · ${a.release_year}` : ''} · ${a.effective_owned_tracks}${a.expected_tracks ? `/${a.expected_tracks}` : ''} tracks`,
         rightBadge: a.quality_summary,
         thumb: mediaUrl(`/api/v1/artwork/album/${a.id}?size=320`),
-        icon: <VinylRecord size={16} weight="regular" className="text-ink-2" />,
+        iconName: 'album',
         run: () => {
           closeCommandPalette();
           onOpenLocalAlbum(a.id);
@@ -180,9 +167,9 @@ export function CommandPalette({
         section: 'Artists',
         title: ar.display_name,
         subtitle: `${ar.album_count} releases · ${ar.track_count} tracks`,
-        rightBadge: ar.track_discography ? 'FOLLOWING' : ar.is_local_only ? 'IGNORED' : undefined,
+        rightBadge: ar.track_discography ? 'Following' : ar.is_local_only ? 'Ignored' : undefined,
         thumb: mediaUrl(`/api/v1/artwork/artist/${ar.id}?size=320`),
-        icon: <User size={16} weight="regular" className="text-ink-2" />,
+        iconName: 'person',
         run: () => {
           closeCommandPalette();
           onOpenLocalArtist(ar.id);
@@ -196,8 +183,8 @@ export function CommandPalette({
         section: 'Quick Actions',
         title: 'Scan Library Folder',
         subtitle: 'Index newly dropped albums and tracks on disk',
-        rightBadge: 'SCAN',
-        icon: <ArrowsClockwise size={16} weight="regular" className="text-ink-2" />,
+        rightBadge: 'Scan',
+        iconName: 'refresh',
         run: () => {
           closeCommandPalette();
           scanLibMut.mutate();
@@ -208,8 +195,8 @@ export function CommandPalette({
         section: 'Quick Actions',
         title: 'Scan Missing Releases',
         subtitle: 'Check followed artists & incomplete albums against catalog',
-        rightBadge: 'WANTED',
-        icon: <Broadcast size={16} weight="regular" className="text-ink-2" />,
+        rightBadge: 'Wanted',
+        iconName: 'sensors',
         run: () => {
           closeCommandPalette();
           scanMissingMut.mutate();
@@ -220,14 +207,11 @@ export function CommandPalette({
         section: 'Quick Actions',
         title: slskd?.paused_by_user ? 'Resume Soulseek Engine' : 'Pause Soulseek for Nicotine+',
         subtitle: slskd?.paused_by_user
-          ? 'Restart background slskd transfers'
-          : 'Pause slskd so Nicotine+ can share the same Soulseek account',
-        rightBadge: slskd?.paused_by_user ? 'RESUME' : 'PAUSE',
-        icon: slskd?.paused_by_user ? (
-          <Play size={16} weight="fill" className="text-sage" />
-        ) : (
-          <Pause size={16} weight="fill" className="text-amber" />
-        ),
+          ? 'Restart background Soulseek transfers'
+          : 'Pause Soulseek so Nicotine+ can share the same account',
+        rightBadge: slskd?.paused_by_user ? 'Resume' : 'Pause',
+        iconName: slskd?.paused_by_user ? 'play_arrow' : 'pause',
+        iconTone: slskd?.paused_by_user ? 'text-[var(--pd-ok)]' : 'text-[var(--pd-warn)]',
         run: () => {
           closeCommandPalette();
           pauseMut.mutate();
@@ -236,9 +220,11 @@ export function CommandPalette({
       {
         id: 'act-drawer',
         section: 'Quick Actions',
-        title: 'Open Tape Deck (Transfers)',
-        subtitle: 'Inspect active hunts, speed, and Pick Source controls',
-        icon: <TransferTapeIcon className="h-4 w-4 text-accent" />,
+        title: 'Open Downloads',
+        subtitle: 'Inspect active transfers, speed, and Pick Source controls',
+        rightBadge: 'T',
+        iconName: 'download',
+        iconTone: 'text-[var(--pd-accent)]',
         run: () => {
           closeCommandPalette();
           setDrawerOpen(true);
@@ -247,10 +233,10 @@ export function CommandPalette({
       {
         id: 'act-settings',
         section: 'Quick Actions',
-        title: 'Open Settings Modal',
-        subtitle: 'Appearance, UI zoom, Soulseek daemon, and Caddy config',
-        rightBadge: 'CTRL+,',
-        icon: <RotaryDialIcon className="h-4 w-4 text-ink-2" />,
+        title: 'Open Settings',
+        subtitle: 'Appearance, sidebar, library, Soulseek, and remote companion',
+        rightBadge: 'Ctrl+,',
+        iconName: 'settings',
         run: () => {
           closeCommandPalette();
           openSettings('appearance');
@@ -261,8 +247,8 @@ export function CommandPalette({
         section: 'Quick Actions',
         title: `Zoom In (${uiZoom}%)`,
         subtitle: 'Scale UI up cleanly',
-        rightBadge: 'CTRL++',
-        icon: <ArrowsOutSimple size={16} weight="regular" className="text-ink-2" />,
+        rightBadge: 'Ctrl++',
+        iconName: 'zoom_in',
         run: () => zoomIn(),
       },
       {
@@ -270,8 +256,8 @@ export function CommandPalette({
         section: 'Quick Actions',
         title: `Zoom Out (${uiZoom}%)`,
         subtitle: 'Scale UI down cleanly',
-        rightBadge: 'CTRL+-',
-        icon: <ArrowsInSimple size={16} weight="regular" className="text-ink-2" />,
+        rightBadge: 'Ctrl+-',
+        iconName: 'zoom_out',
         run: () => zoomOut(),
       },
       {
@@ -279,8 +265,8 @@ export function CommandPalette({
         section: 'Quick Actions',
         title: 'Reset UI Zoom to 100%',
         subtitle: 'Restore default scale',
-        rightBadge: 'CTRL+0',
-        icon: <ArrowCounterClockwise size={16} weight="regular" className="text-ink-2" />,
+        rightBadge: 'Ctrl+0',
+        iconName: 'restart_alt',
         run: () => resetZoom(),
       },
     ];
@@ -351,14 +337,21 @@ export function CommandPalette({
   return (
     <div
       onClick={closeCommandPalette}
-      className="crate-backdrop-in fixed inset-0 z-[75] flex items-center justify-center overflow-hidden bg-black/75 p-4 sm:p-6 backdrop-blur-sm"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Quick Search & Commands"
+      className="pd-backdrop-in fixed inset-0 z-[75] flex items-center justify-center overflow-hidden bg-black/65 p-4 backdrop-blur-sm sm:p-6"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="crate-modal-in flex max-h-full min-h-0 w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-hairline-strong bg-rail shadow-2xl"
+        style={{ borderRadius: 'var(--r-xl)' }}
+        className="pd-glass pd-pop-in flex max-h-[82vh] min-h-0 w-full max-w-2xl flex-col overflow-hidden"
       >
-        <div className="flex shrink-0 items-center gap-3 border-b border-hairline px-4 py-3.5">
-          <MagnifyingGlass size={18} weight="regular" className="shrink-0 text-accent" />
+        <div
+          style={{ borderBottom: '1px solid var(--pd-hairline)' }}
+          className="flex shrink-0 items-center gap-3 px-4 py-3"
+        >
+          <Icon name="search" size={20} className="shrink-0 text-[var(--pd-accent)]" />
           <input
             ref={inputRef}
             value={query}
@@ -366,31 +359,27 @@ export function CommandPalette({
               setQuery(e.target.value);
               setSelectedIndex(0);
             }}
-            placeholder="Jump to album, artist, action, or press Enter to Dig…"
-            className="w-full bg-transparent text-[15px] text-ink placeholder:text-muted focus:outline-none"
+            placeholder="Jump to album, artist, action, or press Enter to Search…"
+            className="selectable pd-body-md w-full bg-transparent text-[var(--pd-ink-1)] placeholder:text-[var(--pd-ink-3)] focus:outline-none"
           />
           {query && (
-            <button
-              type="button"
-              onClick={() => setQuery('')}
-              className="crate-press rounded-lg px-2 py-1 text-[12px] text-ink-2 hover:bg-hover hover:text-ink"
-            >
+            <Button size="sm" variant="ghost" onClick={() => setQuery('')}>
               Clear
-            </button>
+            </Button>
           )}
-          <button
-            type="button"
+          <IconButton
+            size="sm"
+            variant="ghost"
+            pill
+            icon="close"
+            label="Close search"
             onClick={closeCommandPalette}
-            className="crate-press rounded-lg p-1.5 text-ink-2 hover:bg-hover hover:text-ink"
-            aria-label="Close search"
-          >
-            <X size={16} weight="regular" />
-          </button>
+          />
         </div>
 
-        <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
+        <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto p-2">
           {entries.length === 0 ? (
-            <div className="py-10 text-center text-[13.5px] text-muted">
+            <div className="pd-body-sm py-10 text-center text-[var(--pd-ink-3)]">
               Type at least 2 characters to search Catalog &amp; Soulseek Peers.
             </div>
           ) : (
@@ -402,7 +391,7 @@ export function CommandPalette({
               return (
                 <div key={item.id}>
                   {showHeader && (
-                    <p className="px-3 pt-2.5 pb-1 text-[12px] uppercase tracking-wider text-muted font-medium">
+                    <p className="pd-caption px-3 pb-1 pt-2.5 font-semibold text-[var(--pd-ink-3)]">
                       {item.section}
                     </p>
                   )}
@@ -411,32 +400,38 @@ export function CommandPalette({
                     data-palette-idx={idx}
                     onMouseEnter={() => setSelectedIndex(idx)}
                     onClick={item.run}
-                    className={`crate-press flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors duration-100 ${
-                      active ? 'bg-hover' : 'hover:bg-desk'
-                    }`}
+                    style={{
+                      borderRadius: 'var(--r-md)',
+                      backgroundColor: active ? 'var(--pd-surface-3)' : 'transparent',
+                    }}
+                    className="pd-press flex w-full items-center gap-3 px-3 py-2 text-left transition-colors cursor-pointer"
                   >
-                    <div className="relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-desk ring-1 ring-hairline-strong">
-                      {item.thumb ? (
-                        <CoverImage
-                          src={item.thumb}
-                          alt=""
-                          loading="eager"
-                          className="h-full w-full object-cover"
-                          fallbackIcon={item.icon}
+                    {item.thumb ? (
+                      <CoverImage src={item.thumb} alt="" radius="sm" className="h-9 w-9 shrink-0" />
+                    ) : (
+                      <div
+                        style={{
+                          borderRadius: 'var(--r-sm)',
+                          backgroundColor: 'var(--pd-surface-3)',
+                        }}
+                        className="flex h-9 w-9 shrink-0 items-center justify-center"
+                      >
+                        <Icon
+                          name={item.iconName}
+                          size={18}
+                          className={item.iconTone ?? 'text-[var(--pd-ink-2)]'}
                         />
-                      ) : (
-                        item.icon
-                      )}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[14px] font-medium text-ink">{item.title}</p>
-                      <p className="truncate text-[12.5px] text-ink-2">{item.subtitle}</p>
-                    </div>
-                    {item.rightBadge && (
-                      <span className="shrink-0 rounded-md border border-hairline bg-rail px-2 py-0.5 text-[12px] text-ink-2">
-                        {item.rightBadge}
-                      </span>
+                      </div>
                     )}
+                    <div className="min-w-0 flex-1">
+                      <p className="pd-body-sm truncate font-medium text-[var(--pd-ink-1)]">
+                        {item.title}
+                      </p>
+                      <p className="pd-caption pd-tabular truncate text-[var(--pd-ink-2)]">
+                        {item.subtitle}
+                      </p>
+                    </div>
+                    {item.rightBadge && <Badge tone="neutral">{item.rightBadge}</Badge>}
                   </button>
                 </div>
               );
@@ -444,10 +439,13 @@ export function CommandPalette({
           )}
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-hairline bg-desk/60 px-4 py-2 text-[12px] text-muted">
+        <div
+          style={{ borderTop: '1px solid var(--pd-hairline)' }}
+          className="pd-caption pd-tabular flex shrink-0 flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-[var(--pd-ink-3)]"
+        >
           <div className="flex items-center gap-3">
             <span>↑↓ Navigate</span>
-            <span>↵ Open / Dig</span>
+            <span>↵ Open</span>
             <span>Esc Close</span>
           </div>
           <span>Zoom {uiZoom}% (Ctrl +/-/0)</span>

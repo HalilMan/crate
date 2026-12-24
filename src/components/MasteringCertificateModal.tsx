@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle, CircleNotch, MagnifyingGlassPlus, X } from '@phosphor-icons/react';
 import { api } from '../api/client';
 import type { ForensicsReport } from '../api/types';
 import { useDownloadsUiStore } from '../state/downloadsUi';
-import { MasterStampIcon, MasteringOscIcon } from './icons/CrateIcons';
+import { Badge, Button, Card, Modal, Segmented, type BadgeTone } from '../ui';
 
 export interface CertificateTarget {
   title: string;
@@ -48,7 +47,11 @@ export const useCertificateModalStore = create<CertModalState>((set) => ({
     if (existingAuditJson) {
       try {
         const parsed = JSON.parse(existingAuditJson) as ForensicsReport;
-        set({ target: { title, artist, album, peerSource, report: parsed }, loading: false, error: null });
+        set({
+          target: { title, artist, album, peerSource, report: parsed },
+          loading: false,
+          error: null,
+        });
         return;
       } catch {
         // re-audit if cached JSON malformed
@@ -96,7 +99,6 @@ export function MasteringCertificateModal() {
   const qc = useQueryClient();
   const { target, loading, error, close } = useCertificateModalStore();
   const pushToast = useDownloadsUiStore((s) => s.pushToast);
-  const [closingNonce, setClosingNonce] = useState(0);
   const [cutoffZoom, setCutoffZoom] = useState(false);
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
@@ -115,7 +117,9 @@ export function MasteringCertificateModal() {
       qc.invalidateQueries({ queryKey: ['audit'] });
       pushToast({
         title: 'Suspect track approved & imported',
-        subtitle: target ? `${target.artist ? `${target.artist} — ` : ''}${target.title}` : undefined,
+        subtitle: target
+          ? `${target.artist ? `${target.artist} — ` : ''}${target.title}`
+          : undefined,
       });
       close();
     },
@@ -151,7 +155,7 @@ export function MasteringCertificateModal() {
 
   const dbToY = (db: number) => {
     const clamped = Math.max(-110, Math.min(0, db));
-    return padT + ((-clamped) / 110) * plotH;
+    return padT + (-clamped / 110) * plotH;
   };
   const freqToX = (hz: number) => padL + ((hz - viewMinHz) / spanHz) * plotW;
 
@@ -198,314 +202,249 @@ export function MasteringCertificateModal() {
     report.verdict === 'Pass' &&
     ((report.bit_depth ?? 16) >= 24 || (report.sample_rate ?? 44100) > 48000);
 
-  const verdictAccent =
+  const verdictTone: BadgeTone =
     report.verdict === 'Fail'
-      ? 'text-status-warn border-status-warn/32 bg-status-warn/10'
+      ? 'err'
       : report.verdict === 'Suspect'
-        ? 'text-status-lossy border-status-lossy/30 bg-status-lossy/10'
+        ? 'warn'
         : isHiRes
-          ? 'text-status-hires border-status-hires/30 bg-status-hires/10'
-          : 'text-status-verified border-status-verified/30 bg-status-verified/10';
+          ? 'hires'
+          : 'ok';
+
+  const verdictLabel = loading
+    ? 'Measuring…'
+    : report.verdict === 'Pass'
+      ? isHiRes
+        ? '24-Bit Hi-Res Master'
+        : 'Verified Lossless'
+      : report.verdict;
 
   const handleClose = () => {
-    setClosingNonce((n) => n + 1);
-    void closingNonce;
     qc.invalidateQueries({ queryKey: ['audit'] });
     qc.invalidateQueries({ queryKey: ['library'] });
     close();
   };
 
   return (
-    <div
-      onClick={handleClose}
-      className="crate-backdrop-in fixed inset-0 z-[70] flex items-center justify-center overflow-hidden bg-black/80 p-4 sm:p-6 backdrop-blur-sm"
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="crate-modal-in flex max-h-full min-h-0 w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-hairline bg-rail p-5 shadow-2xl"
-      >
-        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-hairline pb-4">
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2 font-mono-spec text-[12px] uppercase tracking-[0.08em] text-ink-2">
-              <MasteringOscIcon className="h-3.5 w-3.5 text-brass" />
-              CRATE // MASTERING CERTIFICATE
-            </div>
-            <h3 className="mt-1 truncate text-[18px] font-semibold tracking-[-0.02em] text-ink">
-              {target.title}
-            </h3>
-            {(target.artist || target.album) && (
-              <p className="mt-0.5 truncate text-[12px] text-ink-2">
-                {[target.artist, target.album].filter(Boolean).join(' — ')}
-              </p>
-            )}
-          </div>
-
+    <Modal
+      open
+      onClose={handleClose}
+      title={target.title}
+      subtitle={[target.artist, target.album].filter(Boolean).join(' — ') || 'Mastering Certificate'}
+      maxWidth="lg"
+      footer={
+        <div className="flex w-full flex-wrap items-center justify-between gap-2">
+          <Badge tone={verdictTone} icon="verified">
+            {verdictLabel}
+          </Badge>
           <div className="flex items-center gap-2">
             {target.approveJobId && !loading && (
-              <button
-                type="button"
+              <Button
+                size="md"
+                variant="primary"
+                icon="check_circle"
+                loading={approveMut.isPending}
                 onClick={() => approveMut.mutate(target.approveJobId!)}
-                disabled={approveMut.isPending}
-                className="crate-press inline-flex items-center gap-1.5 rounded-lg bg-sage px-3 py-1 text-[11px] font-medium text-canvas hover:bg-sage/90 disabled:opacity-50"
               >
-                {approveMut.isPending ? (
-                  <CircleNotch size={14} weight="regular" className="animate-spin" />
-                ) : (
-                  <CheckCircle size={14} weight="regular" />
-                )}
                 Approve &amp; Import
-              </button>
+              </Button>
             )}
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono-spec text-[11px] font-medium uppercase ${verdictAccent}`}
-            >
-              <MasterStampIcon className="h-3.5 w-3.5" />
-              {loading
-                ? 'MEASURING'
-                : report.verdict === 'Pass'
-                  ? isHiRes
-                    ? '24·96 MASTER'
-                    : '16·44 VERIFIED'
-                  : report.verdict.toUpperCase()}
-            </span>
-            <button
-              onClick={handleClose}
-              className="rounded-lg p-1.5 text-ink-2 transition-colors duration-150 hover:bg-hover hover:text-ink"
-              aria-label="Close certificate"
-            >
-              <X size={16} weight="regular" />
-            </button>
+            <Button size="md" variant="secondary" onClick={handleClose}>
+              Close
+            </Button>
           </div>
         </div>
+      }
+    >
+      {loading ? (
+        <div className="pd-body-sm py-14 text-center text-[var(--pd-ink-2)]">
+          Running FFT spectral cutoff &amp; 24-bit LSB integrity audit…
+        </div>
+      ) : error ? (
+        <Card radius="lg" padding="md" surface="surface-1">
+          <p className="selectable pd-body-sm text-[var(--pd-err)]">DSP audit error: {error}</p>
+        </Card>
+      ) : (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            <Card radius="lg" padding="sm" surface="surface-1">
+              <p className="pd-caption text-[var(--pd-ink-3)]">Format</p>
+              <p className="pd-body-sm pd-tabular mt-0.5 font-semibold text-[var(--pd-ink-1)]">
+                {report.codec.toUpperCase()} {report.bit_depth ?? '?'}-bit /{' '}
+                {report.sample_rate ? `${(report.sample_rate / 1000).toFixed(1)} kHz` : '?'}
+              </p>
+            </Card>
+            <Card radius="lg" padding="sm" surface="surface-1">
+              <p className="pd-caption text-[var(--pd-ink-3)]">Spectral Cutoff</p>
+              <p className="pd-body-sm pd-tabular mt-0.5 font-semibold text-[var(--pd-ink-1)]">
+                {report.detected_cutoff_hz
+                  ? `${(report.detected_cutoff_hz / 1000).toFixed(1)} kHz (${report.cliff_drop_db?.toFixed(0) ?? '?'} dB)`
+                  : 'Full Band'}
+              </p>
+            </Card>
+            <Card radius="lg" padding="sm" surface="surface-1">
+              <p className="pd-caption text-[var(--pd-ink-3)]">MD5 / 24-bit LSB</p>
+              <p className="pd-body-sm pd-tabular mt-0.5 font-semibold text-[var(--pd-ink-1)]">
+                {report.md5_valid === null ? 'N/A' : report.md5_valid ? 'MD5 OK' : 'MD5 Fail'}
+                {report.zero_padded_ratio !== null
+                  ? ` · ${(report.zero_padded_ratio * 100).toFixed(1)}% Z`
+                  : ''}
+              </p>
+            </Card>
+            <Card radius="lg" padding="sm" surface="surface-1">
+              <p className="pd-caption text-[var(--pd-ink-3)]">Source</p>
+              <p className="selectable pd-body-sm mt-0.5 truncate font-semibold text-[var(--pd-ink-1)]">
+                {target.peerSource || 'Local Library'}
+              </p>
+            </Card>
+          </div>
 
-        {loading ? (
-          <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 overflow-y-auto py-16 text-[12.5px] text-ink-2">
-            <CircleNotch size={20} weight="regular" className="animate-spin text-accent" />
-            Running FFT spectral cutoff &amp; 24-bit LSB integrity audit…
-          </div>
-        ) : error ? (
-          <div className="my-4 rounded-xl border border-accent/30 bg-accent/10 p-3.5 text-[12.5px] text-accent">
-            DSP audit error: {error}
-          </div>
-        ) : (
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-              <div className="rounded-xl border border-hairline bg-desk p-3">
-                <p className="text-[12px] uppercase tracking-wider text-muted font-medium">
-                  Format
-                </p>
-                <p className="mt-1 font-mono-spec text-[13.5px] font-medium text-ink">
-                  {report.codec.toUpperCase()} {report.bit_depth ?? '?'}B /{' '}
-                  {report.sample_rate ? `${(report.sample_rate / 1000).toFixed(1)}K` : '?'}
-                </p>
-              </div>
-              <div className="rounded-xl border border-hairline bg-desk p-3">
-                <p className="text-[12px] uppercase tracking-wider text-muted font-medium">
-                  Spectral Cutoff
-                </p>
-                <p className="mt-1 font-mono-spec text-[13.5px] font-medium text-ink">
-                  {report.detected_cutoff_hz
-                    ? `${(report.detected_cutoff_hz / 1000).toFixed(1)}kHz (${report.cliff_drop_db?.toFixed(0) ?? '?'}dB)`
-                    : 'FULL BAND'}
-                </p>
-              </div>
-              <div className="rounded-xl border border-hairline bg-desk p-3">
-                <p className="text-[12px] uppercase tracking-wider text-muted font-medium">
-                  MD5 / 24b LSB
-                </p>
-                <p className="mt-1 font-mono-spec text-[13.5px] font-medium text-ink">
-                  {report.md5_valid === null ? 'N/A' : report.md5_valid ? 'MD5 OK' : 'MD5 FAIL'}
-                  {report.zero_padded_ratio !== null
-                    ? ` · ${(report.zero_padded_ratio * 100).toFixed(1)}% Z`
-                    : ''}
-                </p>
-              </div>
-              <div className="rounded-xl border border-hairline bg-desk p-3">
-                <p className="text-[12px] uppercase tracking-wider text-muted font-medium">
-                  Source
-                </p>
-                <p className="mt-1 truncate font-mono-spec text-[13.5px] font-medium text-ink">
-                  {target.peerSource || 'Local Archive'}
-                </p>
-              </div>
+          {report.reason && (
+            <Card radius="lg" padding="sm" surface="surface-1">
+              <p className="pd-caption text-[var(--pd-ink-1)]">
+                <span className="font-semibold text-[var(--pd-warn)]">Note: </span>
+                {report.reason}
+              </p>
+            </Card>
+          )}
+
+          <Card radius="lg" padding="sm" surface="surface-2">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
+              <Segmented<'full' | 'zoom'>
+                size="sm"
+                value={cutoffZoom ? 'zoom' : 'full'}
+                onChange={(v) => {
+                  setCutoffZoom(v === 'zoom');
+                  setHoverIdx(null);
+                }}
+                options={[
+                  { value: 'full', label: 'Full Band' },
+                  { value: 'zoom', label: isHiResBand ? '16–48 kHz' : '12–24 kHz' },
+                ]}
+              />
+              <span className="pd-caption pd-tabular text-[var(--pd-ink-2)]">
+                {hoverPoint
+                  ? `${(hoverPoint.freqHz / 1000).toFixed(2)} kHz · ${hoverPoint.db.toFixed(1)} dBFS`
+                  : 'Hover curve to inspect frequency & floor'}
+              </span>
             </div>
 
-            {report.reason && (
-              <div className="mt-3 rounded-xl border border-amber/30 bg-amber/10 px-3 py-2 text-[12px] text-ink">
-                <span className="text-[11px] uppercase text-amber font-medium">
-                  Bench Note:{' '}
-                </span>
-                {report.reason}
-              </div>
-            )}
-
-            <div className="mt-4 overflow-hidden rounded-xl border border-hairline bg-canvas p-2.5">
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCutoffZoom(false);
-                      setHoverIdx(null);
-                    }}
-                    className={`rounded-md px-2 py-0.5 text-[11px] ${
-                      !cutoffZoom
-                        ? 'bg-hover text-ink'
-                        : 'text-muted hover:text-ink-2'
-                    }`}
-                  >
-                    Full Band
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCutoffZoom(true);
-                      setHoverIdx(null);
-                    }}
-                    className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] ${
-                      cutoffZoom
-                        ? 'bg-accent/20 text-accent'
-                        : 'text-muted hover:text-ink-2'
-                    }`}
-                  >
-                    <MagnifyingGlassPlus size={13} weight="regular" />
-                    {isHiResBand ? '16–48 kHz Band' : '12–24 kHz Band'}
-                  </button>
-                </div>
-                <span className="font-mono-spec text-[11px] tabular-nums text-ink-2">
-                  {hoverPoint
-                    ? `${(hoverPoint.freqHz / 1000).toFixed(2)} kHz · ${hoverPoint.db.toFixed(1)} dBFS`
-                    : 'Hover curve to inspect frequency & floor'}
-                </span>
-              </div>
-              <svg
-                viewBox={`0 0 ${width} ${height}`}
-                className="w-full cursor-crosshair select-none"
-                onMouseMove={(e) => {
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  if (!rect.width || viewBins.length < 2) return;
-                  const svgX = ((e.clientX - rect.left) / rect.width) * width;
-                  const rel = Math.max(0, Math.min(1, (svgX - padL) / plotW));
-                  setHoverIdx(Math.round(rel * (viewBins.length - 1)));
-                }}
-                onMouseLeave={() => setHoverIdx(null)}
-              >
-                {[-20, -40, -60, -80, -100].map((db) => {
-                  const y = dbToY(db);
-                  return (
-                    <g key={db}>
-                      <line
-                        x1={padL}
-                        y1={y}
-                        x2={padL + plotW}
-                        y2={y}
-                        stroke="rgba(243,239,230,0.07)"
-                      />
-                      <text x={4} y={y + 3} fill="var(--crate-muted)" fontSize="10" fontFamily="var(--crate-font-spec)">
-                        {db}dB
-                      </text>
-                    </g>
-                  );
-                })}
-                {refMarkers.map((hz) => {
-                  const rx = freqToX(hz);
-                  const label = hz === 22050 ? '22.05k' : `${(hz / 1000).toFixed(0)}k`;
-                  return (
-                    <g key={hz}>
-                      <line
-                        x1={rx}
-                        y1={padT}
-                        x2={rx}
-                        y2={padT + plotH}
-                        stroke="rgba(212,168,83,0.22)"
-                        strokeDasharray="2 3"
-                        strokeWidth="1"
-                      />
-                      <text
-                        x={rx + 3}
-                        y={padT + plotH - 6}
-                        fill="rgba(212,168,83,0.65)"
-                        fontSize="9"
-                        fontFamily="var(--crate-font-spec)"
-                      >
-                        {label}
-                      </text>
-                    </g>
-                  );
-                })}
-                <polygon
-                  points={areaPoints}
-                  fill={isHiRes ? 'rgba(212,168,83,0.16)' : 'rgba(243,239,230,0.10)'}
-                />
-                <polyline
-                  fill="none"
-                  stroke={isHiRes ? 'var(--crate-brass)' : 'var(--crate-ink)'}
-                  strokeWidth="1.75"
-                  points={points}
-                />
-                {cutoffX !== null && (
-                  <g>
+            <svg
+              viewBox={`0 0 ${width} ${height}`}
+              className="w-full cursor-crosshair select-none"
+              onMouseMove={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                if (!rect.width || viewBins.length < 2) return;
+                const svgX = ((e.clientX - rect.left) / rect.width) * width;
+                const rel = Math.max(0, Math.min(1, (svgX - padL) / plotW));
+                setHoverIdx(Math.round(rel * (viewBins.length - 1)));
+              }}
+              onMouseLeave={() => setHoverIdx(null)}
+            >
+              {[-20, -40, -60, -80, -100].map((db) => {
+                const y = dbToY(db);
+                return (
+                  <g key={db}>
                     <line
-                      x1={cutoffX}
-                      y1={padT}
-                      x2={cutoffX}
-                      y2={padT + plotH}
-                      stroke="var(--crate-accent)"
-                      strokeDasharray="4 4"
-                      strokeWidth="1.5"
+                      x1={padL}
+                      y1={y}
+                      x2={padL + plotW}
+                      y2={y}
+                      stroke="var(--pd-hairline)"
                     />
-                    <text
-                      x={Math.min(cutoffX + 4, width - 108)}
-                      y={padT + 12}
-                      fill="var(--crate-accent)"
-                      fontSize="10"
-                      fontFamily="var(--crate-font-spec)"
-                    >
-                      CUTOFF {((report.detected_cutoff_hz ?? 0) / 1000).toFixed(1)}kHz
+                    <text x={4} y={y + 3} fill="var(--pd-ink-3)" fontSize="10">
+                      {db}dB
                     </text>
                   </g>
-                )}
-                {hoverPoint && (
-                  <g>
+                );
+              })}
+              {refMarkers.map((hz) => {
+                const rx = freqToX(hz);
+                const label = hz === 22050 ? '22.05k' : `${(hz / 1000).toFixed(0)}k`;
+                return (
+                  <g key={hz}>
                     <line
-                      x1={hoverPoint.x}
+                      x1={rx}
                       y1={padT}
-                      x2={hoverPoint.x}
+                      x2={rx}
                       y2={padT + plotH}
-                      stroke="rgba(243,239,230,0.45)"
+                      stroke="var(--pd-hires)"
+                      strokeOpacity="0.35"
+                      strokeDasharray="2 3"
                       strokeWidth="1"
                     />
-                    <circle
-                      cx={hoverPoint.x}
-                      cy={hoverPoint.y}
-                      r="4"
-                      fill="var(--crate-accent)"
-                      stroke="var(--crate-ink)"
-                      strokeWidth="1.5"
-                    />
-                  </g>
-                )}
-                {[0, 0.25, 0.5, 0.75, 1].map((frac) => {
-                  const x = padL + frac * plotW;
-                  const khz = ((viewMinHz + spanHz * frac) / 1000).toFixed(1);
-                  return (
-                    <text
-                      key={frac}
-                      x={x - 10}
-                      y={height - 6}
-                      fill="var(--crate-muted)"
-                      fontSize="10"
-                      fontFamily="var(--crate-font-spec)"
-                    >
-                      {khz}k
+                    <text x={rx + 3} y={padT + plotH - 6} fill="var(--pd-hires)" fontSize="9">
+                      {label}
                     </text>
-                  );
-                })}
-              </svg>
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
+                  </g>
+                );
+              })}
+              <polygon
+                points={areaPoints}
+                fill={isHiRes ? 'var(--pd-hires)' : 'var(--pd-ink-1)'}
+                fillOpacity="0.14"
+              />
+              <polyline
+                fill="none"
+                stroke={isHiRes ? 'var(--pd-hires)' : 'var(--pd-ink-1)'}
+                strokeWidth="1.75"
+                points={points}
+              />
+              {cutoffX !== null && (
+                <g>
+                  <line
+                    x1={cutoffX}
+                    y1={padT}
+                    x2={cutoffX}
+                    y2={padT + plotH}
+                    stroke="var(--pd-accent)"
+                    strokeDasharray="4 4"
+                    strokeWidth="1.5"
+                  />
+                  <text
+                    x={Math.min(cutoffX + 4, width - 108)}
+                    y={padT + 12}
+                    fill="var(--pd-accent)"
+                    fontSize="10"
+                  >
+                    Cutoff {((report.detected_cutoff_hz ?? 0) / 1000).toFixed(1)} kHz
+                  </text>
+                </g>
+              )}
+              {hoverPoint && (
+                <g>
+                  <line
+                    x1={hoverPoint.x}
+                    y1={padT}
+                    x2={hoverPoint.x}
+                    y2={padT + plotH}
+                    stroke="var(--pd-ink-2)"
+                    strokeOpacity="0.5"
+                    strokeWidth="1"
+                  />
+                  <circle
+                    cx={hoverPoint.x}
+                    cy={hoverPoint.y}
+                    r="4"
+                    fill="var(--pd-accent)"
+                    stroke="var(--pd-ink-1)"
+                    strokeWidth="1.5"
+                  />
+                </g>
+              )}
+              {[0, 0.25, 0.5, 0.75, 1].map((frac) => {
+                const x = padL + frac * plotW;
+                const khz = ((viewMinHz + spanHz * frac) / 1000).toFixed(1);
+                return (
+                  <text key={frac} x={x - 10} y={height - 6} fill="var(--pd-ink-3)" fontSize="10">
+                    {khz}k
+                  </text>
+                );
+              })}
+            </svg>
+          </Card>
+        </div>
+      )}
+    </Modal>
   );
 }

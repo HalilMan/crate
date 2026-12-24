@@ -1,27 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  ArrowCircleUp,
-  Broadcast,
-  Check,
-  CheckCircle,
-  CheckSquare,
-  CircleNotch,
-  ClipboardText,
-  DownloadSimple,
-  Play,
-  Square,
-  Waveform,
-} from '@phosphor-icons/react';
 import { api } from '../api/client';
 import { isNativeMobile, mediaUrl } from '../state/connection';
 import type { LocalTrack, MissingTrackItem } from '../api/types';
-import { CoverImage } from '../components/CoverImage';
-import { MasteringOscIcon } from '../components/icons/CrateIcons';
 import { InlineAlbumAction, InlineTrackAction } from '../components/InlineDownloadControl';
 import { useCertificateModalStore } from '../components/MasteringCertificateModal';
 import { usePlayerStore } from '../components/MiniPlayerBar';
-import { QualityBadge } from '../components/QualityBadge';
 import { useRealtimeStore } from '../api/ws';
 import {
   albumOptimisticKey,
@@ -36,8 +20,11 @@ import { gridColsForCardSize, useUiPrefsStore, type ShelfViewMode } from '../sta
 import {
   Badge,
   Button,
+  Card,
   CoverImage as PdCoverImage,
   EmptyState,
+  Icon,
+  IconButton,
   SearchInput,
   Segmented,
   Select,
@@ -645,59 +632,47 @@ export function ShelfPage({
 
       {/* TAB 2: WANTED QUEUE */}
       {subTab === 'wanted' && (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[13px] text-ink-2">
+        <div className="space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="pd-body-sm text-[var(--pd-ink-2)]">
               Incomplete albums &amp; followed-artist releases cross-referenced with Noctis album pairing.
             </p>
             <div className="flex flex-wrap items-center gap-2">
               {suspectJobCount > 0 && (
-                <button
-                  type="button"
+                <Button
+                  size="md"
+                  variant="secondary"
+                  icon="check_circle"
+                  loading={approveAllSuspectMut.isPending}
                   onClick={() => approveAllSuspectMut.mutate()}
-                  disabled={approveAllSuspectMut.isPending}
-                  className="crate-press inline-flex h-[34px] items-center gap-1.5 rounded-[6px] border border-sage/35 bg-sage/15 px-3 text-[13px] font-medium text-sage hover:bg-sage/25 disabled:opacity-50"
                 >
-                  {approveAllSuspectMut.isPending ? (
-                    <CircleNotch size={15} weight="regular" className="animate-spin" />
-                  ) : (
-                    <CheckCircle size={15} weight="regular" />
-                  )}
-                  Approve All Suspect ({suspectJobCount})
-                </button>
+                  Approve Suspect ({suspectJobCount})
+                </Button>
               )}
-              <button
-                type="button"
+              <Button
+                size="md"
+                variant="secondary"
+                icon="sensors"
+                loading={scanMissingMut.isPending}
                 onClick={() => scanMissingMut.mutate()}
-                disabled={scanMissingMut.isPending}
-                className="crate-press inline-flex h-[34px] items-center gap-1.5 rounded-[6px] border border-hairline bg-rail px-3 text-[13px] font-medium text-ink hover:border-hairline-strong hover:bg-desk disabled:opacity-50"
               >
-                {scanMissingMut.isPending ? (
-                  <CircleNotch size={15} weight="regular" className="animate-spin text-accent" />
-                ) : (
-                  <Broadcast size={15} weight="regular" className="text-ink-2" />
-                )}
                 Scan Missing Now
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                size="md"
+                variant="ghost"
+                icon={diagCopied ? 'check' : 'content_paste'}
+                loading={diagMut.isPending}
                 onClick={() => diagMut.mutate()}
-                disabled={diagMut.isPending}
-                className="crate-press inline-flex h-[34px] items-center gap-1.5 rounded-[6px] border border-hairline bg-rail px-3 text-[13px] font-medium text-ink hover:border-hairline-strong hover:bg-desk disabled:opacity-50"
-                title="Export missing-match breakdown as Markdown"
               >
-                {diagMut.isPending ? (
-                  <CircleNotch size={15} weight="regular" className="animate-spin text-accent" />
-                ) : diagCopied ? (
-                  <Check size={15} weight="regular" className="text-sage" />
-                ) : (
-                  <ClipboardText size={15} weight="regular" className="text-ink-2" />
-                )}
                 {diagCopied ? 'Copied Diagnostics' : 'Copy Diagnostics'}
-              </button>
+              </Button>
               {checkedMissingTracks.length > 0 && (
-                <button
-                  type="button"
+                <Button
+                  size="md"
+                  variant="primary"
+                  icon="download"
+                  loading={enqueueMut.isPending}
                   onClick={() =>
                     enqueueMut.mutate({
                       items: checkedMissingTracks.map((t) => toMissingInput(t)),
@@ -705,23 +680,37 @@ export function ShelfPage({
                       toastSubtitle: 'Hunting via Soulseek Complete Pack + failover',
                     })
                   }
-                  disabled={enqueueMut.isPending}
-                  className="crate-press inline-flex h-[34px] items-center gap-1.5 rounded-[6px] bg-accent px-3.5 text-[13px] font-medium text-accent-ink hover:bg-accent/90 disabled:opacity-50"
                 >
-                  <DownloadSimple size={15} weight="regular" />
                   Grab Selected ({checkedMissingTracks.length})
-                </button>
+                </Button>
               )}
             </div>
           </div>
 
           {missingLoading ? (
-            <div className="py-12 text-center text-[14px] text-muted">Loading wanted queue…</div>
-          ) : missingGroups.length === 0 ? (
-            <div className="rounded-[8px] border border-hairline bg-rail p-10 text-center text-[14px] text-ink-2">
-              Zero missing tracks detected. Click{' '}
-              <span className="font-medium text-ink">Scan Missing Now</span> to force a fresh Deezer check.
+            <div className="space-y-3">
+              <Skeleton className="h-24 w-full" radius="xl" />
+              <Skeleton className="h-24 w-full" radius="xl" />
             </div>
+          ) : missingGroups.length === 0 ? (
+            <Card radius="xl" padding="lg">
+              <EmptyState
+                icon="auto_awesome"
+                title="Zero missing tracks detected"
+                description="Your followed artists and paired albums are complete. Run a fresh scan anytime to check for new drops."
+                action={
+                  <Button
+                    size="md"
+                    variant="secondary"
+                    icon="sensors"
+                    loading={scanMissingMut.isPending}
+                    onClick={() => scanMissingMut.mutate()}
+                  >
+                    Scan Missing Now
+                  </Button>
+                }
+              />
+            </Card>
           ) : (
             <div className="space-y-4">
               {missingGroups.map((group) => {
@@ -743,39 +732,56 @@ export function ShelfPage({
                 });
 
                 return (
-                  <div
+                  <Card
                     key={group.catalog_album_id}
-                    className="overflow-hidden rounded-[8px] border border-hairline bg-rail"
+                    radius="xl"
+                    padding="none"
+                    className="overflow-hidden"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline px-4 py-3">
-                      <div className="flex items-center gap-3">
+                    <div
+                      style={{ borderBottom: '1px solid var(--pd-hairline)' }}
+                      className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
                         <button
                           type="button"
+                          role="checkbox"
+                          aria-checked={allChecked}
+                          aria-label={`Select all missing tracks in ${group.album_title}`}
                           onClick={() => toggleGroup(group.tracks, !allChecked)}
-                          className="crate-press text-accent"
+                          style={{ height: 'var(--pd-h-sm)', width: 'var(--pd-h-sm)' }}
+                          className="pd-press flex shrink-0 items-center justify-center rounded-lg cursor-pointer hover:bg-[var(--pd-surface-3)]"
                         >
-                          {allChecked ? (
-                            <CheckSquare size={18} weight="fill" />
-                          ) : (
-                            <Square size={18} weight="regular" className="text-muted" />
-                          )}
+                          <span
+                            style={{
+                              backgroundColor: allChecked
+                                ? 'var(--pd-accent)'
+                                : 'var(--pd-surface-3)',
+                              borderColor: allChecked
+                                ? 'var(--pd-accent)'
+                                : 'var(--pd-hairline-strong)',
+                              color: 'var(--pd-accent-ink)',
+                            }}
+                            className="flex h-[18px] w-[18px] items-center justify-center rounded-[5px] border transition-colors"
+                          >
+                            {allChecked && <Icon name="check" size={14} filled />}
+                          </span>
                         </button>
-                        {group.cover_url && (
-                          <div className="h-11 w-11 shrink-0 overflow-hidden rounded-lg bg-desk ring-1 ring-hairline-strong">
-                            <CoverImage
-                              src={group.cover_url}
-                              alt={group.album_title}
-                              iconClassName="h-5 w-5"
-                            />
-                          </div>
-                        )}
-                        <div>
-                          <p className="text-[14.5px] font-medium text-ink">
+                        <PdCoverImage
+                          src={group.cover_url}
+                          alt={group.album_title}
+                          radius="sm"
+                          className="h-11 w-11 shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <p className="pd-body-md truncate font-semibold text-[var(--pd-ink-1)]">
                             {group.album_title}
                           </p>
-                          <p className="text-[12px] text-ink-2">
-                            {group.artist_name} · {group.release_type.toUpperCase()} ·{' '}
-                            {group.owned_count}/{group.total_count} OWNED
+                          <p className="pd-caption pd-tabular truncate text-[var(--pd-ink-2)]">
+                            {group.artist_name} ·{' '}
+                            {group.release_type.charAt(0).toUpperCase() +
+                              group.release_type.slice(1).toLowerCase()}{' '}
+                            · {group.owned_count}/{group.total_count} owned
                           </p>
                         </div>
                       </div>
@@ -802,7 +808,7 @@ export function ShelfPage({
                       </div>
                     </div>
 
-                    <div className="divide-y divide-hairline">
+                    <div className="divide-y divide-[var(--pd-hairline)]">
                       {group.tracks.map((tr) => {
                         const checked = selectedMissing[tr.catalog_track_id] ?? true;
                         const job = findJobForTrack(jobs, {
@@ -819,25 +825,48 @@ export function ShelfPage({
                         return (
                           <div
                             key={tr.catalog_track_id}
-                            className="flex crate-track-row items-center py-1 gap-3 px-4 transition-colors duration-150 hover:bg-desk"
+                            className="flex min-h-[48px] items-center gap-2.5 px-5 py-2 transition-colors hover:bg-[var(--pd-surface-3)]/50"
                           >
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={(e) =>
+                            <button
+                              type="button"
+                              role="checkbox"
+                              aria-checked={checked}
+                              aria-label={`Select ${tr.title}`}
+                              onClick={() =>
                                 setSelectedMissing((p) => ({
                                   ...p,
-                                  [tr.catalog_track_id]: e.target.checked,
+                                  [tr.catalog_track_id]: !checked,
                                 }))
                               }
-                              className="h-4 w-4 accent-accent"
-                            />
-                            <span className="w-7 text-right font-mono-spec text-[12px] text-muted">
+                              style={{ height: 'var(--pd-h-sm)', width: 'var(--pd-h-sm)' }}
+                              className="pd-press flex shrink-0 items-center justify-center rounded-lg cursor-pointer hover:bg-[var(--pd-surface-3)]"
+                            >
+                              <span
+                                style={{
+                                  backgroundColor: checked
+                                    ? 'var(--pd-accent)'
+                                    : 'var(--pd-surface-3)',
+                                  borderColor: checked
+                                    ? 'var(--pd-accent)'
+                                    : 'var(--pd-hairline-strong)',
+                                  color: 'var(--pd-accent-ink)',
+                                }}
+                                className="flex h-[18px] w-[18px] items-center justify-center rounded-[5px] border transition-colors"
+                              >
+                                {checked && <Icon name="check" size={14} filled />}
+                              </span>
+                            </button>
+                            <span className="pd-caption pd-tabular w-7 shrink-0 text-right text-[var(--pd-ink-3)]">
                               {tr.track_number}
                             </span>
                             {tr.preview_url && (
-                              <button
-                                type="button"
+                              <IconButton
+                                size="sm"
+                                variant="secondary"
+                                pill
+                                icon="play_arrow"
+                                filled
+                                label="Play 30s preview"
                                 onClick={() =>
                                   playTrack({
                                     title: tr.title,
@@ -848,16 +877,12 @@ export function ShelfPage({
                                     isPreview: true,
                                   })
                                 }
-                                className="crate-press flex h-7 w-7 items-center justify-center rounded-full bg-desk text-ink-2 hover:bg-accent hover:text-accent-ink"
-                                title="Play 30s preview"
-                              >
-                                <Play size={13} weight="fill" className="translate-x-0.5" />
-                              </button>
+                              />
                             )}
-                            <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-ink">
+                            <span className="pd-body-md min-w-0 flex-1 truncate font-medium text-[var(--pd-ink-1)]">
                               {tr.title}
                             </span>
-                            <span className="w-14 text-right font-mono-spec text-[12px] text-muted">
+                            <span className="pd-caption pd-tabular w-12 shrink-0 text-right text-[var(--pd-ink-3)]">
                               {Math.floor(tr.duration_ms / 60000)}:
                               {Math.floor((tr.duration_ms % 60000) / 1000)
                                 .toString()
@@ -889,7 +914,7 @@ export function ShelfPage({
                         );
                       })}
                     </div>
-                  </div>
+                  </Card>
                 );
               })}
             </div>
@@ -899,161 +924,156 @@ export function ShelfPage({
 
       {/* TAB 3: MASTERING LAB */}
       {subTab === 'lab' && (
-        <div className="space-y-5">
+        <div className="space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-[13px] text-ink-2">
-              Read-only FFT spectral &amp; 24-bit LSB integrity inspection. Replaced MP3/fake files move safely to <code className="text-ink">.trash</code>.
+            <p className="pd-body-sm text-[var(--pd-ink-2)]">
+              Read-only FFT spectral &amp; 24-bit LSB integrity inspection. Replaced lossy or fake files move safely to{' '}
+              <code className="selectable text-[var(--pd-ink-1)]">.trash</code>.
             </p>
-            <button
-              type="button"
+            <Button
+              size="md"
+              variant="primary"
+              icon="graphic_eq"
+              loading={batchAuditMut.isPending}
               onClick={() => batchAuditMut.mutate()}
-              disabled={batchAuditMut.isPending}
-              className="crate-press inline-flex h-[34px] items-center gap-1.5 rounded-[6px] bg-accent px-3.5 text-[13px] font-medium text-accent-ink hover:bg-accent/90 disabled:opacity-50"
             >
-              {batchAuditMut.isPending ? (
-                <CircleNotch size={15} weight="regular" className="animate-spin" />
-              ) : (
-                <Waveform size={15} weight="regular" />
-              )}
               Audit 30 Unverified FLACs
-            </button>
+            </Button>
           </div>
 
           {auditLoading || !auditData ? (
-            <div className="py-12 text-center text-[14px] text-muted">
-              Loading Mastering Lab telemetry…
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <Skeleton className="h-24 w-full" radius="xl" />
+              <Skeleton className="h-24 w-full" radius="xl" />
+              <Skeleton className="h-24 w-full" radius="xl" />
+              <Skeleton className="h-24 w-full" radius="xl" />
             </div>
           ) : (
             <>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <div className="rounded-[8px] border border-hairline bg-rail p-4">
-                  <p className="text-[12px] uppercase text-muted font-medium">
-                    24-Bit Hi-Res Masters
-                  </p>
-                  <p className="mt-1 font-mono-spec text-[20px] font-medium text-brass">
+                <Card radius="xl" padding="md">
+                  <p className="pd-caption text-[var(--pd-ink-2)]">24-Bit Hi-Res Masters</p>
+                  <p className="pd-display-md pd-tabular mt-1 text-[var(--pd-hires)]">
                     {auditData.verified_hires_count}
                   </p>
-                </div>
-                <div className="rounded-[8px] border border-hairline bg-rail p-4">
-                  <p className="text-[12px] uppercase text-muted font-medium">
-                    Verified 16-Bit CD
-                  </p>
-                  <p className="mt-1 font-mono-spec text-[20px] font-medium text-sage">
+                </Card>
+                <Card radius="xl" padding="md">
+                  <p className="pd-caption text-[var(--pd-ink-2)]">Verified 16-Bit CD</p>
+                  <p className="pd-display-md pd-tabular mt-1 text-[var(--pd-ok)]">
                     {auditData.verified_cd_count}
                   </p>
-                </div>
-                <div className="rounded-[8px] border border-hairline bg-rail p-4">
-                  <p className="text-[12px] uppercase text-muted font-medium">
-                    Upgradeable Lossy
-                  </p>
-                  <p className="mt-1 font-mono-spec text-[20px] font-medium text-amber">
+                </Card>
+                <Card radius="xl" padding="md">
+                  <p className="pd-caption text-[var(--pd-ink-2)]">Upgradeable Lossy</p>
+                  <p className="pd-display-md pd-tabular mt-1 text-[var(--pd-warn)]">
                     {lossyTracks.length}
                   </p>
-                </div>
-                <div className="rounded-[8px] border border-hairline bg-rail p-4">
-                  <p className="text-[12px] uppercase text-muted font-medium">
-                    Suspect / Upsampled
-                  </p>
-                  <p className="mt-1 font-mono-spec text-[20px] font-medium text-accent">
+                </Card>
+                <Card radius="xl" padding="md">
+                  <p className="pd-caption text-[var(--pd-ink-2)]">Suspect / Upsampled</p>
+                  <p className="pd-display-md pd-tabular mt-1 text-[var(--pd-err)]">
                     {auditData.suspect_tracks.length}
                   </p>
-                </div>
+                </Card>
               </div>
 
               {auditData.suspect_tracks.length > 0 && (
-                <section className="space-y-2.5">
-                  <h2 className=" text-[12px] uppercase tracking-wider text-accent">
+                <section className="space-y-3">
+                  <h2 className="pd-heading-sm pd-tabular text-[var(--pd-ink-1)]">
                     Suspect / Transcoded Files ({auditData.suspect_tracks.length})
                   </h2>
-                  <div className="divide-y divide-hairline rounded-[8px] border border-accent/25 bg-rail">
-                    {auditData.suspect_tracks.map((tr) => {
-                      const job = findJobForTrack(jobs, {
-                        replaceLocalTrackId: tr.id,
-                        artist: tr.artist_name,
-                        track: tr.title,
-                      });
-                      const tKey = trackOptimisticKey({
-                        replaceLocalTrackId: tr.id,
-                        artist: tr.artist_name,
-                        track: tr.title,
-                      });
+                  <Card radius="xl" padding="none" className="overflow-hidden">
+                    <div className="divide-y divide-[var(--pd-hairline)]">
+                      {auditData.suspect_tracks.map((tr) => {
+                        const job = findJobForTrack(jobs, {
+                          replaceLocalTrackId: tr.id,
+                          artist: tr.artist_name,
+                          track: tr.title,
+                        });
+                        const tKey = trackOptimisticKey({
+                          replaceLocalTrackId: tr.id,
+                          artist: tr.artist_name,
+                          track: tr.title,
+                        });
+                        const specSuffix =
+                          studioTelemetry && tr.bit_depth && tr.sample_rate
+                            ? ` · ${tr.bit_depth}/${(tr.sample_rate / 1000).toFixed(1)}`
+                            : '';
 
-                      return (
-                        <div
-                          key={tr.id}
-                          className="flex min-h-[48px] flex-wrap items-center gap-3 px-4 py-2 transition-colors duration-150 hover:bg-desk"
-                        >
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate text-[14px] font-medium text-ink">
-                              {tr.title}
-                            </p>
-                            <p className="truncate text-[12.5px] text-ink-2">
-                              {tr.artist_name} · {tr.album_title}
-                            </p>
-                          </div>
-                          <QualityBadge
-                            tier={tr.quality_tier}
-                            codec={tr.codec}
-                            bitDepth={tr.bit_depth}
-                            sampleRate={tr.sample_rate}
-                            certTrack={{
-                              localTrackId: tr.id,
-                              title: tr.title,
-                              artist: tr.artist_name,
-                              album: tr.album_title,
-                              existingAuditJson: tr.audit_json,
-                            }}
-                          />
-                          <button
-                            type="button"
-                            onClick={() =>
-                              openForLocalTrack({
-                                localTrackId: tr.id,
-                                title: tr.title,
-                                artist: tr.artist_name,
-                                album: tr.album_title,
-                                existingAuditJson: tr.audit_json,
-                              })
-                            }
-                            className="crate-press inline-flex h-[28px] items-center gap-1.5 rounded-[6px] border border-hairline bg-desk px-2.5 text-[12px] font-medium text-ink-2 hover:border-hairline-strong hover:bg-hover hover:text-ink"
+                        return (
+                          <div
+                            key={tr.id}
+                            className="flex min-h-[56px] flex-wrap items-center gap-3 px-5 py-2.5 transition-colors hover:bg-[var(--pd-surface-3)]/50"
                           >
-                            <MasteringOscIcon className="h-3.5 w-3.5 text-brass" />
-                            Certificate
-                          </button>
-                          <InlineTrackAction
-                            job={job}
-                            optimisticQueued={!!optimisticKeys[tKey]}
-                            idleLabel="Replace"
-                            onDownload={() =>
-                              enqueueMut.mutate({
-                                items: [
-                                  toUpgradeInput(tr, settings?.manual_source_selection ?? false),
-                                ],
-                                openPickerIfManual: true,
-                              })
-                            }
-                            onChooseSource={() =>
-                              enqueueMut.mutate({
-                                items: [toUpgradeInput(tr, true)],
-                                openPickerIfManual: true,
-                              })
-                            }
-                          />
-                        </div>
-                      );
-                    })}
-                  </div>
+                            <div className="min-w-[180px] flex-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <p className="pd-body-md truncate font-medium text-[var(--pd-ink-1)]">
+                                  {tr.title}
+                                </p>
+                                <Badge tone="warn" icon="warning">
+                                  Suspect{specSuffix}
+                                </Badge>
+                              </div>
+                              <p className="pd-caption truncate text-[var(--pd-ink-2)]">
+                                {tr.artist_name} · {tr.album_title}
+                              </p>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-2">
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                icon="graphic_eq"
+                                onClick={() =>
+                                  openForLocalTrack({
+                                    localTrackId: tr.id,
+                                    title: tr.title,
+                                    artist: tr.artist_name,
+                                    album: tr.album_title,
+                                    existingAuditJson: tr.audit_json,
+                                  })
+                                }
+                              >
+                                Certificate
+                              </Button>
+                              <InlineTrackAction
+                                job={job}
+                                optimisticQueued={!!optimisticKeys[tKey]}
+                                idleLabel="Replace"
+                                onDownload={() =>
+                                  enqueueMut.mutate({
+                                    items: [
+                                      toUpgradeInput(tr, settings?.manual_source_selection ?? false),
+                                    ],
+                                    openPickerIfManual: true,
+                                  })
+                                }
+                                onChooseSource={() =>
+                                  enqueueMut.mutate({
+                                    items: [toUpgradeInput(tr, true)],
+                                    openPickerIfManual: true,
+                                  })
+                                }
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </Card>
                 </section>
               )}
 
-              <section className="space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className=" text-[12px] uppercase tracking-wider text-ink-2">
+              <section className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h2 className="pd-heading-sm pd-tabular text-[var(--pd-ink-1)]">
                     Lossy Upgrade Hunt ({lossyTracks.length})
                   </h2>
                   {lossyTracks.length > 0 && (
-                    <button
-                      type="button"
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      icon="upgrade"
+                      loading={enqueueMut.isPending}
                       onClick={() =>
                         enqueueMut.mutate({
                           items: lossyTracks.map((tr) => toUpgradeInput(tr)),
@@ -1061,68 +1081,83 @@ export function ShelfPage({
                           toastSubtitle: 'Hunting verified lossless replacements via Soulseek',
                         })
                       }
-                      disabled={enqueueMut.isPending}
-                      className="crate-press inline-flex h-[28px] items-center gap-1.5 rounded-[6px] border border-hairline bg-rail px-3 text-[12px] font-medium text-ink hover:border-hairline-strong hover:bg-desk disabled:opacity-50"
                     >
-                      <ArrowCircleUp size={14} weight="regular" className="text-accent" />
                       Hunt Lossless Upgrades ({lossyTracks.length})
-                    </button>
+                    </Button>
                   )}
                 </div>
-                <div className="max-h-96 divide-y divide-hairline overflow-y-auto rounded-[8px] border border-hairline bg-rail">
-                  {lossyTracks.map((tr) => {
-                    const job = findJobForTrack(jobs, {
-                      replaceLocalTrackId: tr.id,
-                      artist: tr.artist_name,
-                      track: tr.title,
-                    });
-                    const tKey = trackOptimisticKey({
-                      replaceLocalTrackId: tr.id,
-                      artist: tr.artist_name,
-                      track: tr.title,
-                    });
 
-                    return (
-                      <div
-                        key={tr.id}
-                        className="flex min-h-[48px] items-center gap-3 px-4 py-2 transition-colors duration-150 hover:bg-desk"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-[14px] font-medium text-ink">
-                            {tr.title}
-                          </p>
-                          <p className="truncate text-[12.5px] text-ink-2">
-                            {tr.artist_name} · {tr.album_title}
-                          </p>
-                        </div>
-                        <QualityBadge
-                          tier={tr.quality_tier}
-                          codec={tr.codec}
-                          bitrateKbps={tr.bitrate_kbps}
-                        />
-                        <InlineTrackAction
-                          job={job}
-                          optimisticQueued={!!optimisticKeys[tKey]}
-                          idleLabel="Upgrade to Lossless"
-                          onDownload={() =>
-                            enqueueMut.mutate({
-                              items: [
-                                toUpgradeInput(tr, settings?.manual_source_selection ?? false),
-                              ],
-                              openPickerIfManual: true,
-                            })
-                          }
-                          onChooseSource={() =>
-                            enqueueMut.mutate({
-                              items: [toUpgradeInput(tr, true)],
-                              openPickerIfManual: true,
-                            })
-                          }
-                        />
-                      </div>
-                    );
-                  })}
-                </div>
+                {lossyTracks.length === 0 ? (
+                  <Card radius="xl" padding="lg">
+                    <EmptyState
+                      icon="verified"
+                      title="All checked tracks are lossless"
+                      description="No MP3, AAC, or OGG files waiting for a lossless upgrade."
+                    />
+                  </Card>
+                ) : (
+                  <Card radius="xl" padding="none" className="overflow-hidden">
+                    <div className="max-h-[440px] divide-y divide-[var(--pd-hairline)] overflow-y-auto">
+                      {lossyTracks.map((tr) => {
+                        const job = findJobForTrack(jobs, {
+                          replaceLocalTrackId: tr.id,
+                          artist: tr.artist_name,
+                          track: tr.title,
+                        });
+                        const tKey = trackOptimisticKey({
+                          replaceLocalTrackId: tr.id,
+                          artist: tr.artist_name,
+                          track: tr.title,
+                        });
+                        const codecLabel = studioTelemetry
+                          ? `${tr.codec?.toUpperCase() || 'Lossy'}${
+                              tr.bitrate_kbps ? ` ${tr.bitrate_kbps}k` : ''
+                            }`
+                          : 'Upgrade';
+
+                        return (
+                          <div
+                            key={tr.id}
+                            className="flex min-h-[56px] flex-wrap items-center gap-3 px-5 py-2.5 transition-colors hover:bg-[var(--pd-surface-3)]/50"
+                          >
+                            <div className="min-w-[180px] flex-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <p className="pd-body-md truncate font-medium text-[var(--pd-ink-1)]">
+                                  {tr.title}
+                                </p>
+                                <Badge tone="warn">{codecLabel}</Badge>
+                              </div>
+                              <p className="pd-caption truncate text-[var(--pd-ink-2)]">
+                                {tr.artist_name} · {tr.album_title}
+                              </p>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-2">
+                              <InlineTrackAction
+                                job={job}
+                                optimisticQueued={!!optimisticKeys[tKey]}
+                                idleLabel="Upgrade"
+                                onDownload={() =>
+                                  enqueueMut.mutate({
+                                    items: [
+                                      toUpgradeInput(tr, settings?.manual_source_selection ?? false),
+                                    ],
+                                    openPickerIfManual: true,
+                                  })
+                                }
+                                onChooseSource={() =>
+                                  enqueueMut.mutate({
+                                    items: [toUpgradeInput(tr, true)],
+                                    openPickerIfManual: true,
+                                  })
+                                }
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </Card>
+                )}
               </section>
             </>
           )}

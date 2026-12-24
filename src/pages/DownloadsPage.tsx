@@ -1,0 +1,878 @@
+import { useMemo, useState } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { api } from '../api/client';
+import type { DownloadJob, ForensicsReport } from '../api/types';
+import { useCandidatePickerStore } from '../components/CandidatePickerModal';
+import { useCertificateModalStore } from '../components/MasteringCertificateModal';
+import {
+  formatSpeed,
+  useDownloadsUiStore,
+  useLiveDownloadJobs,
+} from '../state/downloadsUi';
+import { useUiPrefsStore } from '../state/uiPrefs';
+import {
+  Badge,
+  Button,
+  Card,
+  CoverImage,
+  EmptyState,
+  Icon,
+  IconButton,
+  SearchInput,
+  Segmented,
+  copyTextWithToast,
+  openCrateContextMenu,
+  type BadgeTone,
+  type ContextMenuEntry,
+} from '../ui';
+
+type StatusFilter = 'all' | 'active' | 'needs_action' | 'done';
+
+const ACTIVE_STATUSES = new Set<DownloadJob['status']>([
+  'downloading',
+  'verifying',
+  'importing',
+  'searching',
+  'queued',
+]);
+
+const NEEDS_ACTION_STATUSES = new Set<DownloadJob['status']>([
+  'failed',
+  'awaiting_selection',
+  'needs_review',
+]);
+
+function isActiveJob(j: DownloadJob): boolean {
+  return ACTIVE_STATUSES.has(j.status);
+}
+
+function isNeedsActionJob(j: DownloadJob): boolean {
+  return NEEDS_ACTION_STATUSES.has(j.status);
+}
+
+function statusMeta(status: DownloadJob['status']): {
+  label: string;
+  tone: BadgeTone;
+  icon: string;
+  spinning?: boolean;
+} {
+  switch (status) {
+    case 'completed':
+      return { label: 'Completed', tone: 'ok', icon: 'check_circle' };
+    case 'awaiting_selection':
+      return { label: 'Pick Source', tone: 'accent', icon: 'tune' };
+    case 'verifying':
+      return { label: 'FFT Check', tone: 'hires', icon: 'graphic_eq', spinning: true };
+    case 'importing':
+      return { label: 'Importing', tone: 'ok', icon: 'library_add', spinning: true };
+    case 'downloading':
+      return { label: 'Downloading', tone: 'accent', icon: 'downloading', spinning: true };
+    case 'searching':
+      return { label: 'Searching', tone: 'neutral', icon: 'search', spinning: true };
+    case 'needs_review':
+      return { label: 'Suspect', tone: 'warn', icon: 'warning' };
+    case 'failed':
+      return { label: 'Failed', tone: 'err', icon: 'error' };
+    default:
+      return { label: 'Queued', tone: 'neutral', icon: 'schedule' };
+  }
+}
+
+function parseReport(job: DownloadJob): ForensicsReport | null {
+  if (!job.forensics_json) return null;
+  try {
+    return JSON.parse(job.forensics_json) as ForensicsReport;
+  } catch {
+    return null;
+  }
+}
+
+export function DownloadsPage() {
+  const qc = useQueryClient();
+  const openPicker = useCandidatePickerStore((s) => s.openPicker);
+  const openFromReport = useCertificateModalStore((s) => s.openFromReport);
+  const { pinnedJobIds, togglePinJob, pushToast } = useDownloadsUiStore();
+  const studioTelemetry = useUiPrefsStore((s) => s.studioTelemetry);
+  const groupByAlbum = useUiPrefsStore((s) => s.tapeDeckGroupByAlbum);
+  const setGroupByAlbum = useUiPrefsStore((s) => s.setTapeDeckGroupByAlbum);
+
+  const [filter, setFilter] = useState<StatusFilter>('all');
+  const [search, setSearch] = useState('');
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [collapsedAlbums, setCollapsedAlbums] = useState<Record<string, boolean>>({});
+
+  const { data: jobs = [] } = useLiveDownloadJobs();
+
+  const cancelMut = useMutation({
+    mutationFn: api.cancelJob,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['downloads'] }),
+  });
+
+  const retryMut = useMutation({
+    mutationFn: api.retryJob,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['downloads'] }),
+  });
+
+  const retryFailedMut = useMutation({
+    mutationFn: api.retryFailedJobs,
+    onSuccess: (res) => {
+      qc.invalidateQueries({ queryKey: ['downloads'] });
+      pushToast({
+        title: `Retrying ${res.retried} failed job${res.retried === 1 ? '' : 's'}`,
+        subtitle: 'Queued with progressive search and peer failover',
+      });
+    },
+  });
+
+  const nextPeerMut = useMutation({
+    mutationFn: (id: string) => api.selectJobCandidate(id, { next_best: true }),
+    onSuccess: () => {
+      setActionError(null);
+      qc.invalidateQueries({ queryKey: ['downloads'] });
+    },
+    onError: (err) => setActionError((err as Error).message),
+  });
+
+  const approveMut = useMutation({
+    mutationFn: api.approveSuspectJob,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['downloads'] });
+      qc.invalidateQueries({ queryKey: ['library'] });
+      qc.invalidateQueries({ queryKey: ['catalog'] });
+    },
+  });
+
+  const approveAllSuspectMut = useMutation({
+    mutationFn: api.approveAllSuspectJobs,
+    onSuccess: (res) => {
+      qc.invalidateQueries({ queryKey: ['downloads'] });
+      qc.invalidateQueries({ queryKey: ['library'] });
+      qc.invalidateQueries({ queryKey: ['catalog'] });
+      qc.invalidateQueries({ queryKey: ['missing'] });
+      qc.invalidateQueries({ queryKey: ['audit'] });
+      pushToast({
+        title: `Approved ${res.approved} suspect file${res.approved === 1 ? '' : 's'}`,
+        subtitle:
+          res.failed.length > 0
+            ? `${res.failed.length} failed to import`
+            : 'Imported into your Crate library',
+      });
+    },
+    onError: (err) => setActionError((err as Error).message),
+  });
+
+  const trashRepickMut = useMutation({
+    mutationFn: api.trashAndRepickJob,
+    onSuccess: (updatedJob) => {
+      qc.invalidateQueries({ queryKey: ['downloads'] });
+      qc.invalidateQueries({ queryKey: ['library'] });
+      qc.invalidateQueries({ queryKey: ['catalog'] });
+      qc.invalidateQueries({ queryKey: ['missing'] });
+      pushToast({
+        title: 'Moved bad import to .trash',
+        subtitle: 'Pick a replacement Soulseek source below',
+      });
+      openPicker(updatedJob);
+    },
+    onError: (err) => setActionError((err as Error).message),
+  });
+
+  const clearDoneMut = useMutation({
+    mutationFn: api.clearCompletedJobs,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['downloads'] }),
+  });
+
+  const clearFailedMut = useMutation({
+    mutationFn: api.clearFailedJobs,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['downloads'] }),
+  });
+
+  const counts = useMemo(() => {
+    let active = 0;
+    let needs = 0;
+    let done = 0;
+    let suspect = 0;
+    let failed = 0;
+    let totalSpeedBps = 0;
+    let activePctSum = 0;
+    let downloadingCount = 0;
+
+    for (const j of jobs) {
+      if (isActiveJob(j)) {
+        active++;
+        totalSpeedBps += j.speed_bps || 0;
+        if (j.status === 'downloading') {
+          downloadingCount++;
+          activePctSum += Math.min(100, Math.max(0, j.progress || 0));
+        }
+      } else if (isNeedsActionJob(j)) {
+        needs++;
+      } else if (j.status === 'completed') {
+        done++;
+      }
+      if (j.status === 'needs_review') suspect++;
+      if (j.status === 'failed') failed++;
+    }
+
+    const aggregatePct = downloadingCount > 0 ? activePctSum / downloadingCount : 0;
+    return {
+      all: jobs.length,
+      active,
+      needs,
+      done,
+      suspect,
+      failed,
+      totalSpeedBps,
+      aggregatePct,
+      downloadingCount,
+    };
+  }, [jobs]);
+
+  const visibleJobs = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const filtered = jobs.filter((j) => {
+      if (filter === 'active' && !isActiveJob(j)) return false;
+      if (filter === 'needs_action' && !isNeedsActionJob(j)) return false;
+      if (filter === 'done' && j.status !== 'completed') return false;
+      if (q) {
+        const match =
+          j.target_track.toLowerCase().includes(q) ||
+          j.target_artist.toLowerCase().includes(q) ||
+          j.target_album.toLowerCase().includes(q) ||
+          (j.chosen_peer ?? '').toLowerCase().includes(q);
+        if (!match) return false;
+      }
+      return true;
+    });
+
+    return [...filtered].sort((a, b) => {
+      const aPin = pinnedJobIds[a.id] ? 1 : 0;
+      const bPin = pinnedJobIds[b.id] ? 1 : 0;
+      if (aPin !== bPin) return bPin - aPin;
+      const rank = (j: DownloadJob) =>
+        j.status === 'downloading'
+          ? 5
+          : j.status === 'verifying' || j.status === 'importing'
+            ? 4
+            : j.status === 'searching' || j.status === 'queued'
+              ? 3
+              : isNeedsActionJob(j)
+                ? 2
+                : 1;
+      const ra = rank(a);
+      const rb = rank(b);
+      if (ra !== rb) return rb - ra;
+      return (b.updated_at ?? b.created_at) - (a.updated_at ?? a.created_at);
+    });
+  }, [jobs, filter, search, pinnedJobIds]);
+
+  const groupedJobs = useMemo(() => {
+    if (!groupByAlbum) return null;
+    const map = new Map<
+      string,
+      {
+        artist: string;
+        album: string;
+        coverUrl: string | null;
+        items: DownloadJob[];
+        completedCount: number;
+        activeCount: number;
+        failedCount: number;
+        suspectCount: number;
+        totalSpeedBps: number;
+        avgProgress: number;
+        retryIds: string[];
+        suspectIds: string[];
+        cancellableIds: string[];
+      }
+    >();
+
+    for (const j of visibleJobs) {
+      const key = `${j.target_artist.trim().toLowerCase()}::${j.target_album.trim().toLowerCase()}`;
+      let entry = map.get(key);
+      if (!entry) {
+        entry = {
+          artist: j.target_artist,
+          album: j.target_album,
+          coverUrl: j.cover_url ?? null,
+          items: [],
+          completedCount: 0,
+          activeCount: 0,
+          failedCount: 0,
+          suspectCount: 0,
+          totalSpeedBps: 0,
+          avgProgress: 0,
+          retryIds: [],
+          suspectIds: [],
+          cancellableIds: [],
+        };
+        map.set(key, entry);
+      }
+      if (!entry.coverUrl && j.cover_url) entry.coverUrl = j.cover_url;
+      entry.items.push(j);
+      if (j.status === 'completed') entry.completedCount++;
+      if (isActiveJob(j)) {
+        entry.activeCount++;
+        entry.totalSpeedBps += j.speed_bps || 0;
+      }
+      if (j.status === 'failed' || j.status === 'awaiting_selection') {
+        entry.failedCount++;
+        entry.retryIds.push(j.id);
+      }
+      if (j.status === 'needs_review') {
+        entry.suspectCount++;
+        entry.suspectIds.push(j.id);
+      }
+      if (j.status !== 'completed') {
+        entry.cancellableIds.push(j.id);
+      }
+    }
+
+    for (const entry of map.values()) {
+      const sumProg = entry.items.reduce(
+        (acc, it) => acc + (it.status === 'completed' ? 1 : (it.progress || 0) / 100),
+        0,
+      );
+      entry.avgProgress = entry.items.length > 0 ? sumProg / entry.items.length : 0;
+    }
+
+    return Array.from(map.entries());
+  }, [visibleJobs, groupByAlbum]);
+
+  const openJobContextMenu = (e: React.MouseEvent, job: DownloadJob) => {
+    const report = parseReport(job);
+    const isPinned = !!pinnedJobIds[job.id];
+    const canNextPeer =
+      !!(job.chosen_peer || job.candidates_json) &&
+      (job.status === 'downloading' ||
+        job.status === 'queued' ||
+        job.status === 'failed' ||
+        job.status === 'needs_review');
+
+    const entries: ContextMenuEntry[] = [];
+    if (report) {
+      entries.push({
+        type: 'item',
+        label: 'Mastering Details',
+        icon: 'verified',
+        onSelect: () =>
+          openFromReport({
+            title: job.target_track,
+            artist: job.target_artist,
+            album: job.target_album,
+            peerSource: job.chosen_peer,
+            report,
+          }),
+      });
+    }
+    if (job.status !== 'completed') {
+      entries.push({
+        type: 'item',
+        label: 'Pick Soulseek Source',
+        icon: 'tune',
+        onSelect: () => openPicker(job),
+      });
+      if (canNextPeer) {
+        entries.push({
+          type: 'item',
+          label: 'Switch to Next Peer',
+          icon: 'skip_next',
+          onSelect: () => nextPeerMut.mutate(job.id),
+        });
+      }
+      if (job.status === 'failed' || job.status === 'needs_review') {
+        entries.push({
+          type: 'item',
+          label: 'Retry Download',
+          icon: 'refresh',
+          onSelect: () => retryMut.mutate(job.id),
+        });
+      }
+      if (job.status === 'needs_review') {
+        entries.push({
+          type: 'item',
+          label: 'Approve & Import',
+          icon: 'check_circle',
+          onSelect: () => approveMut.mutate(job.id),
+        });
+      }
+    } else {
+      entries.push({
+        type: 'item',
+        label: 'Trash & Repick Source',
+        icon: 'refresh',
+        onSelect: () => trashRepickMut.mutate(job.id),
+      });
+    }
+
+    entries.push({ type: 'separator' });
+    entries.push({
+      type: 'item',
+      label: isPinned ? 'Unpin from Top' : 'Pin to Top',
+      icon: 'keep',
+      onSelect: () => togglePinJob(job.id),
+    });
+    entries.push({
+      type: 'item',
+      label: 'Copy Track Title',
+      icon: 'content_copy',
+      onSelect: () =>
+        void copyTextWithToast(`${job.target_artist} - ${job.target_track}`, 'Track title'),
+    });
+    if (job.chosen_peer) {
+      entries.push({
+        type: 'item',
+        label: `Copy Peer (${job.chosen_peer})`,
+        icon: 'person',
+        onSelect: () => void copyTextWithToast(job.chosen_peer!, 'Peer username'),
+      });
+    }
+    entries.push({ type: 'separator' });
+    entries.push({
+      type: 'item',
+      label: job.status === 'completed' ? 'Remove from List' : 'Cancel Download',
+      icon: 'delete',
+      danger: true,
+      onSelect: () => cancelMut.mutate(job.id),
+    });
+
+    openCrateContextMenu(e, entries);
+  };
+
+  const renderJobRow = (job: DownloadJob) => {
+    const report = parseReport(job);
+    const meta = statusMeta(job.status);
+    const isPinned = !!pinnedJobIds[job.id];
+    const canNextPeer =
+      !!(job.chosen_peer || job.candidates_json) &&
+      (job.status === 'downloading' ||
+        job.status === 'queued' ||
+        job.status === 'failed' ||
+        job.status === 'needs_review');
+    const showProgress =
+      (job.status === 'downloading' || job.progress > 0) && job.status !== 'completed';
+    const pct = Math.min(100, Math.max(0, Math.round(job.progress || 0)));
+
+    return (
+      <div
+        key={job.id}
+        onContextMenu={(e) => openJobContextMenu(e, job)}
+        className="group flex flex-wrap items-center gap-4 px-5 py-3.5 transition-colors hover:bg-[var(--pd-surface-3)]/50"
+      >
+        {/* Cover Art + Pin Indicator */}
+        <div className="relative shrink-0">
+          <CoverImage
+            src={job.cover_url}
+            alt={job.target_album || job.target_track}
+            radius="sm"
+            className="h-12 w-12 shrink-0"
+          />
+          {isPinned && (
+            <span
+              title="Pinned to top"
+              style={{
+                backgroundColor: 'var(--pd-accent)',
+                color: 'var(--pd-accent-ink)',
+              }}
+              className="absolute -left-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full shadow-sm"
+            >
+              <Icon name="keep" size={12} filled />
+            </span>
+          )}
+        </div>
+
+        {/* Track Info + Progress Bar */}
+        <div className="min-w-[200px] flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="pd-body-md truncate font-medium text-[var(--pd-ink-1)]">
+              {job.target_track}
+            </p>
+            <Badge tone={meta.tone} icon={meta.icon}>
+              {meta.label}
+            </Badge>
+            {studioTelemetry && job.chosen_peer && (
+              <span className="selectable pd-caption text-[var(--pd-ink-3)]">
+                Peer: {job.chosen_peer}
+              </span>
+            )}
+          </div>
+
+          <p className="pd-caption mt-0.5 truncate text-[var(--pd-ink-2)]">
+            {job.target_artist}
+            {job.target_album ? ` · ${job.target_album}` : ''}
+          </p>
+
+          {showProgress && (
+            <div className="mt-2 flex items-center gap-3">
+              <div
+                style={{ backgroundColor: 'var(--pd-surface-3)' }}
+                className="h-1.5 flex-1 overflow-hidden rounded-full"
+              >
+                <div
+                  style={{
+                    width: `${Math.max(3, pct)}%`,
+                    backgroundColor: 'var(--pd-accent)',
+                  }}
+                  className="h-full rounded-full transition-[width] duration-200"
+                />
+              </div>
+              <span className="pd-caption pd-tabular shrink-0 text-[var(--pd-ink-2)]">
+                {pct}%
+                {job.speed_bps > 0 ? ` · ${formatSpeed(job.speed_bps)}` : ''}
+              </span>
+            </div>
+          )}
+
+          {job.error_msg && (
+            <p className="selectable pd-caption mt-1 text-[var(--pd-err)]">{job.error_msg}</p>
+          )}
+        </div>
+
+        {/* Uniform 32px (sm) Row Actions */}
+        <div className="flex shrink-0 items-center gap-2">
+          {report && (
+            <Button
+              size="sm"
+              variant="secondary"
+              icon={report.verdict === 'Pass' ? 'verified' : 'graphic_eq'}
+              onClick={() =>
+                openFromReport({
+                  title: job.target_track,
+                  artist: job.target_artist,
+                  album: job.target_album,
+                  peerSource: job.chosen_peer,
+                  report,
+                })
+              }
+            >
+              Inspect
+            </Button>
+          )}
+
+          {job.status !== 'completed' ? (
+            <>
+              <Button
+                size="sm"
+                variant="secondary"
+                icon="tune"
+                onClick={() => openPicker(job)}
+              >
+                Source
+              </Button>
+              {canNextPeer && (
+                <IconButton
+                  size="sm"
+                  variant="secondary"
+                  icon="skip_next"
+                  label="Switch to next best peer"
+                  disabled={nextPeerMut.isPending}
+                  onClick={() => nextPeerMut.mutate(job.id)}
+                />
+              )}
+              {(job.status === 'failed' || job.status === 'needs_review') && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  icon="refresh"
+                  onClick={() => retryMut.mutate(job.id)}
+                >
+                  Retry
+                </Button>
+              )}
+              {job.status === 'needs_review' && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  icon="check_circle"
+                  onClick={() => approveMut.mutate(job.id)}
+                >
+                  Import
+                </Button>
+              )}
+            </>
+          ) : (
+            <Button
+              size="sm"
+              variant="secondary"
+              icon="refresh"
+              loading={trashRepickMut.isPending}
+              onClick={() => trashRepickMut.mutate(job.id)}
+            >
+              Repick
+            </Button>
+          )}
+
+          <IconButton
+            size="sm"
+            variant="ghost"
+            icon="close"
+            label={job.status === 'completed' ? 'Remove from list' : 'Cancel download'}
+            onClick={() => cancelMut.mutate(job.id)}
+          />
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Page Summary Header */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="pd-display-md text-[var(--pd-ink-1)]">Downloads</h1>
+          <p className="pd-body-sm pd-tabular mt-1 text-[var(--pd-ink-2)]">
+            {counts.active > 0
+              ? `${counts.active} active${
+                  counts.totalSpeedBps > 0 ? ` · ${formatSpeed(counts.totalSpeedBps)}` : ''
+                } · ${counts.done} completed`
+              : counts.all > 0
+                ? `${counts.done} completed · ${counts.needs} needing attention`
+                : 'Queue tracks or albums from Search, Home, or Wanted.'}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {counts.suspect > 0 && (
+            <Button
+              size="md"
+              variant="primary"
+              icon="check_circle"
+              loading={approveAllSuspectMut.isPending}
+              onClick={() => approveAllSuspectMut.mutate()}
+            >
+              Approve Suspect ({counts.suspect})
+            </Button>
+          )}
+          {counts.needs > 0 && (
+            <Button
+              size="md"
+              variant={counts.suspect > 0 ? 'secondary' : 'primary'}
+              icon="refresh"
+              loading={retryFailedMut.isPending}
+              onClick={() => retryFailedMut.mutate()}
+            >
+              Retry Failed
+            </Button>
+          )}
+          {counts.done > 0 && (
+            <Button
+              size="md"
+              variant="secondary"
+              icon="clear_all"
+              loading={clearDoneMut.isPending}
+              onClick={() => clearDoneMut.mutate()}
+            >
+              Clear Done
+            </Button>
+          )}
+          {counts.failed > 0 && (
+            <Button
+              size="md"
+              variant="ghost"
+              loading={clearFailedMut.isPending}
+              onClick={() => clearFailedMut.mutate()}
+            >
+              Clear Failed
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {/* Aggregate Transfer Bar when actively downloading */}
+      {counts.downloadingCount > 0 && (
+        <Card radius="xl" padding="md">
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex items-center gap-2.5">
+              <Icon name="downloading" size={20} filled className="text-[var(--pd-accent)]" />
+              <span className="pd-body-sm font-medium text-[var(--pd-ink-1)]">
+                Transferring {counts.downloadingCount} track
+                {counts.downloadingCount === 1 ? '' : 's'}
+              </span>
+            </div>
+            <span className="pd-body-sm pd-tabular font-medium text-[var(--pd-ink-2)]">
+              {Math.round(counts.aggregatePct)}%
+              {counts.totalSpeedBps > 0 ? ` · ${formatSpeed(counts.totalSpeedBps)}` : ''}
+            </span>
+          </div>
+          <div
+            style={{ backgroundColor: 'var(--pd-surface-3)' }}
+            className="mt-3 h-2 w-full overflow-hidden rounded-full"
+          >
+            <div
+              style={{
+                width: `${Math.max(3, counts.aggregatePct)}%`,
+                backgroundColor: 'var(--pd-accent)',
+              }}
+              className="h-full rounded-full transition-[width] duration-200"
+            />
+          </div>
+        </Card>
+      )}
+
+      {/* Uniform Filter & Search Toolbar (all md = 38px) */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Segmented<StatusFilter>
+          size="md"
+          value={filter}
+          onChange={setFilter}
+          options={[
+            { value: 'all', label: 'All', badge: counts.all },
+            { value: 'active', label: 'Active', badge: counts.active },
+            { value: 'needs_action', label: 'Needs Action', badge: counts.needs },
+            { value: 'done', label: 'Completed', badge: counts.done },
+          ]}
+        />
+
+        <div className="flex flex-wrap items-center gap-2">
+          <SearchInput
+            size="md"
+            value={search}
+            onValueChange={setSearch}
+            placeholder="Filter tracks, artists, peers…"
+            className="w-64"
+          />
+          <Button
+            size="md"
+            variant={groupByAlbum ? 'secondary' : 'ghost'}
+            icon="layers"
+            onClick={() => setGroupByAlbum(!groupByAlbum)}
+          >
+            {groupByAlbum ? 'Grouped' : 'Group by Album'}
+          </Button>
+        </div>
+      </div>
+
+      {actionError && (
+        <Card radius="lg" padding="sm" surface="surface-2">
+          <div className="flex items-center justify-between gap-3 px-2">
+            <div className="flex items-center gap-2 text-[var(--pd-warn)]">
+              <Icon name="warning" size={18} />
+              <span className="selectable pd-body-sm text-[var(--pd-ink-1)]">{actionError}</span>
+            </div>
+            <IconButton
+              size="sm"
+              variant="ghost"
+              icon="close"
+              label="Dismiss error"
+              onClick={() => setActionError(null)}
+            />
+          </div>
+        </Card>
+      )}
+
+      {/* Main Downloads List */}
+      {visibleJobs.length === 0 ? (
+        <Card radius="xl" padding="lg">
+          <EmptyState
+            icon="download"
+            title={jobs.length === 0 ? 'No downloads yet' : 'No matching downloads'}
+            description={
+              jobs.length === 0
+                ? 'Queued tracks, album completions, and lossless upgrades will appear here with live progress.'
+                : 'Try clearing your search or switching to another status filter.'
+            }
+          />
+        </Card>
+      ) : groupedJobs ? (
+        <div className="space-y-4">
+          {groupedJobs.map(([key, grp]) => {
+            const isCollapsed = !!collapsedAlbums[key];
+            const pct = Math.round(grp.avgProgress * 100);
+            return (
+              <Card key={key} radius="xl" padding="none" className="overflow-hidden">
+                <div
+                  style={{ borderBottom: isCollapsed ? undefined : '1px solid var(--pd-hairline)' }}
+                  className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5"
+                >
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCollapsedAlbums((prev) => ({ ...prev, [key]: !prev[key] }))
+                    }
+                    className="flex min-w-0 flex-1 items-center gap-3 text-left cursor-pointer"
+                  >
+                    <Icon
+                      name={isCollapsed ? 'chevron_right' : 'expand_more'}
+                      size={20}
+                      className="shrink-0 text-[var(--pd-ink-3)]"
+                    />
+                    <CoverImage
+                      src={grp.coverUrl}
+                      alt={grp.album || 'Singles'}
+                      radius="sm"
+                      className="h-[38px] w-[38px] shrink-0"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="pd-body-md truncate font-semibold text-[var(--pd-ink-1)]">
+                        {grp.album || 'Singles'}
+                      </p>
+                      <p className="pd-caption pd-tabular truncate text-[var(--pd-ink-2)]">
+                        {grp.artist} · {grp.completedCount}/{grp.items.length} completed ({pct}%)
+                        {grp.totalSpeedBps > 0 ? ` · ${formatSpeed(grp.totalSpeedBps)}` : ''}
+                      </p>
+                    </div>
+                  </button>
+
+                  <div className="flex shrink-0 items-center gap-2">
+                    {grp.suspectIds.length > 0 && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        icon="check_circle"
+                        onClick={async () => {
+                          await Promise.all(grp.suspectIds.map((id) => api.approveSuspectJob(id)));
+                          qc.invalidateQueries({ queryKey: ['downloads'] });
+                          qc.invalidateQueries({ queryKey: ['library'] });
+                          qc.invalidateQueries({ queryKey: ['missing'] });
+                          qc.invalidateQueries({ queryKey: ['audit'] });
+                        }}
+                      >
+                        Approve ({grp.suspectIds.length})
+                      </Button>
+                    )}
+                    {grp.retryIds.length > 0 && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        icon="refresh"
+                        onClick={async () => {
+                          await Promise.all(grp.retryIds.map((id) => api.retryJob(id)));
+                          qc.invalidateQueries({ queryKey: ['downloads'] });
+                        }}
+                      >
+                        Retry ({grp.retryIds.length})
+                      </Button>
+                    )}
+                    {grp.cancellableIds.length > 0 && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={async () => {
+                          await Promise.all(grp.cancellableIds.map((id) => api.cancelJob(id)));
+                          qc.invalidateQueries({ queryKey: ['downloads'] });
+                        }}
+                      >
+                        Cancel
+                      </Button>
+                    )}
+                  </div>
+                </div>
+                {!isCollapsed && (
+                  <div className="divide-y divide-[var(--pd-hairline)]">
+                    {grp.items.map(renderJobRow)}
+                  </div>
+                )}
+              </Card>
+            );
+          })}
+        </div>
+      ) : (
+        <Card radius="xl" padding="none" className="overflow-hidden">
+          <div className="divide-y divide-[var(--pd-hairline)]">
+            {visibleJobs.map(renderJobRow)}
+          </div>
+        </Card>
+      )}
+    </div>
+  );
+}

@@ -1,10 +1,9 @@
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { CheckCircle, CircleNotch, DownloadSimple, LinkSimple, VinylRecord, X } from '@phosphor-icons/react';
 import { api } from '../api/client';
 import type { PlaylistImportResponse } from '../api/types';
 import { useEnqueueDownloads } from '../state/downloadsUi';
-import { QualityBadge } from './QualityBadge';
+import { Badge, Button, Card, CoverImage, Input, Modal } from '../ui';
 
 export function PlaylistImportModal({
   open,
@@ -21,8 +20,6 @@ export function PlaylistImportModal({
     mutationFn: (playlistUrl: string) => api.importPlaylist(playlistUrl),
     onSuccess: (data) => setResult(data),
   });
-
-  if (!open) return null;
 
   const missingTracks = result?.tracks.filter((t) => !t.local_track_id) ?? [];
 
@@ -47,150 +44,118 @@ export function PlaylistImportModal({
   };
 
   return (
-    <div
-      onClick={onClose}
-      className="crate-backdrop-in fixed inset-0 z-[75] flex items-center justify-center overflow-hidden bg-black/80 p-4 sm:p-6 backdrop-blur-sm"
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Import Playlist"
+      subtitle="Spotify · Apple Music · Deezer"
+      maxWidth="lg"
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="crate-modal-in flex max-h-full min-h-0 w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-hairline-strong bg-rail shadow-2xl"
-      >
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-hairline px-5 py-4">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-hairline bg-desk text-accent">
-              <LinkSimple size={18} weight="regular" />
-            </div>
-            <div>
-              <h3 className="text-[17px] font-semibold tracking-[-0.02em] text-ink">
-                Import Playlist
-              </h3>
-              <p className="text-[11.5px] uppercase text-muted font-medium">
-                SPOTIFY · APPLE MUSIC · DEEZER
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1.5 text-ink-2 hover:bg-hover hover:text-ink"
-            aria-label="Close playlist importer"
-          >
-            <X size={18} weight="regular" />
-          </button>
-        </div>
-
-        <div className="min-h-0 flex-1 overflow-y-auto p-5 space-y-4">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (url.trim()) importMut.mutate(url.trim());
-            }}
-            className="flex flex-col gap-2 sm:flex-row"
-          >
-            <input
+      <div className="space-y-4">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (url.trim()) importMut.mutate(url.trim());
+          }}
+          className="flex flex-col gap-2 sm:flex-row"
+        >
+          <div className="min-w-0 flex-1">
+            <Input
+              size="md"
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               placeholder="https://open.spotify.com/playlist/... or music.apple.com/.../playlist/..."
               autoFocus
-              className="h-[34px] min-w-0 flex-1 rounded-[6px] border border-hairline bg-canvas px-3 text-[13px] text-ink placeholder:text-muted focus:border-accent/50 focus:outline-none"
             />
-            <button
-              type="submit"
-              disabled={importMut.isPending || !url.trim()}
-              className="crate-press inline-flex h-[34px] shrink-0 items-center justify-center gap-1.5 rounded-[6px] bg-accent px-4 text-[13px] font-medium text-accent-ink hover:bg-accent/90 disabled:opacity-50"
-            >
-              {importMut.isPending ? (
-                <>
-                  <CircleNotch size={15} weight="regular" className="animate-spin" /> Parsing…
-                </>
-              ) : (
-                'Analyze Playlist'
-              )}
-            </button>
-          </form>
+          </div>
+          <Button
+            type="submit"
+            size="md"
+            variant="primary"
+            loading={importMut.isPending}
+            disabled={!url.trim()}
+          >
+            Analyze Playlist
+          </Button>
+        </form>
 
-          {importMut.isError && (
-            <div className="rounded-xl border border-accent/35 bg-accent/10 px-3.5 py-2.5 text-[13px] text-accent">
+        {importMut.isError && (
+          <Card radius="lg" padding="sm" surface="surface-1">
+            <p className="selectable pd-body-sm text-[var(--pd-err)]">
               {(importMut.error as Error).message}
-            </div>
-          )}
+            </p>
+          </Card>
+        )}
 
-          {result && (
-            <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hairline bg-desk p-3.5">
+        {result && (
+          <div className="space-y-4">
+            <Card radius="lg" padding="md" surface="surface-1">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex min-w-0 items-center gap-3">
-                  <div className="h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-canvas ring-1 ring-hairline-strong">
-                    {result.cover_url ? (
-                      <img
-                        src={result.cover_url}
-                        alt={result.playlist_name}
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      <div className="flex h-full w-full items-center justify-center text-muted">
-                        <VinylRecord size={24} weight="regular" />
-                      </div>
-                    )}
-                  </div>
+                  <CoverImage
+                    src={result.cover_url}
+                    alt={result.playlist_name}
+                    radius="md"
+                    className="h-[52px] w-[52px] shrink-0"
+                  />
                   <div className="min-w-0">
-                    <p className="truncate text-[16px] font-semibold text-ink">
+                    <p className="pd-heading-sm truncate text-[var(--pd-ink-1)]">
                       {result.playlist_name}
                     </p>
-                    <p className="text-[11.5px] uppercase text-ink-2 font-medium">
-                      {result.source.replace('_', ' ')} · {result.owned_count}/{result.total_tracks} OWNED ·{' '}
-                      <span className="text-accent">{result.missing_count} MISSING</span>
+                    <p className="pd-caption pd-tabular text-[var(--pd-ink-2)]">
+                      {result.source.replace('_', ' ')} · {result.owned_count}/{result.total_tracks}{' '}
+                      owned · {result.missing_count} missing
                     </p>
                   </div>
                 </div>
 
                 {missingTracks.length > 0 ? (
-                  <button
-                    type="button"
+                  <Button
+                    size="md"
+                    variant="primary"
+                    icon="download"
                     onClick={handleGrabMissing}
-                    className="crate-press inline-flex h-[34px] items-center gap-1.5 rounded-[6px] bg-accent px-3.5 text-[13px] font-medium text-accent-ink hover:bg-accent/90"
                   >
-                    <DownloadSimple size={15} weight="regular" />
                     Grab Missing ({missingTracks.length})
-                  </button>
+                  </Button>
                 ) : (
-                  <span className="inline-flex items-center gap-1.5 text-[12px] text-sage font-medium">
-                    <CheckCircle size={16} weight="regular" /> Complete in Archive
-                  </span>
+                  <Badge tone="ok" icon="check_circle">
+                    Complete in Library
+                  </Badge>
                 )}
               </div>
+            </Card>
 
-              <div className="divide-y divide-hairline rounded-xl border border-hairline bg-canvas">
+            <Card radius="lg" padding="none" surface="surface-2" className="overflow-hidden">
+              <div className="divide-y divide-[var(--pd-hairline)]">
                 {result.tracks.map((tr) => (
-                  <div key={tr.index} className="flex items-center gap-3 px-3.5 py-2.5">
-                    <span className="w-6 shrink-0 text-right font-mono-spec text-[11.5px] text-muted">
+                  <div key={tr.index} className="flex items-center gap-3 px-4 py-2.5">
+                    <span className="pd-caption pd-tabular w-6 shrink-0 text-right text-[var(--pd-ink-3)]">
                       {tr.index}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-[13.5px] font-medium text-ink">
+                      <p className="pd-body-sm truncate font-medium text-[var(--pd-ink-1)]">
                         {tr.title}
                       </p>
-                      <p className="truncate text-[12px] text-ink-2">
+                      <p className="pd-caption truncate text-[var(--pd-ink-2)]">
                         {tr.artist_name}
                         {tr.album_title ? ` · ${tr.album_title}` : ''}
                       </p>
                     </div>
                     {tr.local_track_id ? (
-                      <QualityBadge
-                        tier={tr.local_quality_tier}
-                        codec={tr.local_codec}
-                      />
+                      <Badge tone="ok" icon="check_circle">
+                        {tr.local_codec?.toUpperCase() || 'Owned'}
+                      </Badge>
                     ) : (
-                      <span className="shrink-0 rounded-md border border-accent/30 bg-accent/10 px-2 py-0.5 font-mono-spec text-[10.5px] uppercase text-accent">
-                        Missing
-                      </span>
+                      <Badge tone="accent">Missing</Badge>
                     )}
                   </div>
                 ))}
               </div>
-            </div>
-          )}
-        </div>
+            </Card>
+          </div>
+        )}
       </div>
-    </div>
+    </Modal>
   );
 }

@@ -1,11 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, Check, DeviceMobile, Folder, HardDrives, X } from '@phosphor-icons/react';
 import { api } from '../api/client';
 import { useUiPrefsStore } from '../state/uiPrefs';
-import { CrateMarkIcon } from './icons/CrateIcons';
+import { Button, Card, Icon, Input, Modal, Segmented, ToggleRow } from '../ui';
 import { TOUR_SEEN_KEY } from './QuickTourOverlay';
-import { SegmentedControl } from './SegmentedControl';
 
 const WIZARD_DISMISS_KEY = 'crate.wizard.dismissed.v1';
 
@@ -88,92 +86,118 @@ export function FirstRunWizardModal() {
     }
   };
 
-  if (!settings || dismissed || settings.soulseek_username.trim().length > 0) {
-    return null;
-  }
+  const open = Boolean(settings && !dismissed && settings.soulseek_username.trim().length === 0);
 
   return (
-    <div className="crate-backdrop-in fixed inset-0 z-[85] flex items-center justify-center overflow-hidden bg-black/80 p-4 backdrop-blur-sm">
-      <div className="crate-modal-in flex max-h-full min-h-0 w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-hairline-strong bg-rail shadow-2xl">
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-hairline px-6 py-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-hairline bg-desk">
-              <CrateMarkIcon className="h-5 w-5" />
-            </div>
-            <div>
-              <h2 className="text-[17px] font-semibold tracking-[-0.02em] text-ink">
-                Welcome to Crate
-              </h2>
-              <p className="text-[11.5px] uppercase text-ink-2 font-medium">
-                STEP {step} OF 3 · FIRST-RUN BENCH SETUP
-              </p>
-            </div>
+    <Modal
+      open={open}
+      onClose={dismiss}
+      title="Welcome to Crate"
+      subtitle={`Step ${step} of 3 · First-run setup`}
+      maxWidth="md"
+      footer={
+        <div className="flex w-full items-center justify-between gap-2">
+          <Button size="sm" variant="ghost" onClick={dismiss}>
+            Skip for now
+          </Button>
+          <div className="flex items-center gap-2">
+            {step > 1 && (
+              <Button
+                size="md"
+                variant="secondary"
+                onClick={() => setStep((s) => (s === 3 ? 2 : 1))}
+              >
+                Back
+              </Button>
+            )}
+            {step < 3 ? (
+              <Button
+                size="md"
+                variant="primary"
+                iconRight="arrow_forward"
+                onClick={() => setStep((s) => (s === 1 ? 2 : 3))}
+              >
+                Next
+              </Button>
+            ) : (
+              <Button
+                size="md"
+                variant="primary"
+                icon="check"
+                loading={finishMut.isPending}
+                onClick={() => {
+                  finishMut.mutate();
+                  if (remoteUrl.trim()) {
+                    window.setTimeout(() => openSettings('remote'), 300);
+                  }
+                }}
+              >
+                Finish Setup
+              </Button>
+            )}
           </div>
-          <button
-            type="button"
-            onClick={dismiss}
-            className="rounded-lg p-1.5 text-ink-2 hover:bg-hover hover:text-ink"
-            title="Skip setup"
-          >
-            <X size={18} weight="regular" />
-          </button>
         </div>
-
-        <div className="min-h-0 flex-1 overflow-y-auto p-6 space-y-5">
-          {step === 1 && (
-            <div className="space-y-4">
-              <div className="flex items-center gap-2.5 text-ink">
-                <Folder size={18} weight="regular" className="text-brass" />
-                <p className="text-[15px] font-medium">1. Choose Your Music Library Folder</p>
-              </div>
-              <p className="text-[13px] text-ink-2">
-                Crate scans this folder read-only to index albums, track audio quality, and file new verified downloads into clean Artist / Album subfolders.
-              </p>
-              <input
-                value={libraryPath}
-                onChange={(e) => setLibraryPath(e.target.value)}
-                placeholder="C:\Users\you\Music"
-                className="w-full rounded-xl border border-hairline bg-canvas px-3.5 py-2.5 font-mono-spec text-[13px] text-ink focus:border-accent/50 focus:outline-none"
-              />
+      }
+    >
+      <div className="space-y-5">
+        {step === 1 && (
+          <div className="space-y-4">
+            <div className="flex items-center gap-2.5 text-[var(--pd-ink-1)]">
+              <Icon name="folder_open" size={20} className="text-[var(--pd-accent)]" />
+              <p className="pd-body-md font-semibold">1. Choose Your Music Library Folder</p>
             </div>
-          )}
+            <p className="pd-body-sm text-[var(--pd-ink-2)]">
+              Crate scans this folder read-only to index albums, track audio quality, and file new verified downloads into clean Artist / Album subfolders.
+            </p>
+            <Input
+              size="md"
+              value={libraryPath}
+              onChange={(e) => setLibraryPath(e.target.value)}
+              placeholder="C:\Users\you\Music"
+              className="font-mono text-[13px]"
+            />
+          </div>
+        )}
 
-          {step === 2 && (
-            <div className="space-y-4">
-              <div className="flex items-center gap-2.5 text-ink">
-                <HardDrives size={18} weight="regular" className="text-accent" />
-                <p className="text-[15px] font-medium">2. Soulseek Account &amp; Mastering Policy</p>
+        {step === 2 && (
+          <div className="space-y-4">
+            <div className="flex items-center gap-2.5 text-[var(--pd-ink-1)]">
+              <Icon name="dns" size={20} className="text-[var(--pd-accent)]" />
+              <p className="pd-body-md font-semibold">2. Soulseek Account &amp; Mastering Policy</p>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <p className="pd-caption mb-1.5 text-[var(--pd-ink-2)]">Soulseek Username</p>
+                <Input
+                  size="md"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder="your_slsk_user"
+                />
               </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="block text-[11.5px] uppercase text-ink-2">
-                  Soulseek Username
-                  <input
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    placeholder="your_slsk_user"
-                    className="mt-1.5 w-full rounded-xl border border-hairline bg-canvas px-3 py-2 text-[13.5px] normal-case text-ink focus:border-accent/50 focus:outline-none"
-                  />
-                </label>
-                <label className="block text-[11.5px] uppercase text-ink-2">
-                  Soulseek Password
-                  <input
-                    type="password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className="mt-1.5 w-full rounded-xl border border-hairline bg-canvas px-3 py-2 text-[13.5px] normal-case text-ink focus:border-accent/50 focus:outline-none"
-                  />
-                </label>
+              <div>
+                <p className="pd-caption mb-1.5 text-[var(--pd-ink-2)]">Soulseek Password</p>
+                <Input
+                  size="md"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                />
               </div>
+            </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hairline bg-desk p-3.5">
+            <Card radius="lg" padding="md" surface="surface-1">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <p className="text-[13.5px] font-medium text-ink">DSP Forensics Policy</p>
-                  <p className="text-[12px] text-ink-2">
-                    Smart auto-accepts verified 19.8 kHz FLAC masters; Strict pauses for manual review.
+                  <p className="pd-body-sm font-semibold text-[var(--pd-ink-1)]">
+                    DSP Forensics Policy
+                  </p>
+                  <p className="pd-caption text-[var(--pd-ink-2)]">
+                    Smart auto-accepts verified 19.8 kHz FLAC masters; Strict pauses for review.
                   </p>
                 </div>
-                <SegmentedControl<'smart' | 'strict'>
+                <Segmented<'smart' | 'strict'>
                   size="sm"
                   value={forensicsMode}
                   onChange={setForensicsMode}
@@ -183,83 +207,35 @@ export function FirstRunWizardModal() {
                   ]}
                 />
               </div>
+            </Card>
 
-              <label className="flex items-center gap-2.5 text-[13px] text-ink">
-                <input
-                  type="checkbox"
-                  checked={fetchLyrics}
-                  onChange={(e) => setFetchLyrics(e.target.checked)}
-                  className="h-4 w-4 accent-accent"
-                />
-                Auto-fetch synced .lrc lyrics via LRCLIB when importing tracks
-              </label>
-            </div>
-          )}
-
-          {step === 3 && (
-            <div className="space-y-4">
-              <div className="flex items-center gap-2.5 text-ink">
-                <DeviceMobile size={18} weight="regular" className="text-sage" />
-                <p className="text-[15px] font-medium">3. Phone Companion via Caddy (Optional)</p>
-              </div>
-              <p className="text-[13px] text-ink-2">
-                Enter your public Caddy URL if you want to control Crate from the Android APK away from home. You can also configure this and scan the pairing QR anytime in Settings → Phone &amp; Remote.
-              </p>
-              <input
-                value={remoteUrl}
-                onChange={(e) => setRemoteUrl(e.target.value)}
-                placeholder="https://crate.yourdomain.com (leave empty to skip)"
-                className="w-full rounded-xl border border-hairline bg-canvas px-3.5 py-2.5 text-[13.5px] text-ink focus:border-accent/50 focus:outline-none"
-              />
-            </div>
-          )}
-        </div>
-
-        <div className="flex shrink-0 items-center justify-between border-t border-hairline px-6 py-4">
-          <button
-            type="button"
-            onClick={dismiss}
-            className=" text-[12px] text-muted hover:text-ink-2"
-          >
-            Skip for now
-          </button>
-          <div className="flex items-center gap-2">
-            {step > 1 && (
-              <button
-                type="button"
-                onClick={() => setStep((s) => (s === 3 ? 2 : 1))}
-                className="crate-press inline-flex h-[34px] items-center rounded-[6px] border border-hairline bg-desk px-3.5 text-[13px] font-medium text-ink hover:border-hairline-strong hover:bg-hover"
-              >
-                Back
-              </button>
-            )}
-            {step < 3 ? (
-              <button
-                type="button"
-                onClick={() => setStep((s) => (s === 1 ? 2 : 3))}
-                className="crate-press inline-flex h-[34px] items-center gap-1.5 rounded-[6px] bg-accent px-4 text-[13px] font-medium text-accent-ink hover:bg-accent/90"
-              >
-                Next <ArrowRight size={15} weight="regular" />
-              </button>
-            ) : (
-              <button
-                type="button"
-                disabled={finishMut.isPending}
-                onClick={() => {
-                  finishMut.mutate();
-                  if (remoteUrl.trim()) {
-                    window.setTimeout(() => openSettings('remote'), 300);
-                  }
-                }}
-                className="crate-press inline-flex h-[34px] items-center gap-1.5 rounded-[6px] bg-sage px-4 text-[13px] font-medium text-canvas hover:bg-sage/90"
-              >
-                <Check size={15} weight="regular" />
-                {finishMut.isPending ? 'Saving…' : 'Finish Setup'}
-              </button>
-            )}
+            <ToggleRow
+              title="Auto-fetch synced .lrc lyrics"
+              description="Save synchronized lyrics via LRCLIB when importing new tracks."
+              checked={fetchLyrics}
+              onChange={setFetchLyrics}
+            />
           </div>
-        </div>
+        )}
+
+        {step === 3 && (
+          <div className="space-y-4">
+            <div className="flex items-center gap-2.5 text-[var(--pd-ink-1)]">
+              <Icon name="smartphone" size={20} className="text-[var(--pd-ok)]" />
+              <p className="pd-body-md font-semibold">3. Phone Companion via Caddy (Optional)</p>
+            </div>
+            <p className="pd-body-sm text-[var(--pd-ink-2)]">
+              Enter your public Caddy URL if you want to control Crate from the Android APK away from home. You can also configure this and scan the pairing QR anytime in Settings → Phone &amp; Remote.
+            </p>
+            <Input
+              size="md"
+              value={remoteUrl}
+              onChange={(e) => setRemoteUrl(e.target.value)}
+              placeholder="https://crate.yourdomain.com (leave empty to skip)"
+            />
+          </div>
+        )}
       </div>
-    </div>
+    </Modal>
   );
 }
