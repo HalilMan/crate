@@ -35,7 +35,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
   const spec = CONTROL_SIZE_MAP[size];
   const isFilled = filled ?? active;
 
-  let variantStyle: CSSProperties;
+  let variantStyle: CSSProperties = {};
   if (active) {
     variantStyle = {
       backgroundColor: 'var(--pd-accent-soft)',
@@ -51,12 +51,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
       backgroundColor: 'color-mix(in srgb, var(--pd-err) 14%, transparent)',
       color: 'var(--pd-err)',
     };
-  } else if (variant === 'ghost') {
-    variantStyle = {
-      backgroundColor: 'transparent',
-      color: 'var(--pd-ink-2)',
-    };
-  } else {
+  } else if (variant === 'secondary') {
     variantStyle = {
       backgroundColor: 'var(--pd-surface-3)',
       color: 'var(--pd-ink-1)',
@@ -78,6 +73,8 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
         ...style,
       }}
       className={`pd-press pd-icon-hover-fill inline-flex shrink-0 items-center justify-center transition-[background-color,color,filter,transform] ${
+        variant === 'ghost' && !active ? 'bg-transparent text-[var(--pd-ink-2)]' : ''
+      } ${
         disabled
           ? 'cursor-not-allowed opacity-40'
           : variant === 'ghost' && !active

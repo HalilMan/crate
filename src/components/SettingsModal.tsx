@@ -4,7 +4,6 @@ import QRCode from 'qrcode';
 import { api } from '../api/client';
 import { formatSpeed } from '../state/downloadsUi';
 import {
-  SURFACE_THEMES,
   UI_ZOOM_STEPS,
   useUiPrefsStore,
   type CardSize,
@@ -12,6 +11,7 @@ import {
   type SettingsTab,
   type ShelfViewMode,
   type SidebarNavId,
+  type SurfaceTheme,
   type UiZoom,
 } from '../state/uiPrefs';
 import { APP_VERSION, GITHUB_REPO, getAppVersion, useUpdaterStore } from '../state/updater';
@@ -458,68 +458,44 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
                   </p>
                 </div>
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {SURFACE_THEMES.map((t) => {
-                    const selected = theme === t.id;
-                    return (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => setTheme(t.id)}
-                        style={{
-                          borderRadius: 'var(--r-lg)',
-                          backgroundColor: 'var(--pd-surface-3)',
-                          border: selected
-                            ? '2px solid var(--pd-accent)'
-                            : '1px solid var(--pd-hairline)',
-                        }}
-                        className="pd-press flex flex-col gap-2.5 p-3.5 text-left cursor-pointer"
-                      >
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-1.5">
-                            <span
-                              className="h-4 w-4 rounded-full border border-white/15"
-                              style={{ backgroundColor: t.canvas }}
-                            />
-                            <span
-                              className="h-4 w-4 rounded-full border border-white/15"
-                              style={{ backgroundColor: t.desk }}
-                            />
-                            <span
-                              className="h-4 w-4 rounded-full"
-                              style={{ backgroundColor: t.accent }}
-                            />
-                          </div>
-                          {selected && (
-                            <Icon name="check_circle" size={18} filled className="text-[var(--pd-accent)]" />
-                          )}
-                        </div>
-                        <div>
-                          <p className="pd-body-sm font-semibold text-[var(--pd-ink-1)]">{t.label}</p>
-                          <p className="pd-caption text-[var(--pd-ink-2)]">{t.tagline}</p>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                  <div>
-                    <p className="pd-body-md font-medium text-[var(--pd-ink-1)]">Dynamic Color</p>
-                    <p className="pd-caption text-[var(--pd-ink-2)]">
-                      Harmonize accents or subtly tint surfaces from active album artwork.
-                    </p>
+                <div className="divide-y divide-[var(--pd-hairline)]">
+                  <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5">
+                    <div>
+                      <p className="pd-body-md font-medium text-[var(--pd-ink-1)]">Theme</p>
+                      <p className="pd-caption text-[var(--pd-ink-2)]">
+                        Switch between Obsidian dark and warm Paper light surfaces.
+                      </p>
+                    </div>
+                    <Segmented<SurfaceTheme>
+                      size="md"
+                      value={theme}
+                      onChange={setTheme}
+                      aria-label="Theme"
+                      options={[
+                        { value: 'obsidian', label: 'Dark', icon: 'dark_mode' },
+                        { value: 'linen', label: 'Light', icon: 'light_mode' },
+                      ]}
+                    />
                   </div>
-                  <Segmented<PdDynamicColorMode>
-                    size="md"
-                    value={dynamicColorMode}
-                    onChange={setDynamicColorMode}
-                    options={[
-                      { value: 'off', label: 'Off' },
-                      { value: 'accent', label: 'Accent Only' },
-                      { value: 'full-tint', label: 'Full Tint' },
-                    ]}
-                  />
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-3.5">
+                    <div>
+                      <p className="pd-body-md font-medium text-[var(--pd-ink-1)]">Dynamic Color</p>
+                      <p className="pd-caption text-[var(--pd-ink-2)]">
+                        Harmonize accents or subtly tint surfaces from active album artwork.
+                      </p>
+                    </div>
+                    <Segmented<PdDynamicColorMode>
+                      size="md"
+                      value={dynamicColorMode}
+                      onChange={setDynamicColorMode}
+                      options={[
+                        { value: 'off', label: 'Off' },
+                        { value: 'accent', label: 'Accent Only' },
+                        { value: 'full-tint', label: 'Full Tint' },
+                      ]}
+                    />
+                  </div>
                 </div>
               </Card>
 
@@ -1002,8 +978,8 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
                   </Button>
                 </div>
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  <div>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                  <div className="min-w-0">
                     <p className="pd-caption mb-1.5 text-[var(--pd-ink-2)]">Soulseek Username</p>
                     <Input
                       size="md"
@@ -1012,7 +988,7 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
                       placeholder="username"
                     />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <p className="pd-caption mb-1.5 text-[var(--pd-ink-2)]">
                       Password (leave blank to keep)
                     </p>
@@ -1024,7 +1000,7 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
                       placeholder="••••••••"
                     />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <p className="pd-caption mb-1.5 text-[var(--pd-ink-2)]">Listen Port</p>
                     <Input
                       size="md"
@@ -1094,13 +1070,14 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
               <Card radius="xl" padding="lg" className="space-y-4">
                 <h2 className="pd-heading-sm text-[var(--pd-ink-1)]">Queue &amp; Naming</h2>
 
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                  <div>
+                <div className="grid grid-cols-3 gap-4">
+                  <div className="min-w-0">
                     <p className="pd-caption mb-1.5 text-[var(--pd-ink-2)]">
                       Max Concurrent Downloads
                     </p>
                     <Select
                       size="md"
+                      className="w-full"
                       value={String(maxConcurrent)}
                       onChange={(v) => {
                         const n = Number(v);
@@ -1113,10 +1090,11 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
                       }))}
                     />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <p className="pd-caption mb-1.5 text-[var(--pd-ink-2)]">Min Peer Speed</p>
                     <Select
                       size="md"
+                      className="w-full"
                       value={String(minSpeedKbps)}
                       onChange={(v) => {
                         const n = Number(v);
@@ -1132,12 +1110,13 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
                       ]}
                     />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <p className="pd-caption mb-1.5 text-[var(--pd-ink-2)]">
                       Auto-Clear Completed
                     </p>
                     <Select
                       size="md"
+                      className="w-full"
                       value={String(autoClearMins)}
                       onChange={(v) => {
                         const n = Number(v);

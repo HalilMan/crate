@@ -74,8 +74,6 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
                 WebkitBackdropFilter: 'blur(12px)',
               }
             : {
-                backgroundColor: 'transparent',
-                color: 'var(--pd-ink-2)',
                 borderRadius: spec.radius,
               };
 
@@ -93,6 +91,8 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
         ...style,
       }}
       className={`pd-press inline-flex shrink-0 items-center justify-center gap-2 border border-transparent font-medium whitespace-nowrap transition-[background-color,color,filter,transform] ${
+        variant === 'ghost' ? 'bg-transparent text-[var(--pd-ink-2)]' : ''
+      } ${
         fullWidth ? 'w-full' : ''
       } ${
         isDisabled
@@ -108,7 +108,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       ) : (
         icon && <Icon name={icon} size={spec.iconSize} filled={iconFilled} />
       )}
-      {children && <span className="truncate">{children}</span>}
+      {children && <span className="pd-tabular truncate">{children}</span>}
       {!loading && iconRight && <Icon name={iconRight} size={spec.iconSize} filled={iconFilled} />}
     </button>
   );

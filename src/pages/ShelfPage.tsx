@@ -5,7 +5,6 @@ import { isNativeMobile, mediaUrl } from '../state/connection';
 import type { LocalTrack, MissingTrackItem } from '../api/types';
 import { InlineAlbumAction, InlineTrackAction } from '../components/InlineDownloadControl';
 import { useCertificateModalStore } from '../components/MasteringCertificateModal';
-import { usePlayerStore } from '../components/MiniPlayerBar';
 import { useRealtimeStore } from '../api/ws';
 import {
   albumOptimisticKey,
@@ -30,6 +29,7 @@ import {
   ConfirmModal,
   CoverImage as PdCoverImage,
   EmptyState,
+  Icon,
   IconButton,
   SearchInput,
   Segmented,
@@ -72,6 +72,17 @@ function toUpgradeInput(t: LocalTrack, requireSelection = false) {
 
 type AlbumSortMode = 'recent' | 'alpha' | 'year' | 'incomplete';
 type CollectionFilter = 'all' | 'incomplete' | 'following' | 'upgradeable' | 'ignored';
+type MasteringFilter = 'suspect' | 'lossy' | 'all';
+
+function formatReleaseType(raw?: string | null): string {
+  const clean = (raw ?? '').trim().toLowerCase();
+  if (!clean || clean === 'unknown') return 'Release';
+  if (clean === 'ep') return 'EP';
+  if (clean === 'album') return 'Album';
+  if (clean === 'single') return 'Single';
+  if (clean === 'compilation') return 'Compilation';
+  return clean.charAt(0).toUpperCase() + clean.slice(1);
+}
 
 export function ShelfPage({
   subTab,
@@ -100,7 +111,6 @@ export function ShelfPage({
   onOpenLocalArtist: (id: number) => void;
 }) {
   const qc = useQueryClient();
-  const playTrack = usePlayerStore((s) => s.playTrack);
   const { scanning, scanProgress } = useRealtimeStore();
   const optimisticKeys = useDownloadsUiStore((s) => s.optimisticKeys);
   const pushToast = useDownloadsUiStore((s) => s.pushToast);
@@ -144,6 +154,8 @@ export function ShelfPage({
   };
 
   const [selectedMissing, setSelectedMissing] = useState<Record<string, boolean>>({});
+  const [collapsedWanted, setCollapsedWanted] = useState<Record<string, boolean>>({});
+  const [labFilter, setLabFilter] = useState<MasteringFilter | null>(null);
   const [diagCopied, setDiagCopied] = useState(false);
   const [confirmApproveSuspectOpen, setConfirmApproveSuspectOpen] = useState(false);
 
@@ -177,6 +189,28 @@ export function ShelfPage({
   const scanLibMut = useMutation({
     mutationFn: api.triggerLibraryScan,
     onSuccess: () => qc.invalidateQueries({ queryKey: ['library'] }),
+  });
+
+  const patchArtistMut = useMutation({
+    mutationFn: ({
+      id,
+      track_discography,
+    }: {
+      id: number;
+      name: string;
+      track_discography: boolean;
+    }) => api.patchArtist(id, { track_discography }),
+    onSuccess: (_res, vars) => {
+      qc.invalidateQueries({ queryKey: ['library'] });
+      qc.invalidateQueries({ queryKey: ['catalog'] });
+      qc.invalidateQueries({ queryKey: ['missing'] });
+      pushToast({
+        title: vars.track_discography ? `Following ${vars.name}` : `Unfollowed ${vars.name}`,
+        subtitle: vars.track_discography
+          ? 'Tracking new releases & missing discography'
+          : 'Stopped tracking new releases',
+      });
+    },
   });
 
   const scanMissingMut = useMutation({
@@ -304,6 +338,22 @@ export function ShelfPage({
     () => allMissingTracks.filter((t) => selectedMissing[t.catalog_track_id] ?? true),
     [allMissingTracks, selectedMissing],
   );
+  const allWantedCollapsed =
+    missingGroups.length > 0 && missingGroups.every((g) => Boolean(collapsedWanted[g.catalog_album_id]));
+
+  const toggleAllWantedCollapsed = () => {
+    if (allWantedCollapsed) {
+      setCollapsedWanted({});
+    } else {
+      const next: Record<string, boolean> = {};
+      for (const g of missingGroups) next[g.catalog_album_id] = true;
+      setCollapsedWanted(next);
+    }
+  };
+
+  const suspectCount = auditData?.suspect_tracks.length ?? 0;
+  const effectiveLabFilter: MasteringFilter =
+    labFilter ?? (suspectCount > 0 ? 'suspect' : 'lossy');
 
   const toggleGroup = (tracks: MissingTrackItem[], on: boolean) => {
     setSelectedMissing((prev) => {
@@ -343,6 +393,16 @@ export function ShelfPage({
 
         {subTab === 'wanted' && (
           <div className="flex flex-wrap items-center gap-2">
+            {missingGroups.length > 1 && (
+              <Button
+                size="md"
+                variant="secondary"
+                icon={allWantedCollapsed ? 'unfold_more' : 'unfold_less'}
+                onClick={toggleAllWantedCollapsed}
+              >
+                {allWantedCollapsed ? 'Expand All' : 'Collapse All'}
+              </Button>
+            )}
             {suspectJobCount > 0 && (
               <Button
                 size="md"
@@ -647,16 +707,11 @@ export function ShelfPage({
                           {alb.effective_owned_tracks === 1 && !total ? 'track' : 'tracks'}
                         </span>
 
-                        <div className="shrink-0" onClick={(e) => e.stopPropagation()}>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            iconRight="chevron_right"
-                            onClick={() => onOpenLocalAlbum(alb.id)}
-                          >
-                            Open
-                          </Button>
-                        </div>
+                        <Icon
+                          name="chevron_right"
+                          size={20}
+                          className="shrink-0 text-[var(--pd-ink-3)] transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-[var(--pd-ink-1)]"
+                        />
                       </div>
                     );
                   })}
@@ -822,6 +877,18 @@ export function ShelfPage({
                             icon: 'person',
                             onSelect: () => onOpenLocalArtist(artist.id),
                           },
+                          {
+                            label: artist.track_discography
+                              ? 'Unfollow Artist'
+                              : 'Follow Artist',
+                            icon: 'favorite',
+                            onSelect: () =>
+                              patchArtistMut.mutate({
+                                id: artist.id,
+                                name: artist.display_name,
+                                track_discography: !artist.track_discography,
+                              }),
+                          },
                           { type: 'separator' },
                           {
                             label: 'Copy Artist Name',
@@ -847,38 +914,34 @@ export function ShelfPage({
                     </div>
 
                     <div className="min-w-0 flex-1">
-                      <div className="flex min-w-0 items-center gap-2">
-                        <p className="pd-body-md truncate font-medium text-[var(--pd-ink-1)]">
-                          {artist.display_name}
-                        </p>
-                        {artist.track_discography ? (
-                          <Badge tone="accent" icon="favorite">
-                            Following
-                          </Badge>
-                        ) : artist.is_local_only ? (
-                          <Badge tone="neutral" icon="visibility_off">
-                            Ignored
-                          </Badge>
-                        ) : null}
-                      </div>
+                      <p className="pd-body-md truncate font-medium text-[var(--pd-ink-1)]">
+                        {artist.display_name}
+                      </p>
                       <p className="pd-caption pd-tabular truncate text-[var(--pd-ink-2)]">
                         {artist.album_count} {artist.album_count === 1 ? 'album' : 'albums'}
                       </p>
                     </div>
 
-                    <span className="pd-caption pd-tabular min-w-[76px] shrink-0 text-right text-[var(--pd-ink-3)]">
-                      {artist.track_count} {artist.track_count === 1 ? 'track' : 'tracks'}
-                    </span>
+                    <div className="flex shrink-0 items-center gap-3">
+                      {artist.track_discography ? (
+                        <Badge tone="accent" icon="favorite">
+                          Following
+                        </Badge>
+                      ) : artist.is_local_only ? (
+                        <Badge tone="neutral" icon="visibility_off">
+                          Ignored
+                        </Badge>
+                      ) : null}
 
-                    <div className="shrink-0" onClick={(e) => e.stopPropagation()}>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        iconRight="chevron_right"
-                        onClick={() => onOpenLocalArtist(artist.id)}
-                      >
-                        Open
-                      </Button>
+                      <span className="pd-caption pd-tabular min-w-[76px] shrink-0 text-right text-[var(--pd-ink-3)]">
+                        {artist.track_count} {artist.track_count === 1 ? 'track' : 'tracks'}
+                      </span>
+
+                      <Icon
+                        name="chevron_right"
+                        size={20}
+                        className="shrink-0 text-[var(--pd-ink-3)] transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-[var(--pd-ink-1)]"
+                      />
                     </div>
                   </div>
                 ))}
@@ -899,6 +962,18 @@ export function ShelfPage({
                           label: 'Open Artist',
                           icon: 'person',
                           onSelect: () => onOpenLocalArtist(artist.id),
+                        },
+                        {
+                          label: artist.track_discography
+                            ? 'Unfollow Artist'
+                            : 'Follow Artist',
+                          icon: 'favorite',
+                          onSelect: () =>
+                            patchArtistMut.mutate({
+                              id: artist.id,
+                              name: artist.display_name,
+                              track_discography: !artist.track_discography,
+                            }),
                         },
                         { type: 'separator' },
                         {
@@ -1001,6 +1076,13 @@ export function ShelfPage({
                   album: group.album_title,
                 });
 
+                const isCollapsed = Boolean(collapsedWanted[group.catalog_album_id]);
+                const toggleCollapse = () =>
+                  setCollapsedWanted((prev) => ({
+                    ...prev,
+                    [group.catalog_album_id]: !prev[group.catalog_album_id],
+                  }));
+
                 return (
                   <Card
                     key={group.catalog_album_id}
@@ -1009,144 +1091,144 @@ export function ShelfPage({
                     className="overflow-hidden"
                   >
                     <div
-                      style={{ borderBottom: '1px solid var(--pd-hairline)' }}
+                      style={
+                        isCollapsed
+                          ? undefined
+                          : { borderBottom: '1px solid var(--pd-hairline)' }
+                      }
                       className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5"
                     >
-                      <div className="flex min-w-0 items-center gap-3">
+                      <div className="flex min-w-0 flex-1 items-center gap-3">
                         <Checkbox
                           checked={allChecked}
                           indeterminate={!allChecked && checkedGroup.length > 0}
                           aria-label={`Select all missing tracks in ${group.album_title}`}
                           onChange={(next) => toggleGroup(group.tracks, next)}
                         />
-                        <PdCoverImage
-                          src={group.cover_url}
-                          alt={group.album_title}
-                          radius="sm"
-                          className="h-11 w-11 shrink-0"
-                        />
-                        <div className="min-w-0">
-                          <p className="pd-body-md truncate font-semibold text-[var(--pd-ink-1)]">
-                            {group.album_title}
-                          </p>
-                          <p className="pd-caption pd-tabular truncate text-[var(--pd-ink-2)]">
-                            {group.artist_name} ·{' '}
-                            {group.release_type.charAt(0).toUpperCase() +
-                              group.release_type.slice(1).toLowerCase()}{' '}
-                            · {group.owned_count}/{group.total_count} owned
-                          </p>
-                        </div>
+                        <button
+                          type="button"
+                          onClick={toggleCollapse}
+                          className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left"
+                        >
+                          <PdCoverImage
+                            src={group.cover_url}
+                            alt={group.album_title}
+                            radius="sm"
+                            className="h-11 w-11 shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <p className="pd-body-md truncate font-semibold text-[var(--pd-ink-1)]">
+                              {group.album_title}
+                            </p>
+                            <p className="pd-caption pd-tabular truncate text-[var(--pd-ink-2)]">
+                              {group.artist_name} · {formatReleaseType(group.release_type)} ·{' '}
+                              {group.owned_count}/{group.total_count} owned
+                            </p>
+                          </div>
+                        </button>
                       </div>
-                      <div className="[&>div]:mt-0 [&>button]:mt-0">
-                        <InlineAlbumAction
-                          complete={false}
-                          ownedTracks={group.owned_count}
-                          totalTracks={group.total_count}
-                          missingCount={checkedGroup.length || group.tracks.length}
-                          albumJobs={albumJobs}
-                          optimisticQueued={!!optimisticKeys[albKey]}
-                          variant="header"
-                          tone="secondary"
-                          onGrabMissing={() => {
-                            const targets = checkedGroup.length ? checkedGroup : group.tracks;
-                            enqueueMut.mutate({
-                              items: targets.map((t) => toMissingInput(t)),
-                              albumKey: albKey,
-                              toastTitle: `Hunting ${targets.length}-track pack`,
-                              toastSubtitle: `${group.artist_name} · ${group.album_title}`,
-                            });
-                          }}
+                      <div className="flex shrink-0 items-center gap-2">
+                        <div className="[&>div]:mt-0 [&>button]:mt-0">
+                          <InlineAlbumAction
+                            complete={false}
+                            ownedTracks={group.owned_count}
+                            totalTracks={group.total_count}
+                            missingCount={checkedGroup.length || group.tracks.length}
+                            albumJobs={albumJobs}
+                            optimisticQueued={!!optimisticKeys[albKey]}
+                            variant="header"
+                            tone="secondary"
+                            onGrabMissing={() => {
+                              const targets = checkedGroup.length ? checkedGroup : group.tracks;
+                              enqueueMut.mutate({
+                                items: targets.map((t) => toMissingInput(t)),
+                                albumKey: albKey,
+                                toastTitle: `Hunting ${targets.length}-track pack`,
+                                toastSubtitle: `${group.artist_name} · ${group.album_title}`,
+                              });
+                            }}
+                          />
+                        </div>
+                        <IconButton
+                          size="sm"
+                          variant="ghost"
+                          pill
+                          icon={isCollapsed ? 'expand_more' : 'expand_less'}
+                          label={isCollapsed ? 'Expand album tracks' : 'Collapse album tracks'}
+                          onClick={toggleCollapse}
                         />
                       </div>
                     </div>
 
-                    <div className="divide-y divide-[var(--pd-hairline)]">
-                      {group.tracks.map((tr) => {
-                        const checked = selectedMissing[tr.catalog_track_id] ?? true;
-                        const job = findJobForTrack(jobs, {
-                          catalogTrackId: tr.catalog_track_id,
-                          artist: tr.artist_name,
-                          track: tr.title,
-                        });
-                        const tKey = trackOptimisticKey({
-                          catalogTrackId: tr.catalog_track_id,
-                          artist: tr.artist_name,
-                          track: tr.title,
-                        });
+                    {!isCollapsed && (
+                      <div className="divide-y divide-[var(--pd-hairline)]">
+                        {group.tracks.map((tr) => {
+                          const checked = selectedMissing[tr.catalog_track_id] ?? true;
+                          const job = findJobForTrack(jobs, {
+                            catalogTrackId: tr.catalog_track_id,
+                            artist: tr.artist_name,
+                            track: tr.title,
+                          });
+                          const tKey = trackOptimisticKey({
+                            catalogTrackId: tr.catalog_track_id,
+                            artist: tr.artist_name,
+                            track: tr.title,
+                          });
 
-                        return (
-                          <div
-                            key={tr.catalog_track_id}
-                            className="flex min-h-[48px] items-center gap-2.5 px-5 py-2 transition-colors hover:bg-[var(--pd-surface-3)]/50"
-                          >
-                            <Checkbox
-                              checked={checked}
-                              aria-label={`Select ${tr.title}`}
-                              onChange={(next) =>
-                                setSelectedMissing((p) => ({
-                                  ...p,
-                                  [tr.catalog_track_id]: next,
-                                }))
-                              }
-                            />
-                            <span className="pd-caption pd-tabular w-7 shrink-0 text-right text-[var(--pd-ink-3)]">
-                              {tr.track_number}
-                            </span>
-                            {tr.preview_url && (
-                              <IconButton
-                                size="sm"
-                                variant="secondary"
-                                pill
-                                icon="play_arrow"
-                                filled
-                                label="Play 30s preview"
-                                onClick={() =>
-                                  playTrack({
-                                    title: tr.title,
-                                    artist: tr.artist_name,
-                                    album: tr.album_title,
-                                    coverUrl: tr.cover_url,
-                                    srcUrl: tr.preview_url!,
-                                    isPreview: true,
+                          return (
+                            <div
+                              key={tr.catalog_track_id}
+                              className="flex min-h-[48px] items-center gap-3 px-5 py-2 transition-colors hover:bg-[var(--pd-surface-3)]/50"
+                            >
+                              <Checkbox
+                                checked={checked}
+                                aria-label={`Select ${tr.title}`}
+                                onChange={(next) =>
+                                  setSelectedMissing((p) => ({
+                                    ...p,
+                                    [tr.catalog_track_id]: next,
+                                  }))
+                                }
+                              />
+                              <span className="pd-caption pd-tabular w-11 shrink-0 text-center text-[var(--pd-ink-3)]">
+                                {tr.track_number}
+                              </span>
+                              <span className="pd-body-md min-w-0 flex-1 truncate font-medium text-[var(--pd-ink-1)]">
+                                {tr.title}
+                              </span>
+                              <span className="pd-caption pd-tabular w-12 shrink-0 text-right text-[var(--pd-ink-3)]">
+                                {Math.floor(tr.duration_ms / 60000)}:
+                                {Math.floor((tr.duration_ms % 60000) / 1000)
+                                  .toString()
+                                  .padStart(2, '0')}
+                              </span>
+                              <InlineTrackAction
+                                job={job}
+                                optimisticQueued={!!optimisticKeys[tKey]}
+                                idleLabel="Grab"
+                                onDownload={() =>
+                                  enqueueMut.mutate({
+                                    items: [
+                                      toMissingInput(
+                                        tr,
+                                        settings?.manual_source_selection ?? false,
+                                      ),
+                                    ],
+                                    openPickerIfManual: true,
+                                  })
+                                }
+                                onChooseSource={() =>
+                                  enqueueMut.mutate({
+                                    items: [toMissingInput(tr, true)],
+                                    openPickerIfManual: true,
                                   })
                                 }
                               />
-                            )}
-                            <span className="pd-body-md min-w-0 flex-1 truncate font-medium text-[var(--pd-ink-1)]">
-                              {tr.title}
-                            </span>
-                            <span className="pd-caption pd-tabular w-12 shrink-0 text-right text-[var(--pd-ink-3)]">
-                              {Math.floor(tr.duration_ms / 60000)}:
-                              {Math.floor((tr.duration_ms % 60000) / 1000)
-                                .toString()
-                                .padStart(2, '0')}
-                            </span>
-                            <InlineTrackAction
-                              job={job}
-                              optimisticQueued={!!optimisticKeys[tKey]}
-                              idleLabel="Grab"
-                              onDownload={() =>
-                                enqueueMut.mutate({
-                                  items: [
-                                    toMissingInput(
-                                      tr,
-                                      settings?.manual_source_selection ?? false,
-                                    ),
-                                  ],
-                                  openPickerIfManual: true,
-                                })
-                              }
-                              onChooseSource={() =>
-                                enqueueMut.mutate({
-                                  items: [toMissingInput(tr, true)],
-                                  openPickerIfManual: true,
-                                })
-                              }
-                            />
-                          </div>
-                        );
-                      })}
-                    </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </Card>
                 );
               })}
@@ -1194,184 +1276,217 @@ export function ShelfPage({
                 </Card>
               </div>
 
-              {auditData.suspect_tracks.length > 0 && (
-                <section className="space-y-3">
-                  <h2 className="pd-heading-sm pd-tabular text-[var(--pd-ink-1)]">
-                    Suspect / Transcoded Files ({auditData.suspect_tracks.length})
-                  </h2>
-                  <Card radius="xl" padding="none" className="overflow-hidden">
-                    <div className="divide-y divide-[var(--pd-hairline)]">
-                      {auditData.suspect_tracks.map((tr) => {
-                        const job = findJobForTrack(jobs, {
-                          replaceLocalTrackId: tr.id,
-                          artist: tr.artist_name,
-                          track: tr.title,
-                        });
-                        const tKey = trackOptimisticKey({
-                          replaceLocalTrackId: tr.id,
-                          artist: tr.artist_name,
-                          track: tr.title,
-                        });
-                        const specSuffix =
-                          studioTelemetry && tr.bit_depth && tr.sample_rate
-                            ? ` · ${tr.bit_depth}/${(tr.sample_rate / 1000).toFixed(1)}`
-                            : '';
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <Segmented<MasteringFilter>
+                  size="md"
+                  value={effectiveLabFilter}
+                  onChange={setLabFilter}
+                  aria-label="Filter mastering list"
+                  options={[
+                    { value: 'suspect', label: 'Suspect', badge: auditData.suspect_tracks.length },
+                    { value: 'lossy', label: 'Lossy Upgrades', badge: lossyTracks.length },
+                    {
+                      value: 'all',
+                      label: 'All',
+                      badge: auditData.suspect_tracks.length + lossyTracks.length,
+                    },
+                  ]}
+                />
 
-                        return (
-                          <div
-                            key={tr.id}
-                            className="flex min-h-[64px] flex-wrap items-center gap-3 px-5 py-3 transition-colors hover:bg-[var(--pd-surface-3)]/50"
-                          >
-                            <div className="min-w-[180px] flex-1">
-                              <p className="pd-body-md truncate font-medium text-[var(--pd-ink-1)]">
-                                {tr.title}
-                              </p>
-                              <p className="pd-caption mt-0.5 truncate text-[var(--pd-ink-2)]">
-                                {tr.artist_name} · {tr.album_title}
-                              </p>
+                {lossyTracks.length > 0 && effectiveLabFilter !== 'suspect' && (
+                  <Button
+                    size="md"
+                    variant="secondary"
+                    icon="upgrade"
+                    loading={enqueueMut.isPending}
+                    onClick={() =>
+                      enqueueMut.mutate({
+                        items: lossyTracks.map((tr) => toUpgradeInput(tr)),
+                        toastTitle: `Queued ${lossyTracks.length} lossless upgrades`,
+                        toastSubtitle: 'Hunting verified lossless replacements via Soulseek',
+                      })
+                    }
+                  >
+                    Hunt Lossless Upgrades ({lossyTracks.length})
+                  </Button>
+                )}
+              </div>
+
+              {(effectiveLabFilter === 'suspect' || effectiveLabFilter === 'all') && (
+                <section className="space-y-3">
+                  {effectiveLabFilter === 'all' && (
+                    <h2 className="pd-heading-sm pd-tabular text-[var(--pd-ink-1)]">
+                      Suspect / Transcoded Files ({auditData.suspect_tracks.length})
+                    </h2>
+                  )}
+                  {auditData.suspect_tracks.length === 0 ? (
+                    <Card radius="xl" padding="lg">
+                      <EmptyState
+                        icon="verified"
+                        title="No suspect files flagged"
+                        description="Every audited lossless track passed spectral verification."
+                      />
+                    </Card>
+                  ) : (
+                    <Card radius="xl" padding="none" className="overflow-hidden">
+                      <div className="divide-y divide-[var(--pd-hairline)]">
+                        {auditData.suspect_tracks.map((tr) => {
+                          const job = findJobForTrack(jobs, {
+                            replaceLocalTrackId: tr.id,
+                            artist: tr.artist_name,
+                            track: tr.title,
+                          });
+                          const tKey = trackOptimisticKey({
+                            replaceLocalTrackId: tr.id,
+                            artist: tr.artist_name,
+                            track: tr.title,
+                          });
+                          const specSuffix =
+                            studioTelemetry && tr.bit_depth && tr.sample_rate
+                              ? ` · ${tr.bit_depth}/${(tr.sample_rate / 1000).toFixed(1)}`
+                              : '';
+
+                          return (
+                            <div
+                              key={tr.id}
+                              className="flex min-h-[60px] flex-wrap items-center gap-3 px-5 py-2.5 transition-colors hover:bg-[var(--pd-surface-3)]/50"
+                            >
+                              <div className="min-w-[180px] flex-1">
+                                <p className="pd-body-md truncate font-medium text-[var(--pd-ink-1)]">
+                                  {tr.title}
+                                </p>
+                                <p className="pd-caption mt-0.5 truncate text-[var(--pd-ink-2)]">
+                                  {tr.artist_name} · {tr.album_title}
+                                </p>
+                              </div>
+                              <div className="flex shrink-0 items-center justify-end gap-2">
+                                <Badge tone="warn" icon="warning">
+                                  Suspect{specSuffix}
+                                </Badge>
+                                <Button
+                                  size="sm"
+                                  variant="secondary"
+                                  icon="graphic_eq"
+                                  onClick={() =>
+                                    openForLocalTrack({
+                                      localTrackId: tr.id,
+                                      title: tr.title,
+                                      artist: tr.artist_name,
+                                      album: tr.album_title,
+                                      existingAuditJson: tr.audit_json,
+                                    })
+                                  }
+                                >
+                                  Certificate
+                                </Button>
+                                <InlineTrackAction
+                                  job={job}
+                                  optimisticQueued={!!optimisticKeys[tKey]}
+                                  idleLabel="Replace"
+                                  onDownload={() =>
+                                    enqueueMut.mutate({
+                                      items: [
+                                        toUpgradeInput(tr, settings?.manual_source_selection ?? false),
+                                      ],
+                                      openPickerIfManual: true,
+                                    })
+                                  }
+                                  onChooseSource={() =>
+                                    enqueueMut.mutate({
+                                      items: [toUpgradeInput(tr, true)],
+                                      openPickerIfManual: true,
+                                    })
+                                  }
+                                />
+                              </div>
                             </div>
-                            <div className="flex shrink-0 items-center justify-end gap-2">
-                              <Badge tone="warn" icon="warning">
-                                Suspect{specSuffix}
-                              </Badge>
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                icon="graphic_eq"
-                                onClick={() =>
-                                  openForLocalTrack({
-                                    localTrackId: tr.id,
-                                    title: tr.title,
-                                    artist: tr.artist_name,
-                                    album: tr.album_title,
-                                    existingAuditJson: tr.audit_json,
-                                  })
-                                }
-                              >
-                                Certificate
-                              </Button>
-                              <InlineTrackAction
-                                job={job}
-                                optimisticQueued={!!optimisticKeys[tKey]}
-                                idleLabel="Replace"
-                                onDownload={() =>
-                                  enqueueMut.mutate({
-                                    items: [
-                                      toUpgradeInput(tr, settings?.manual_source_selection ?? false),
-                                    ],
-                                    openPickerIfManual: true,
-                                  })
-                                }
-                                onChooseSource={() =>
-                                  enqueueMut.mutate({
-                                    items: [toUpgradeInput(tr, true)],
-                                    openPickerIfManual: true,
-                                  })
-                                }
-                              />
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </Card>
+                          );
+                        })}
+                      </div>
+                    </Card>
+                  )}
                 </section>
               )}
 
-              <section className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h2 className="pd-heading-sm pd-tabular text-[var(--pd-ink-1)]">
-                    Lossy Upgrade Hunt ({lossyTracks.length})
-                  </h2>
-                  {lossyTracks.length > 0 && (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      icon="upgrade"
-                      loading={enqueueMut.isPending}
-                      onClick={() =>
-                        enqueueMut.mutate({
-                          items: lossyTracks.map((tr) => toUpgradeInput(tr)),
-                          toastTitle: `Queued ${lossyTracks.length} lossless upgrades`,
-                          toastSubtitle: 'Hunting verified lossless replacements via Soulseek',
-                        })
-                      }
-                    >
-                      Hunt Lossless Upgrades ({lossyTracks.length})
-                    </Button>
+              {(effectiveLabFilter === 'lossy' || effectiveLabFilter === 'all') && (
+                <section className="space-y-3">
+                  {effectiveLabFilter === 'all' && (
+                    <h2 className="pd-heading-sm pd-tabular text-[var(--pd-ink-1)]">
+                      Lossy Upgrade Hunt ({lossyTracks.length})
+                    </h2>
                   )}
-                </div>
 
-                {lossyTracks.length === 0 ? (
-                  <Card radius="xl" padding="lg">
-                    <EmptyState
-                      icon="verified"
-                      title="All checked tracks are lossless"
-                      description="No MP3, AAC, or OGG files waiting for a lossless upgrade."
-                    />
-                  </Card>
-                ) : (
-                  <Card radius="xl" padding="none" className="overflow-hidden">
-                    <div className="max-h-[440px] divide-y divide-[var(--pd-hairline)] overflow-y-auto">
-                      {lossyTracks.map((tr) => {
-                        const job = findJobForTrack(jobs, {
-                          replaceLocalTrackId: tr.id,
-                          artist: tr.artist_name,
-                          track: tr.title,
-                        });
-                        const tKey = trackOptimisticKey({
-                          replaceLocalTrackId: tr.id,
-                          artist: tr.artist_name,
-                          track: tr.title,
-                        });
-                        const codecLabel = studioTelemetry
-                          ? `${tr.codec?.toUpperCase() || 'Lossy'}${
-                              tr.bitrate_kbps ? ` ${tr.bitrate_kbps}k` : ''
-                            }`
-                          : null;
+                  {lossyTracks.length === 0 ? (
+                    <Card radius="xl" padding="lg">
+                      <EmptyState
+                        icon="verified"
+                        title="All checked tracks are lossless"
+                        description="No MP3, AAC, or OGG files waiting for a lossless upgrade."
+                      />
+                    </Card>
+                  ) : (
+                    <Card radius="xl" padding="none" className="overflow-hidden">
+                      <div className="divide-y divide-[var(--pd-hairline)]">
+                        {lossyTracks.map((tr) => {
+                          const job = findJobForTrack(jobs, {
+                            replaceLocalTrackId: tr.id,
+                            artist: tr.artist_name,
+                            track: tr.title,
+                          });
+                          const tKey = trackOptimisticKey({
+                            replaceLocalTrackId: tr.id,
+                            artist: tr.artist_name,
+                            track: tr.title,
+                          });
+                          const codecLabel = studioTelemetry
+                            ? `${tr.codec?.toUpperCase() || 'Lossy'}${
+                                tr.bitrate_kbps ? ` ${tr.bitrate_kbps}k` : ''
+                              }`
+                            : null;
 
-                        return (
-                          <div
-                            key={tr.id}
-                            className="flex min-h-[60px] flex-wrap items-center gap-3 px-5 py-2.5 transition-colors hover:bg-[var(--pd-surface-3)]/50"
-                          >
-                            <div className="min-w-[180px] flex-1">
-                              <p className="pd-body-md truncate font-medium text-[var(--pd-ink-1)]">
-                                {tr.title}
-                              </p>
-                              <p className="pd-caption mt-0.5 truncate text-[var(--pd-ink-2)]">
-                                {tr.artist_name} · {tr.album_title}
-                              </p>
+                          return (
+                            <div
+                              key={tr.id}
+                              className="flex min-h-[60px] flex-wrap items-center gap-3 px-5 py-2.5 transition-colors hover:bg-[var(--pd-surface-3)]/50"
+                            >
+                              <div className="min-w-[180px] flex-1">
+                                <p className="pd-body-md truncate font-medium text-[var(--pd-ink-1)]">
+                                  {tr.title}
+                                </p>
+                                <p className="pd-caption mt-0.5 truncate text-[var(--pd-ink-2)]">
+                                  {tr.artist_name} · {tr.album_title}
+                                </p>
+                              </div>
+                              <div className="flex shrink-0 items-center gap-2">
+                                {codecLabel && <Badge tone="warn">{codecLabel}</Badge>}
+                                <InlineTrackAction
+                                  job={job}
+                                  optimisticQueued={!!optimisticKeys[tKey]}
+                                  idleLabel="Upgrade"
+                                  onDownload={() =>
+                                    enqueueMut.mutate({
+                                      items: [
+                                        toUpgradeInput(tr, settings?.manual_source_selection ?? false),
+                                      ],
+                                      openPickerIfManual: true,
+                                    })
+                                  }
+                                  onChooseSource={() =>
+                                    enqueueMut.mutate({
+                                      items: [toUpgradeInput(tr, true)],
+                                      openPickerIfManual: true,
+                                    })
+                                  }
+                                />
+                              </div>
                             </div>
-                            <div className="flex shrink-0 items-center gap-2">
-                              {codecLabel && <Badge tone="warn">{codecLabel}</Badge>}
-                              <InlineTrackAction
-                                job={job}
-                                optimisticQueued={!!optimisticKeys[tKey]}
-                                idleLabel="Upgrade"
-                                onDownload={() =>
-                                  enqueueMut.mutate({
-                                    items: [
-                                      toUpgradeInput(tr, settings?.manual_source_selection ?? false),
-                                    ],
-                                    openPickerIfManual: true,
-                                  })
-                                }
-                                onChooseSource={() =>
-                                  enqueueMut.mutate({
-                                    items: [toUpgradeInput(tr, true)],
-                                    openPickerIfManual: true,
-                                  })
-                                }
-                              />
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </Card>
-                )}
-              </section>
+                          );
+                        })}
+                      </div>
+                    </Card>
+                  )}
+                </section>
+              )}
             </>
           )}
         </div>

@@ -349,6 +349,12 @@ export function InlineTrackAction({
           icon="tune"
           onClick={onChooseSource}
           data-pd-tooltip="Choose Soulseek source"
+          style={{
+            backgroundColor: 'color-mix(in srgb, var(--pd-surface-3) 55%, transparent)',
+            borderColor: 'var(--pd-hairline-strong)',
+            color: 'var(--pd-ink-1)',
+          }}
+          className="hover:brightness-110"
         >
           <span className="hidden md:inline">Source</span>
         </Button>
@@ -547,7 +553,7 @@ export function InlineAlbumAction({
           icon="download"
           onClick={onGrabMissing}
         >
-          Grab missing ({count})
+          Grab {count} missing
         </Button>
         {failedOrAwait.length > 0 && (
           <Button

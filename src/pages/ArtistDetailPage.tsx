@@ -20,6 +20,7 @@ import {
   Card,
   CoverImage,
   EmptyState,
+  Icon,
   Segmented,
   Skeleton,
   TrackRow,
@@ -662,7 +663,7 @@ export function ArtistDetailPage({
               </span>
 
               <div
-                className="flex shrink-0 items-center justify-end gap-2 min-w-[96px]"
+                className="flex shrink-0 items-center justify-end gap-2"
                 onClick={(e) => e.stopPropagation()}
               >
                 {showInlineAction && cat ? (
@@ -677,14 +678,11 @@ export function ArtistDetailPage({
                     onGrabMissing={() => void grabAlbumMissing(cat)}
                   />
                 ) : (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    iconRight="chevron_right"
-                    onClick={() => openRelease(rel)}
-                  >
-                    Open
-                  </Button>
+                  <Icon
+                    name="chevron_right"
+                    size={20}
+                    className="shrink-0 text-[var(--pd-ink-3)] transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-[var(--pd-ink-1)]"
+                  />
                 )}
               </div>
             </div>
