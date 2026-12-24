@@ -52,7 +52,7 @@ export function Toggle({
           maxHeight: '24px',
           borderRadius: '9999px',
           border: 'none',
-          backgroundColor: checked ? 'var(--pd-accent)' : 'var(--pd-surface-3)',
+          backgroundColor: checked ? 'var(--pd-accent)' : 'var(--pd-toggle-track-off)',
           transition: 'background-color 180ms var(--pd-ease-decel)',
         }}
         className="shrink-0"
@@ -65,7 +65,8 @@ export function Toggle({
             width: '18px',
             height: '18px',
             borderRadius: '9999px',
-            backgroundColor: checked ? 'var(--pd-accent-ink)' : 'var(--pd-ink-2)',
+            backgroundColor: checked ? 'var(--pd-accent-ink)' : 'var(--pd-toggle-thumb-off)',
+            boxShadow: '0 1px 2px rgba(0, 0, 0, 0.22)',
             transform: checked ? 'translateX(20px)' : 'translateX(0px)',
             transition:
               'transform var(--pd-dur-spring) var(--pd-ease-spring), background-color 160ms var(--pd-ease-decel)',

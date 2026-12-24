@@ -1,0 +1,132 @@
+import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react';
+import { Icon } from './Icon';
+
+export interface TrackRowProps {
+  /** Optional leading slot (e.g. Checkbox or CoverImage thumbnail) */
+  leading?: ReactNode;
+  /** Track number (supports wide numbers like `1012` without clipping) */
+  trackNumber?: number | string | null;
+  /** Primary track title */
+  title: ReactNode;
+  /** Optional secondary line (e.g. artist / album / subtitle) */
+  subtitle?: ReactNode;
+  /** Optional badges placed inline next to title */
+  badges?: ReactNode;
+  /** Formatted duration string (e.g. "3:42"), rendered in a fixed-width tabular-nums column */
+  duration?: string | null;
+  /** Right-aligned fixed-width action/status slot so durations align in a straight vertical line */
+  actions?: ReactNode;
+  /** Fixed min-width for the action/status column (default 156px) */
+  actionColumnWidth?: string;
+  /** Optional play handler (shows play button over track number on hover) */
+  onPlay?: () => void;
+  /** Tooltip / aria-label for the hover play trigger */
+  playLabel?: string;
+  /** Optional row click handler */
+  onClick?: () => void;
+  /** Optional right-click context menu handler */
+  onContextMenu?: (e: ReactMouseEvent<HTMLDivElement>) => void;
+  /** Highlight row as currently playing or active */
+  active?: boolean;
+  /** Extra classes on root grid container */
+  className?: string;
+}
+
+/**
+ * PD1 Locked CSS-Grid Track Row
+ * Separates optional leading slot, wide track number (`minmax(36px, auto)` / `44px`),
+ * flexible title column, fixed-width `tabular-nums` duration (`56px`), and fixed-width
+ * action/status slot (`156px` default) so durations align in a razor-straight vertical line.
+ */
+export function TrackRow({
+  leading,
+  trackNumber,
+  title,
+  subtitle,
+  badges,
+  duration,
+  actions,
+  actionColumnWidth = 'minmax(156px, auto)',
+  onPlay,
+  playLabel = 'Play track',
+  onClick,
+  onContextMenu,
+  active = false,
+  className = '',
+}: TrackRowProps) {
+  const hasLeading = leading !== undefined && leading !== null;
+  const hasNumber = trackNumber !== undefined && trackNumber !== null;
+
+  const columns: string[] = [];
+  if (hasLeading) columns.push('auto');
+  if (hasNumber) columns.push('minmax(40px, auto)');
+  columns.push('minmax(0, 1fr)');
+  columns.push('56px');
+  columns.push(actionColumnWidth);
+
+  return (
+    <div
+      onClick={onClick}
+      onContextMenu={onContextMenu}
+      style={{
+        display: 'grid',
+        gridTemplateColumns: columns.join(' '),
+        alignItems: 'center',
+        columnGap: '12px',
+        backgroundColor: active ? 'var(--pd-accent-soft)' : undefined,
+      }}
+      className={`group min-h-[48px] px-4 py-2 transition-colors hover:bg-[var(--pd-surface-3)]/50 ${
+        onClick ? 'cursor-pointer' : ''
+      } ${className}`}
+    >
+      {hasLeading && <div className="flex shrink-0 items-center">{leading}</div>}
+
+      {hasNumber && (
+        <div className="relative flex min-w-[40px] items-center justify-end">
+          <span
+            className={`pd-caption pd-tabular text-right whitespace-nowrap ${
+              active ? 'text-[var(--pd-accent)]' : 'text-[var(--pd-ink-3)]'
+            } ${onPlay ? 'transition-opacity group-hover:opacity-0' : ''}`}
+          >
+            {trackNumber}
+          </span>
+          {onPlay && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onPlay();
+              }}
+              aria-label={playLabel}
+              data-pd-tooltip={playLabel}
+              className="pd-press absolute inset-0 flex cursor-pointer items-center justify-end opacity-0 transition-opacity group-hover:opacity-100"
+            >
+              <Icon
+                name="play_arrow"
+                size={20}
+                filled
+                style={{ color: 'var(--pd-accent)' }}
+              />
+            </button>
+          )}
+        </div>
+      )}
+
+      <div className="min-w-0">
+        <div className="flex min-w-0 items-center gap-2">
+          <div className="pd-body-md truncate font-medium text-[var(--pd-ink-1)]">{title}</div>
+          {badges && <div className="flex shrink-0 items-center gap-1.5">{badges}</div>}
+        </div>
+        {subtitle && (
+          <div className="pd-caption mt-0.5 truncate text-[var(--pd-ink-2)]">{subtitle}</div>
+        )}
+      </div>
+
+      <span className="pd-caption pd-tabular text-right text-[var(--pd-ink-3)] whitespace-nowrap">
+        {duration ?? '—'}
+      </span>
+
+      <div className="flex items-center justify-end gap-2">{actions}</div>
+    </div>
+  );
+}

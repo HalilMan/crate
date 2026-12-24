@@ -89,6 +89,8 @@ interface PersistedUiPrefs {
   dynamicColorMode: PdDynamicColorMode;
   studioTelemetry: boolean;
   sidebarCollapsed: boolean;
+  sidebarWidth: number;
+  sidebarExpandOnHover: boolean;
   sidebarOrder: SidebarNavId[];
   sidebarHidden: SidebarNavId[];
   tapeDeckDensity: TapeDeckDensity;
@@ -112,6 +114,8 @@ const DEFAULT_PREFS: PersistedUiPrefs = {
   dynamicColorMode: 'accent',
   studioTelemetry: false,
   sidebarCollapsed: false,
+  sidebarWidth: 232,
+  sidebarExpandOnHover: false,
   sidebarOrder: [...DEFAULT_SIDEBAR_ORDER],
   sidebarHidden: [],
   tapeDeckDensity: 'compact',
@@ -205,6 +209,15 @@ function readStoredPrefs(): PersistedUiPrefs {
       typeof parsed.sidebarCollapsed === 'boolean'
         ? parsed.sidebarCollapsed
         : DEFAULT_PREFS.sidebarCollapsed;
+    const rawSidebarWidth =
+      typeof parsed.sidebarWidth === 'number' && Number.isFinite(parsed.sidebarWidth)
+        ? Math.round(parsed.sidebarWidth)
+        : DEFAULT_PREFS.sidebarWidth;
+    const sidebarWidth = Math.max(180, Math.min(320, rawSidebarWidth));
+    const sidebarExpandOnHover =
+      typeof parsed.sidebarExpandOnHover === 'boolean'
+        ? parsed.sidebarExpandOnHover
+        : DEFAULT_PREFS.sidebarExpandOnHover;
     const sidebarOrder = sanitizeSidebarOrder(parsed.sidebarOrder);
     const sidebarHidden = sanitizeSidebarHidden(parsed.sidebarHidden);
     const tapeDeckDensity: TapeDeckDensity =
@@ -219,6 +232,8 @@ function readStoredPrefs(): PersistedUiPrefs {
       dynamicColorMode,
       studioTelemetry,
       sidebarCollapsed,
+      sidebarWidth,
+      sidebarExpandOnHover,
       sidebarOrder,
       sidebarHidden,
       tapeDeckDensity,
@@ -373,6 +388,8 @@ interface UiPrefsStore extends PersistedUiPrefs {
   toggleStudioTelemetry: () => void;
   setSidebarCollapsed: (val: boolean) => void;
   toggleSidebarCollapsed: () => void;
+  setSidebarWidth: (width: number) => void;
+  setSidebarExpandOnHover: (val: boolean) => void;
   setSidebarOrder: (order: SidebarNavId[]) => void;
   moveSidebarItem: (id: SidebarNavId, dir: -1 | 1) => void;
   setSidebarItemVisible: (id: SidebarNavId, visible: boolean) => void;
@@ -415,6 +432,8 @@ function persistUpdate(
     dynamicColorMode: patch.dynamicColorMode ?? cur.dynamicColorMode,
     studioTelemetry: patch.studioTelemetry ?? cur.studioTelemetry,
     sidebarCollapsed: patch.sidebarCollapsed ?? cur.sidebarCollapsed,
+    sidebarWidth: patch.sidebarWidth ?? cur.sidebarWidth,
+    sidebarExpandOnHover: patch.sidebarExpandOnHover ?? cur.sidebarExpandOnHover,
     sidebarOrder: patch.sidebarOrder ?? cur.sidebarOrder,
     sidebarHidden: patch.sidebarHidden ?? cur.sidebarHidden,
     tapeDeckDensity: patch.tapeDeckDensity ?? cur.tapeDeckDensity,
@@ -476,6 +495,12 @@ export const useUiPrefsStore = create<UiPrefsStore>((set, get) => ({
   setSidebarCollapsed: (sidebarCollapsed) => persistUpdate(set, get, { sidebarCollapsed }),
   toggleSidebarCollapsed: () =>
     persistUpdate(set, get, { sidebarCollapsed: !get().sidebarCollapsed }),
+  setSidebarWidth: (width) => {
+    const clamped = Math.max(180, Math.min(320, Math.round(width)));
+    persistUpdate(set, get, { sidebarWidth: clamped });
+  },
+  setSidebarExpandOnHover: (sidebarExpandOnHover) =>
+    persistUpdate(set, get, { sidebarExpandOnHover }),
   setSidebarOrder: (order) =>
     persistUpdate(set, get, { sidebarOrder: sanitizeSidebarOrder(order) }),
   moveSidebarItem: (id, dir) => {
@@ -507,6 +532,8 @@ export const useUiPrefsStore = create<UiPrefsStore>((set, get) => ({
       sidebarOrder: [...DEFAULT_SIDEBAR_ORDER],
       sidebarHidden: [],
       sidebarCollapsed: false,
+      sidebarWidth: DEFAULT_PREFS.sidebarWidth,
+      sidebarExpandOnHover: false,
     }),
   setTapeDeckDensity: (tapeDeckDensity) => persistUpdate(set, get, { tapeDeckDensity }),
   setTapeDeckPinned: (tapeDeckPinned) => persistUpdate(set, get, { tapeDeckPinned }),

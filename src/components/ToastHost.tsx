@@ -1,4 +1,4 @@
-import { Icon } from '../ui';
+import { Button, IconButton } from '../ui';
 import { useDownloadsUiStore } from '../state/downloadsUi';
 
 export function ToastHost() {
@@ -7,45 +7,55 @@ export function ToastHost() {
   if (toasts.length === 0) return null;
 
   return (
-    <div className="pointer-events-none fixed bottom-20 right-4 z-50 flex flex-col items-end gap-2 md:bottom-5 md:right-5">
+    <div
+      aria-live="polite"
+      className="pointer-events-none fixed bottom-20 right-4 z-[90] flex flex-col items-end gap-2 md:bottom-5 md:right-5"
+    >
       {toasts.map((t) => {
-        const dotClass =
+        const dotColor =
           t.tone === 'success'
-            ? 'bg-sage'
+            ? 'var(--pd-ok)'
             : t.tone === 'error'
-              ? 'bg-accent'
-              : 'bg-brass';
+              ? 'var(--pd-err)'
+              : 'var(--pd-accent)';
 
         return (
           <div
             key={t.id}
-            className="pointer-events-auto flex w-80 max-w-[calc(100vw-2rem)] items-start gap-2.5 rounded-xl border border-hairline-strong bg-rail/95 px-3.5 py-2.5 shadow-2xl backdrop-blur-md transition-all duration-150"
+            style={{ borderRadius: 'var(--r-lg)' }}
+            className="pd-glass pd-pop-in pointer-events-auto flex w-80 max-w-[calc(100vw-2rem)] items-center gap-2.5 px-3.5 py-2.5"
           >
-            <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${dotClass}`} />
+            <span
+              style={{ backgroundColor: dotColor }}
+              className="h-2 w-2 shrink-0 rounded-full"
+            />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[13px] font-medium text-ink">{t.title}</p>
+              <p className="pd-body-sm truncate font-medium text-[var(--pd-ink-1)]">{t.title}</p>
               {t.subtitle && (
-                <p className="truncate text-[11.5px] text-ink-2">{t.subtitle}</p>
+                <p className="pd-caption truncate text-[var(--pd-ink-2)]">{t.subtitle}</p>
               )}
             </div>
             {t.actionLabel && t.onAction && (
-              <button
+              <Button
+                size="sm"
+                variant="ghost"
                 onClick={() => {
                   t.onAction?.();
                   dismissToast(t.id);
                 }}
-                className="shrink-0 rounded-md px-2 py-1 text-[12px] font-medium text-accent transition-colors duration-150 hover:bg-hover hover:text-ink"
+                style={{ color: 'var(--pd-accent)' }}
               >
                 {t.actionLabel}
-              </button>
+              </Button>
             )}
-            <button
+            <IconButton
+              size="sm"
+              variant="ghost"
+              icon="close"
+              label="Dismiss notification"
+              pill
               onClick={() => dismissToast(t.id)}
-              className="shrink-0 rounded-md p-1 text-muted transition-colors duration-150 hover:bg-hover hover:text-ink"
-              aria-label="Dismiss"
-            >
-              <Icon name="close" size={14} />
-            </button>
+            />
           </div>
         );
       })}

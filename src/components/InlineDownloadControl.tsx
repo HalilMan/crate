@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Icon } from '../ui';
+import { Badge, Button, Icon, IconButton } from '../ui';
 import { api } from '../api/client';
 import type { DownloadJob, ForensicsReport } from '../api/types';
 import { formatSpeed, useDownloadsUiStore } from '../state/downloadsUi';
@@ -74,15 +74,17 @@ export function InlineTrackAction({
 
   const hasActiveJob = job && job.status !== 'completed' && job.status !== 'failed';
 
+  const wrap = (content: ReactNode) => (
+    <div className="flex min-w-[156px] shrink-0 items-center justify-end gap-2">{content}</div>
+  );
+
   if (owned && !hasActiveJob && !optimisticQueued) {
-    return (
-      <>
-        {ownedSlot ?? (
-          <span className="inline-flex h-[24px] items-center gap-1 text-[12px] font-medium text-sage">
-            <Icon name="check" size={14} /> Owned
-          </span>
-        )}
-      </>
+    return wrap(
+      ownedSlot ?? (
+        <Badge tone="ok" icon="check">
+          Owned
+        </Badge>
+      ),
     );
   }
 
@@ -92,7 +94,7 @@ export function InlineTrackAction({
       const isHiRes =
         report.verdict === 'Pass' &&
         ((report.bit_depth ?? 16) >= 24 || (report.sample_rate ?? 44100) > 48000);
-      return (
+      return wrap(
         <QualityBadge
           tier={isHiRes ? 'hires_verified' : 'cd_verified'}
           codec={report.codec}
@@ -107,117 +109,163 @@ export function InlineTrackAction({
               report,
             })
           }
-        />
+        />,
       );
     }
-    return (
-      <span className="inline-flex h-[24px] items-center gap-1 text-[12px] font-medium text-sage">
-        <Icon name="check" size={14} /> Owned
-      </span>
+    return wrap(
+      <Badge tone="ok" icon="check">
+        Owned
+      </Badge>,
     );
   }
 
   if (!job && optimisticQueued) {
-    return (
-      <span className="inline-flex h-[28px] items-center gap-1.5 rounded-[6px] border border-hairline bg-desk px-2.5 text-[12px] font-medium text-ink-2">
-        <Icon name="progress_activity" size={14} className="animate-spin text-accent" />
+    return wrap(
+      <span
+        style={{
+          height: 'var(--pd-h-sm)',
+          borderRadius: 'var(--r-sm)',
+          backgroundColor: 'var(--pd-surface-3)',
+          color: 'var(--pd-ink-2)',
+        }}
+        className="pd-caption pd-tabular inline-flex items-center gap-1.5 px-3"
+      >
+        <Icon name="progress_activity" size={16} className="animate-spin text-[var(--pd-accent)]" />
         Queued
-      </span>
+      </span>,
     );
   }
 
   if (job?.status === 'queued') {
-    return (
-      <button
-        type="button"
+    return wrap(
+      <Button
+        size="sm"
+        variant="secondary"
+        loading
         onClick={() => openPicker(job)}
-        className="crate-press inline-flex h-[28px] items-center gap-1.5 rounded-[6px] border border-hairline bg-desk px-2.5 text-[12px] font-medium text-ink-2 hover:border-hairline-strong hover:text-ink"
-        title="Queued — click to pick Soulseek source manually"
+        data-pd-tooltip="Queued — click to pick a source manually"
       >
-        <Icon name="progress_activity" size={14} className="animate-spin text-accent" />
         Queued
-      </button>
+      </Button>,
     );
   }
 
   if (job?.status === 'searching') {
-    return (
-      <div className="flex items-center gap-1.5">
-        <span className="inline-flex h-[28px] items-center gap-1.5 rounded-[6px] border border-hairline bg-desk px-2.5 text-[12px] font-medium text-ink">
-          <Icon name="progress_activity" size={14} className="animate-spin text-accent" />
+    return wrap(
+      <>
+        <span
+          style={{
+            height: 'var(--pd-h-sm)',
+            borderRadius: 'var(--r-sm)',
+            backgroundColor: 'var(--pd-surface-3)',
+            color: 'var(--pd-ink-1)',
+          }}
+          className="pd-caption inline-flex items-center gap-1.5 px-3"
+        >
+          <Icon
+            name="progress_activity"
+            size={16}
+            className="animate-spin text-[var(--pd-accent)]"
+          />
           Searching
         </span>
-        <button
-          type="button"
+        <IconButton
+          size="sm"
+          variant="secondary"
+          icon="tune"
+          label="Pick source"
           onClick={() => openPicker(job)}
-          className="crate-press flex h-[28px] w-[28px] items-center justify-center rounded-[6px] border border-hairline bg-desk text-ink-2 hover:border-hairline-strong hover:text-ink"
-          title="Pick Source"
-        >
-          <Icon name="tune" size={14} />
-        </button>
-      </div>
+        />
+      </>,
     );
   }
 
   if (job?.status === 'downloading') {
     const pct = Math.min(100, Math.max(0, Math.round(job.progress || 0)));
     const speedLabel = job.speed_bps > 0 ? formatSpeed(job.speed_bps) : 'Queued';
-    return (
-      <div className="flex items-center gap-1.5">
-        <div
-          onClick={() => openPicker(job)}
-          className="min-w-[144px] cursor-pointer rounded-[6px] border border-hairline bg-desk px-2.5 py-1 transition-colors duration-150 hover:border-hairline-strong sm:min-w-[172px]"
-          title={`Downloading from ${job.chosen_peer ?? 'peer'} — click to change source`}
-        >
-          <div className="flex items-center justify-between gap-2 font-mono-spec text-[10.5px]">
-            <span className="font-medium text-ink">{pct}%</span>
-            <span className="truncate text-ink-2">{speedLabel}</span>
-          </div>
-          <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-ink/[0.08]">
-            <div
-              className="h-full rounded-full bg-accent transition-all duration-150"
-              style={{ width: `${Math.max(4, pct)}%` }}
-            />
-          </div>
-        </div>
-        {(job.chosen_peer || job.candidates_json) && (
-          <button
-            type="button"
-            onClick={() => nextPeerMut.mutate(job.id)}
-            disabled={nextPeerMut.isPending}
-            className="crate-press flex h-[28px] w-[28px] items-center justify-center rounded-[6px] border border-hairline bg-desk text-ink-2 hover:border-hairline-strong hover:text-ink disabled:opacity-40"
-            title="Skip current peer and try next fastest source"
-          >
-            <Icon name="skip_next" size={14} />
-          </button>
-        )}
+    return wrap(
+      <>
         <button
           type="button"
           onClick={() => openPicker(job)}
-          className="crate-press flex h-[28px] w-[28px] items-center justify-center rounded-[6px] border border-hairline bg-desk text-ink-2 hover:border-hairline-strong hover:text-ink"
-          title="Pick Source"
+          aria-label={`Downloading ${pct}%, click to change source`}
+          data-pd-tooltip={`Downloading from ${job.chosen_peer ?? 'peer'} — click to change source`}
+          style={{
+            height: 'var(--pd-h-sm)',
+            borderRadius: 'var(--r-sm)',
+            backgroundColor: 'var(--pd-surface-3)',
+          }}
+          className="pd-press flex min-w-[144px] cursor-pointer flex-col justify-center px-2.5 text-left transition-colors hover:brightness-110 sm:min-w-[164px]"
         >
-          <Icon name="tune" size={14} />
+          <div className="pd-micro pd-tabular flex items-center justify-between gap-2">
+            <span className="text-[var(--pd-ink-1)]">{pct}%</span>
+            <span className="truncate text-[var(--pd-ink-2)]">{speedLabel}</span>
+          </div>
+          <div
+            style={{ backgroundColor: 'var(--pd-hairline-strong)' }}
+            className="mt-1 h-1 w-full overflow-hidden rounded-full"
+          >
+            <div
+              style={{
+                width: `${Math.max(4, pct)}%`,
+                backgroundColor: 'var(--pd-accent)',
+              }}
+              className="h-full rounded-full transition-all duration-150"
+            />
+          </div>
         </button>
-      </div>
+        {(job.chosen_peer || job.candidates_json) && (
+          <IconButton
+            size="sm"
+            variant="ghost"
+            icon="skip_next"
+            label="Try next fastest source"
+            disabled={nextPeerMut.isPending}
+            onClick={() => nextPeerMut.mutate(job.id)}
+          />
+        )}
+        <IconButton
+          size="sm"
+          variant="ghost"
+          icon="tune"
+          label="Pick source"
+          onClick={() => openPicker(job)}
+        />
+      </>,
     );
   }
 
   if (job?.status === 'verifying') {
-    return (
-      <span className="inline-flex h-[28px] items-center gap-1.5 rounded-[6px] border border-brass/30 bg-brass/10 px-2.5 text-[12px] font-medium text-brass">
-        <Icon name="progress_activity" size={14} className="animate-spin" />
-        FFT Check
-      </span>
+    return wrap(
+      <span
+        style={{
+          height: 'var(--pd-h-sm)',
+          borderRadius: 'var(--r-sm)',
+          backgroundColor: 'color-mix(in srgb, var(--pd-hires) 12%, transparent)',
+          color: 'var(--pd-hires)',
+        }}
+        className="pd-caption inline-flex items-center gap-1.5 px-3"
+      >
+        <Icon name="progress_activity" size={16} className="animate-spin" />
+        Checking quality
+      </span>,
     );
   }
 
   if (job?.status === 'importing') {
-    return (
-      <span className="inline-flex h-[28px] items-center gap-1.5 rounded-[6px] border border-sage/30 bg-sage/10 px-2.5 text-[12px] font-medium text-sage">
-        <Icon name="progress_activity" size={14} className="animate-spin" />
-        Filing
-      </span>
+    return wrap(
+      <span
+        style={{
+          height: 'var(--pd-h-sm)',
+          borderRadius: 'var(--r-sm)',
+          backgroundColor: 'color-mix(in srgb, var(--pd-ok) 12%, transparent)',
+          color: 'var(--pd-ok)',
+        }}
+        className="pd-caption inline-flex items-center gap-1.5 px-3"
+      >
+        <Icon name="progress_activity" size={16} className="animate-spin" />
+        Adding to library
+      </span>,
     );
   }
 
@@ -228,10 +276,12 @@ export function InlineTrackAction({
   ) {
     const isWarn = job.status === 'needs_review';
     const report = parseJobReport(job);
-    return (
-      <div className="flex items-center gap-1.5">
-        <button
-          type="button"
+    return wrap(
+      <>
+        <Button
+          size="sm"
+          variant="secondary"
+          icon={isWarn ? 'warning' : 'tune'}
           onClick={() => {
             if (isWarn && report) {
               openFromReport({
@@ -246,65 +296,67 @@ export function InlineTrackAction({
               openPicker(job);
             }
           }}
-          className={`crate-press inline-flex h-[28px] items-center gap-1.5 rounded-[6px] border px-2.5 text-[12px] font-medium ${
+          style={
             isWarn
-              ? 'border-amber/35 bg-amber/12 text-amber hover:bg-amber/20'
-              : 'border-hairline bg-desk text-ink hover:border-hairline-strong hover:bg-hover'
-          }`}
-          title={job.error_msg ?? 'Click to inspect certificate or pick source'}
+              ? {
+                  backgroundColor: 'color-mix(in srgb, var(--pd-warn) 14%, transparent)',
+                  color: 'var(--pd-warn)',
+                }
+              : undefined
+          }
+          data-pd-tooltip={job.error_msg ?? 'Inspect quality details or pick another source'}
         >
-          <Icon name="tune" size={14} />
-          {isWarn ? 'Suspect · Cert' : 'Pick Source'}
-        </button>
+          {isWarn ? 'Review' : 'Pick Source'}
+        </Button>
         {isWarn && (
-          <button
-            type="button"
+          <Button
+            size="sm"
+            variant="secondary"
+            icon="check"
+            loading={approveMut.isPending}
             onClick={() => approveMut.mutate(job.id)}
-            disabled={approveMut.isPending}
-            className="crate-press inline-flex h-[28px] items-center gap-1 rounded-[6px] border border-sage/35 bg-sage/15 px-2.5 text-[12px] font-medium text-sage hover:bg-sage hover:text-canvas disabled:opacity-40"
-            title="Approve & import verified audio into your library"
+            style={{
+              backgroundColor: 'color-mix(in srgb, var(--pd-ok) 14%, transparent)',
+              color: 'var(--pd-ok)',
+            }}
+            data-pd-tooltip="Approve and add to your library"
           >
-            <Icon name="check" size={14} />
-            {approveMut.isPending ? 'Importing…' : 'Approve'}
-          </button>
+            {approveMut.isPending ? 'Adding…' : 'Approve'}
+          </Button>
         )}
         {job.status === 'failed' && (
-          <button
-            type="button"
+          <Button
+            size="sm"
+            variant="ghost"
+            icon="refresh"
+            loading={retryMut.isPending}
             onClick={() => retryMut.mutate(job.id)}
-            disabled={retryMut.isPending}
-            className="crate-press flex h-[28px] w-[28px] items-center justify-center rounded-[6px] border border-hairline bg-desk text-ink-2 hover:border-hairline-strong hover:text-ink disabled:opacity-40"
-            title="Retry automatic search"
+            data-pd-tooltip="Retry automatic search"
           >
-            <Icon name="refresh" size={14} />
-          </button>
+            Retry
+          </Button>
         )}
-      </div>
+      </>,
     );
   }
 
-  return (
-    <div className="flex shrink-0 items-center gap-1.5">
+  return wrap(
+    <>
       {onChooseSource && (
-        <button
-          type="button"
+        <Button
+          size="sm"
+          variant="ghost"
+          icon="tune"
           onClick={onChooseSource}
-          className="crate-press inline-flex h-[28px] items-center gap-1 rounded-[6px] border border-hairline bg-transparent px-2 text-[12px] font-medium text-ink-2 hover:border-hairline-strong hover:bg-desk hover:text-ink"
-          title="Choose Soulseek source"
+          data-pd-tooltip="Choose Soulseek source"
         >
-          <Icon name="tune" size={14} />
           <span className="hidden md:inline">Source</span>
-        </button>
+        </Button>
       )}
-      <button
-        type="button"
-        onClick={onDownload}
-        className="crate-press inline-flex h-[28px] items-center gap-1.5 rounded-[6px] border border-hairline bg-desk px-2.5 text-[12px] font-medium text-ink-2 hover:border-hairline-strong hover:bg-hover hover:text-ink"
-      >
-        <Icon name="download" size={14} />
+      <Button size="sm" variant="secondary" icon="download" onClick={onDownload}>
         {idleLabel}
-      </button>
-    </div>
+      </Button>
+    </>,
   );
 }
 
@@ -343,9 +395,8 @@ export function InlineAlbumAction({
       j.status === 'importing',
   );
   const downloadingJobs = activeJobs.filter((j) => j.status === 'downloading');
-  const verifyingJobs = activeJobs.filter(
-    (j) => j.status === 'verifying' || j.status === 'importing',
-  );
+  const verifyingJobs = activeJobs.filter((j) => j.status === 'verifying');
+  const importingJobs = activeJobs.filter((j) => j.status === 'importing');
   const searchingJobs = activeJobs.filter((j) => j.status === 'searching');
   const failedOrAwait = albumJobs.filter(
     (j) => j.status === 'failed' || j.status === 'awaiting_selection' || j.status === 'needs_review',
@@ -353,9 +404,12 @@ export function InlineAlbumAction({
 
   if (optimisticQueued && activeJobs.length === 0) {
     return (
-      <span className="inline-flex h-[28px] items-center gap-1.5 text-[12px] font-medium text-ink-2">
-        <Icon name="progress_activity" size={14} className="animate-spin text-accent" />
-        Queuing…
+      <span
+        style={{ height: 'var(--pd-h-sm)', color: 'var(--pd-ink-2)' }}
+        className="pd-caption inline-flex items-center gap-1.5"
+      >
+        <Icon name="progress_activity" size={16} className="animate-spin text-[var(--pd-accent)]" />
+        Queued
       </span>
     );
   }
@@ -369,25 +423,33 @@ export function InlineAlbumAction({
       <button
         type="button"
         onClick={() => setDrawerOpen(true)}
-        className={`group flex flex-col gap-1 text-left ${
-          variant === 'header'
-            ? 'mt-4 w-56 rounded-[6px] border border-hairline bg-desk px-3 py-2'
-            : 'w-full'
+        data-pd-tooltip="View active downloads"
+        style={{
+          borderRadius: 'var(--r-sm)',
+          backgroundColor: variant === 'header' ? 'var(--pd-surface-3)' : 'transparent',
+        }}
+        className={`pd-press group flex cursor-pointer flex-col gap-1 text-left ${
+          variant === 'header' ? 'mt-4 w-56 px-3 py-2' : 'w-full'
         }`}
-        title="View active transfers"
       >
-        <div className="flex items-center justify-between gap-2 font-mono-spec text-[11px]">
-          <span className="font-medium text-ink">
+        <div className="pd-caption pd-tabular flex items-center justify-between gap-2">
+          <span className="font-medium text-[var(--pd-ink-1)]">
             {avgPct}% · {activeJobs.length} active
           </span>
-          <span className="text-ink-2">
-            {totalSpeed > 0 ? formatSpeed(totalSpeed) : 'Hunting'}
+          <span className="text-[var(--pd-ink-2)]">
+            {totalSpeed > 0 ? formatSpeed(totalSpeed) : 'Searching'}
           </span>
         </div>
-        <div className="h-1 w-full overflow-hidden rounded-full bg-ink/[0.08]">
+        <div
+          style={{ backgroundColor: 'var(--pd-hairline-strong)' }}
+          className="h-1 w-full overflow-hidden rounded-full"
+        >
           <div
-            className="h-full rounded-full bg-accent transition-all duration-150"
-            style={{ width: `${Math.max(5, avgPct)}%` }}
+            style={{
+              width: `${Math.max(5, avgPct)}%`,
+              backgroundColor: 'var(--pd-accent)',
+            }}
+            className="h-full rounded-full transition-all duration-150"
           />
         </div>
       </button>
@@ -396,69 +458,80 @@ export function InlineAlbumAction({
 
   if (verifyingJobs.length > 0) {
     return (
-      <button
-        type="button"
+      <Button
+        size="sm"
+        variant="secondary"
+        loading
         onClick={() => setDrawerOpen(true)}
-        className={`crate-press inline-flex items-center gap-1.5 text-[12px] font-medium text-brass ${
-          variant === 'header'
-            ? 'mt-4 h-[34px] rounded-[6px] border border-brass/30 bg-desk px-3'
-            : 'h-[28px]'
-        }`}
+        style={{
+          backgroundColor: 'color-mix(in srgb, var(--pd-hires) 12%, transparent)',
+          color: 'var(--pd-hires)',
+        }}
+        className={variant === 'header' ? 'mt-4' : ''}
       >
-        <Icon name="progress_activity" size={14} className="animate-spin" />
-        FFT Check ({verifyingJobs.length})
-      </button>
+        Checking quality ({verifyingJobs.length})
+      </Button>
+    );
+  }
+
+  if (importingJobs.length > 0) {
+    return (
+      <Button
+        size="sm"
+        variant="secondary"
+        loading
+        onClick={() => setDrawerOpen(true)}
+        style={{
+          backgroundColor: 'color-mix(in srgb, var(--pd-ok) 12%, transparent)',
+          color: 'var(--pd-ok)',
+        }}
+        className={variant === 'header' ? 'mt-4' : ''}
+      >
+        Adding to library ({importingJobs.length})
+      </Button>
     );
   }
 
   if (activeJobs.length > 0) {
     const label =
       searchingJobs.length > 0
-        ? `Hunting (${activeJobs.length})`
+        ? `Searching (${activeJobs.length})`
         : `Queued (${activeJobs.length})`;
     return (
-      <button
-        type="button"
+      <Button
+        size="sm"
+        variant="secondary"
+        loading
         onClick={() => setDrawerOpen(true)}
-        className={`crate-press inline-flex items-center gap-1.5 text-[12px] font-medium text-ink-2 hover:text-ink ${
-          variant === 'header'
-            ? 'mt-4 h-[34px] rounded-[6px] border border-hairline bg-desk px-3'
-            : 'h-[28px]'
-        }`}
+        className={variant === 'header' ? 'mt-4' : ''}
       >
-        <Icon name="progress_activity" size={14} className="animate-spin text-accent" />
         {label}
-      </button>
+      </Button>
     );
   }
 
   if (complete) {
     return (
-      <span className="inline-flex h-[24px] items-center gap-1 text-[12px] font-medium text-sage">
-        <Icon name="check" size={14} />
-        {variant === 'header' ? 'Complete in Archive' : 'Complete'}
-      </span>
+      <Badge tone="ok" icon="check">
+        {variant === 'header' ? 'In your library' : 'Owned'}
+      </Badge>
     );
   }
 
   if (failedOrAwait.length > 0 && variant === 'card') {
     return (
       <div className="flex w-full items-center justify-between gap-2">
-        <button
-          type="button"
+        <Button
+          size="sm"
+          variant="secondary"
+          icon="tune"
           onClick={() => openPicker(failedOrAwait[0]!)}
-          className="crate-press inline-flex h-[28px] items-center gap-1 rounded-[6px] border border-hairline bg-desk px-2 text-[12px] font-medium text-ink-2 hover:border-hairline-strong hover:text-ink"
         >
-          <Icon name="tune" size={14} />
           Source ({failedOrAwait.length})
-        </button>
-        <button
-          type="button"
-          onClick={onGrabMissing}
-          className="crate-press inline-flex h-[28px] items-center gap-1 rounded-[6px] border border-hairline bg-desk px-2 text-[12px] font-medium text-ink hover:border-hairline-strong hover:bg-hover"
-        >
-          <Icon name="download" size={14} /> Retry
-        </button>
+        </Button>
+        <Button size="sm" variant="ghost" icon="refresh" onClick={onGrabMissing}>
+          Retry
+        </Button>
       </div>
     );
   }
@@ -466,55 +539,54 @@ export function InlineAlbumAction({
   if (variant === 'header') {
     const count = missingCount ?? Math.max(0, totalTracks - ownedTracks);
     if (count <= 0) return null;
-    const grabCls =
-      tone === 'secondary'
-        ? 'border border-hairline bg-desk text-ink hover:border-hairline-strong hover:bg-hover'
-        : 'bg-accent text-accent-ink hover:bg-accent/90';
     return (
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <button
-          type="button"
+        <Button
+          size="sm"
+          variant={tone === 'secondary' ? 'secondary' : 'primary'}
+          icon="download"
           onClick={onGrabMissing}
-          className={`crate-press inline-flex h-[34px] items-center gap-1.5 rounded-[6px] px-3.5 text-[13px] font-medium ${grabCls}`}
         >
-          <Icon name="download" size={16} />
-          Grab Pack ({count})
-        </button>
+          Grab missing ({count})
+        </Button>
         {failedOrAwait.length > 0 && (
-          <button
-            type="button"
+          <Button
+            size="sm"
+            variant="secondary"
+            icon="tune"
             onClick={() => openPicker(failedOrAwait[0]!)}
-            className="crate-press inline-flex h-[34px] items-center gap-1.5 rounded-[6px] border border-hairline bg-desk px-3 text-[13px] font-medium text-ink-2 hover:border-hairline-strong hover:text-ink"
           >
-            <Icon name="tune" size={16} />
             Pick Source ({failedOrAwait.length})
-          </button>
+          </Button>
         )}
       </div>
     );
   }
 
   return (
-    <div className={`flex w-full items-center gap-2 ${hideCount ? 'justify-end' : 'justify-between'}`}>
+    <div
+      className={`flex w-full items-center gap-2 ${hideCount ? 'justify-end' : 'justify-between'}`}
+    >
       {!hideCount && (
-        <span className="font-mono-spec text-[12px] text-ink-2">
+        <span className="pd-caption pd-tabular text-[var(--pd-ink-2)]">
           {ownedTracks > 0
             ? totalTracks > 0
               ? `${ownedTracks}/${totalTracks}`
               : `${ownedTracks} owned`
             : totalTracks > 0
-              ? `${totalTracks} trk`
+              ? `${totalTracks} ${totalTracks === 1 ? 'track' : 'tracks'}`
               : 'Missing'}
         </span>
       )}
-      <button
-        type="button"
+      <Button
+        size="sm"
+        variant="secondary"
+        icon="download"
         onClick={onGrabMissing}
-        className="crate-press inline-flex h-[28px] items-center gap-1.5 rounded-[6px] border border-hairline bg-desk px-2.5 text-[12px] font-medium text-ink-2 hover:border-hairline-strong hover:bg-hover hover:text-ink"
-        title="Hunt missing tracks from single fastest peer"
+        data-pd-tooltip="Download missing tracks from the fastest peer"
       >
-        <Icon name="download" size={14} /> Grab
-      </button>
+        Grab
+      </Button>
     </div>
   );
 }

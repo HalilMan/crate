@@ -115,6 +115,8 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
     setDynamicColorMode,
     studioTelemetry,
     setStudioTelemetry,
+    sidebarExpandOnHover,
+    setSidebarExpandOnHover,
     sidebarOrder,
     sidebarHidden,
     moveSidebarItem,
@@ -637,80 +639,97 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
 
           {/* 2. SIDEBAR & NAVIGATION */}
           {activeSection === 'sidebar' && (
-            <Card radius="xl" padding="lg" className="space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-4">
+              <Card radius="xl" padding="lg" className="space-y-2">
                 <div>
-                  <h2 className="pd-heading-sm text-[var(--pd-ink-1)]">Sidebar Customization</h2>
+                  <h2 className="pd-heading-sm text-[var(--pd-ink-1)]">Behavior</h2>
                   <p className="pd-caption mt-0.5 text-[var(--pd-ink-2)]">
-                    Toggle visibility and reorder navigation items. Changes apply immediately.
+                    Drag the sidebar edge to resize (180–320px), click the edge or press Ctrl+B to collapse.
                   </p>
                 </div>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  icon="restart_alt"
-                  onClick={resetSidebarCustomization}
-                >
-                  Reset Default Order
-                </Button>
-              </div>
+                <ToggleRow
+                  title="Expand on hover"
+                  description="When collapsed to the slim icon rail, hovering smoothly expands the sidebar as an overlay without shifting page content."
+                  checked={sidebarExpandOnHover}
+                  onChange={setSidebarExpandOnHover}
+                />
+              </Card>
 
-              <div className="divide-y divide-[var(--pd-hairline)]">
-                {sidebarOrder.map((id, idx) => {
-                  const info = SIDEBAR_LABELS[id];
-                  const visible = id === 'home' || !sidebarHidden.includes(id);
-                  return (
-                    <div
-                      key={id}
-                      className="flex items-center justify-between gap-4 py-3"
-                    >
-                      <div className="flex min-w-0 items-center gap-3">
-                        <div
-                          style={{
-                            backgroundColor: 'var(--pd-surface-3)',
-                            borderRadius: 'var(--r-sm)',
-                          }}
-                          className="flex h-9 w-9 shrink-0 items-center justify-center text-[var(--pd-ink-2)]"
-                        >
-                          <Icon name={info.icon} size={20} filled={visible} />
+              <Card radius="xl" padding="lg" className="space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="pd-heading-sm text-[var(--pd-ink-1)]">Sidebar Customization</h2>
+                    <p className="pd-caption mt-0.5 text-[var(--pd-ink-2)]">
+                      Toggle visibility and reorder navigation items. Changes apply immediately.
+                    </p>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    icon="restart_alt"
+                    onClick={resetSidebarCustomization}
+                  >
+                    Reset Default Order
+                  </Button>
+                </div>
+
+                <div className="divide-y divide-[var(--pd-hairline)]">
+                  {sidebarOrder.map((id, idx) => {
+                    const info = SIDEBAR_LABELS[id];
+                    const visible = id === 'home' || !sidebarHidden.includes(id);
+                    return (
+                      <div
+                        key={id}
+                        className="flex items-center justify-between gap-4 py-3"
+                      >
+                        <div className="flex min-w-0 items-center gap-3">
+                          <div
+                            style={{
+                              backgroundColor: 'var(--pd-surface-3)',
+                              borderRadius: 'var(--r-sm)',
+                            }}
+                            className="flex h-9 w-9 shrink-0 items-center justify-center text-[var(--pd-ink-2)]"
+                          >
+                            <Icon name={info.icon} size={20} filled={visible} />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="pd-body-md font-medium text-[var(--pd-ink-1)]">
+                              {info.label}
+                            </p>
+                            <p className="pd-caption truncate text-[var(--pd-ink-2)]">{info.desc}</p>
+                          </div>
                         </div>
-                        <div className="min-w-0">
-                          <p className="pd-body-md font-medium text-[var(--pd-ink-1)]">
-                            {info.label}
-                          </p>
-                          <p className="pd-caption truncate text-[var(--pd-ink-2)]">{info.desc}</p>
+
+                        <div className="flex shrink-0 items-center gap-2">
+                          <IconButton
+                            size="sm"
+                            variant="ghost"
+                            icon="arrow_upward"
+                            label={`Move ${info.label} up`}
+                            disabled={idx === 0}
+                            onClick={() => moveSidebarItem(id, -1)}
+                          />
+                          <IconButton
+                            size="sm"
+                            variant="ghost"
+                            icon="arrow_downward"
+                            label={`Move ${info.label} down`}
+                            disabled={idx === sidebarOrder.length - 1}
+                            onClick={() => moveSidebarItem(id, 1)}
+                          />
+                          <Toggle
+                            checked={visible}
+                            disabled={id === 'home'}
+                            onChange={(next) => setSidebarItemVisible(id, next)}
+                            aria-label={`Show ${info.label} in sidebar`}
+                          />
                         </div>
                       </div>
-
-                      <div className="flex shrink-0 items-center gap-2">
-                        <IconButton
-                          size="sm"
-                          variant="ghost"
-                          icon="arrow_upward"
-                          label={`Move ${info.label} up`}
-                          disabled={idx === 0}
-                          onClick={() => moveSidebarItem(id, -1)}
-                        />
-                        <IconButton
-                          size="sm"
-                          variant="ghost"
-                          icon="arrow_downward"
-                          label={`Move ${info.label} down`}
-                          disabled={idx === sidebarOrder.length - 1}
-                          onClick={() => moveSidebarItem(id, 1)}
-                        />
-                        <Toggle
-                          checked={visible}
-                          disabled={id === 'home'}
-                          onChange={(next) => setSidebarItemVisible(id, next)}
-                          aria-label={`Show ${info.label} in sidebar`}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </Card>
+                    );
+                  })}
+                </div>
+              </Card>
+            </div>
           )}
 
           {/* 3. LIBRARY & FOLDERS */}

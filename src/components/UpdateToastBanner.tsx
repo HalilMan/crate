@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Icon } from '../ui';
+import { Button, Icon, IconButton } from '../ui';
 import { useUiPrefsStore } from '../state/uiPrefs';
 import { useUpdaterStore } from '../state/updater';
 
@@ -36,56 +36,66 @@ export function UpdateToastBanner({ onViewUpdate }: { onViewUpdate: () => void }
   }
 
   return (
-    <div className="crate-modal-in fixed bottom-20 left-4 right-4 z-40 mx-auto max-w-sm rounded-2xl border border-brass/35 bg-rail/95 p-3.5 shadow-2xl backdrop-blur-xl md:bottom-5 md:left-auto md:right-5 md:mx-0 md:w-80">
+    <div
+      style={{ borderRadius: 'var(--r-xl)' }}
+      className="pd-glass pd-pop-in fixed bottom-20 left-4 right-4 z-[85] mx-auto max-w-sm p-4 md:bottom-5 md:left-auto md:right-5 md:mx-0 md:w-[340px]"
+    >
       <div className="flex items-start justify-between gap-2">
-        <div className="flex items-start gap-2.5 min-w-0">
-          <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-brass/15 text-brass">
-            <Icon name="download" size={16} />
+        <div className="flex min-w-0 items-start gap-3">
+          <div
+            style={{
+              borderRadius: 'var(--r-sm)',
+              backgroundColor: 'color-mix(in srgb, var(--pd-hires) 14%, transparent)',
+              color: 'var(--pd-hires)',
+            }}
+            className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center"
+          >
+            <Icon name="upgrade" size={18} filled />
           </div>
           <div className="min-w-0">
-            <p className="text-[13px] font-semibold text-ink">
-              Crate <span className="font-mono-spec text-brass">v{availableVersion}</span> available
+            <p className="pd-body-sm font-semibold text-[var(--pd-ink-1)]">
+              Crate{' '}
+              <span className="pd-tabular" style={{ color: 'var(--pd-hires)' }}>
+                v{availableVersion}
+              </span>{' '}
+              available
             </p>
-            <p className="mt-0.5 text-[12px] text-ink-2">
+            <p className="pd-caption mt-0.5 text-[var(--pd-ink-2)]">
               Install when ready — restarts cleanly without losing your queue.
             </p>
           </div>
         </div>
-        <button
-          type="button"
+        <IconButton
+          size="sm"
+          variant="ghost"
+          icon="close"
+          label="Close update notice"
+          pill
           onClick={() => setDismissedForSession(true)}
-          className="rounded-lg p-1 text-muted hover:bg-hover hover:text-ink"
-          aria-label="Close update notice"
-        >
-          <Icon name="close" size={16} />
-        </button>
+        />
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center justify-end gap-1.5">
-        <button
-          type="button"
+      <div className="mt-3.5 flex flex-wrap items-center justify-end gap-2">
+        <Button
+          size="sm"
+          variant="ghost"
           onClick={() => setSkippedUpdateVersion(availableVersion)}
-          className="crate-press inline-flex h-[28px] items-center rounded-[6px] px-2.5 text-[12px] font-medium text-muted hover:bg-hover hover:text-ink-2"
         >
           Skip v{availableVersion}
-        </button>
-        <button
-          type="button"
-          onClick={() => setDismissedForSession(true)}
-          className="crate-press inline-flex h-[28px] items-center rounded-[6px] border border-hairline bg-desk px-2.5 text-[12px] font-medium text-ink-2 hover:bg-hover hover:text-ink"
-        >
+        </Button>
+        <Button size="sm" variant="secondary" onClick={() => setDismissedForSession(true)}>
           Later
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          size="sm"
+          variant="primary"
           onClick={() => {
             setDismissedForSession(true);
             onViewUpdate();
           }}
-          className="crate-press inline-flex h-[28px] items-center rounded-[6px] bg-accent px-3 text-[12px] font-medium text-accent-ink hover:bg-accent/90"
         >
           View &amp; Install
-        </button>
+        </Button>
       </div>
     </div>
   );

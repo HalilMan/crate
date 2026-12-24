@@ -21,9 +21,9 @@ import {
   Badge,
   Button,
   Card,
+  Checkbox,
   CoverImage as PdCoverImage,
   EmptyState,
-  Icon,
   IconButton,
   SearchInput,
   Segmented,
@@ -743,30 +743,12 @@ export function ShelfPage({
                       className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5"
                     >
                       <div className="flex min-w-0 items-center gap-3">
-                        <button
-                          type="button"
-                          role="checkbox"
-                          aria-checked={allChecked}
+                        <Checkbox
+                          checked={allChecked}
+                          indeterminate={!allChecked && checkedGroup.length > 0}
                           aria-label={`Select all missing tracks in ${group.album_title}`}
-                          onClick={() => toggleGroup(group.tracks, !allChecked)}
-                          style={{ height: 'var(--pd-h-sm)', width: 'var(--pd-h-sm)' }}
-                          className="pd-press flex shrink-0 items-center justify-center rounded-lg cursor-pointer hover:bg-[var(--pd-surface-3)]"
-                        >
-                          <span
-                            style={{
-                              backgroundColor: allChecked
-                                ? 'var(--pd-accent)'
-                                : 'var(--pd-surface-3)',
-                              borderColor: allChecked
-                                ? 'var(--pd-accent)'
-                                : 'var(--pd-hairline-strong)',
-                              color: 'var(--pd-accent-ink)',
-                            }}
-                            className="flex h-[18px] w-[18px] items-center justify-center rounded-[5px] border transition-colors"
-                          >
-                            {allChecked && <Icon name="check" size={14} filled />}
-                          </span>
-                        </button>
+                          onChange={(next) => toggleGroup(group.tracks, next)}
+                        />
                         <PdCoverImage
                           src={group.cover_url}
                           alt={group.album_title}
@@ -827,35 +809,16 @@ export function ShelfPage({
                             key={tr.catalog_track_id}
                             className="flex min-h-[48px] items-center gap-2.5 px-5 py-2 transition-colors hover:bg-[var(--pd-surface-3)]/50"
                           >
-                            <button
-                              type="button"
-                              role="checkbox"
-                              aria-checked={checked}
+                            <Checkbox
+                              checked={checked}
                               aria-label={`Select ${tr.title}`}
-                              onClick={() =>
+                              onChange={(next) =>
                                 setSelectedMissing((p) => ({
                                   ...p,
-                                  [tr.catalog_track_id]: !checked,
+                                  [tr.catalog_track_id]: next,
                                 }))
                               }
-                              style={{ height: 'var(--pd-h-sm)', width: 'var(--pd-h-sm)' }}
-                              className="pd-press flex shrink-0 items-center justify-center rounded-lg cursor-pointer hover:bg-[var(--pd-surface-3)]"
-                            >
-                              <span
-                                style={{
-                                  backgroundColor: checked
-                                    ? 'var(--pd-accent)'
-                                    : 'var(--pd-surface-3)',
-                                  borderColor: checked
-                                    ? 'var(--pd-accent)'
-                                    : 'var(--pd-hairline-strong)',
-                                  color: 'var(--pd-accent-ink)',
-                                }}
-                                className="flex h-[18px] w-[18px] items-center justify-center rounded-[5px] border transition-colors"
-                              >
-                                {checked && <Icon name="check" size={14} filled />}
-                              </span>
-                            </button>
+                            />
                             <span className="pd-caption pd-tabular w-7 shrink-0 text-right text-[var(--pd-ink-3)]">
                               {tr.track_number}
                             </span>

@@ -1,4 +1,4 @@
-import { Icon } from '../ui';
+import { Badge, type BadgeTone } from '../ui';
 import type { QualityTier } from '../api/types';
 import { useCertificateModalStore } from './MasteringCertificateModal';
 
@@ -59,28 +59,30 @@ export function QualityBadge({
 
   const normalizedCodec = (codec ?? '').toUpperCase() || 'FLAC';
   let label = formatAudioSpec(codec, bitDepth, sampleRate, bitrateKbps);
-  let pillCls = 'border-hairline bg-desk text-ink-2';
-  let icon: 'verified' | 'suspect' | null = null;
+  let tone: BadgeTone = 'neutral';
+  let icon: string | undefined;
 
   if (tier === 'hires_verified') {
     const b = bitDepth && bitDepth >= 24 ? bitDepth : 24;
     const khz = formatKhz(sampleRate) || '96';
     label = `${normalizedCodec} ${b}/${khz}`;
-    pillCls = 'border-status-hires/28 bg-status-hires/8 text-status-hires';
+    tone = 'hires';
     icon = 'verified';
   } else if (tier === 'cd_verified') {
     const b = bitDepth ?? 16;
     const khz = formatKhz(sampleRate) || '44.1';
     label = `${normalizedCodec} ${b}/${khz}`;
-    pillCls = 'border-status-verified/28 bg-status-verified/8 text-status-verified';
+    tone = 'ok';
     icon = 'verified';
   } else if (tier === 'lossy_upgradeable') {
-    label = bitrateKbps ? `${(codec ?? 'MP3').toUpperCase()} ${bitrateKbps}k` : `${(codec ?? 'MP3').toUpperCase()}`;
-    pillCls = 'border-status-lossy/28 bg-status-lossy/8 text-status-lossy';
+    label = bitrateKbps
+      ? `${(codec ?? 'MP3').toUpperCase()} ${bitrateKbps}k`
+      : `${(codec ?? 'MP3').toUpperCase()}`;
+    tone = 'warn';
   } else if (tier === 'suspect') {
     label = `Suspect · ${label}`;
-    pillCls = 'border-status-warn/32 bg-status-warn/10 text-status-warn';
-    icon = 'suspect';
+    tone = 'err';
+    icon = 'warning';
   }
 
   const clickable = !!(onClick || certTrack);
@@ -90,33 +92,25 @@ export function QualityBadge({
       ? () => openForLocalTrack(certTrack)
       : undefined;
 
-  const baseCls = `inline-flex h-[24px] shrink-0 items-center gap-1 rounded-[6px] border px-2 font-mono-spec text-[11px] font-medium leading-none tracking-tight whitespace-nowrap ${pillCls}`;
-
-  const iconEl =
-    icon === 'verified' ? (
-      <Icon name="verified" size={14} filled className="shrink-0" />
-    ) : icon === 'suspect' ? (
-      <Icon name="warning" size={14} filled className="shrink-0" />
-    ) : null;
-
   if (clickable) {
     return (
       <button
         type="button"
         onClick={handleClick}
-        className={`crate-press hover:brightness-125 ${baseCls}`}
-        title="Inspect Mastering Certificate & FFT spectrogram"
+        aria-label={`Inspect mastering details for ${label}`}
+        data-pd-tooltip="Inspect Mastering Certificate"
+        className="pd-press inline-flex shrink-0 cursor-pointer items-center rounded-full hover:brightness-110"
       >
-        {iconEl}
-        <span>{label}</span>
+        <Badge tone={tone} icon={icon}>
+          {label}
+        </Badge>
       </button>
     );
   }
 
   return (
-    <span className={baseCls}>
-      {iconEl}
-      <span>{label}</span>
-    </span>
+    <Badge tone={tone} icon={icon}>
+      {label}
+    </Badge>
   );
 }

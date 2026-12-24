@@ -57,6 +57,10 @@ html[data-pd-theme="dark"],
   --pd-glass-hover: rgba(255, 255, 255, 0.08);
   --pd-glass-shadow: 0 12px 32px rgba(0, 0, 0, 0.36);
 
+  /* High-Contrast Toggle / Checkbox OFF Track */
+  --pd-toggle-track-off: rgba(255, 255, 255, 0.16);
+  --pd-toggle-thumb-off: #e4e4e9;
+
   /* Typography (Locked Default: Cabinet Grotesk Display + Rethink Sans UI) */
   --pd-font-display: "Cabinet Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --pd-font-ui: "Rethink Sans Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -131,6 +135,10 @@ html[data-theme="linen"],
   --pd-glass-border: rgba(0, 0, 0, 0.08);
   --pd-glass-hover: rgba(0, 0, 0, 0.06);
   --pd-glass-shadow: 0 12px 32px rgba(20, 20, 22, 0.12);
+
+  /* High-Contrast Toggle / Checkbox OFF Track (Light) */
+  --pd-toggle-track-off: rgba(0, 0, 0, 0.16);
+  --pd-toggle-thumb-off: #ffffff;
 }
 
 input,
@@ -345,6 +353,21 @@ pre,
 .pd-glass-row:hover,
 .pd1-root .pd-glass-row:hover {
   background-color: var(--pd-glass-hover);
+}
+
+.pd-sidebar-item {
+  background-color: transparent;
+  color: var(--pd-ink-2);
+}
+
+.pd-sidebar-item:hover {
+  background-color: var(--pd-surface-2);
+  color: var(--pd-ink-1);
+}
+
+.pd-sidebar-item[data-active="true"] {
+  background-color: var(--pd-accent-soft);
+  color: var(--pd-accent);
 }
 
 /* Sleek continuous fill track (5px) + vertical rounded bar handle (4x14px) */

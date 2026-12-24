@@ -1,0 +1,184 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { isNativeMobile } from '../state/connection';
+
+interface ActiveTooltip {
+  text: string;
+  anchor: HTMLElement;
+}
+
+const SHOW_DELAY_MS = 180;
+const VIEWPORT_PAD = 8;
+const OFFSET_PX = 8;
+
+/**
+ * Global PD1 Frosted Tooltip Host
+ * - Single `.pd-glass` tooltip (`Rethink Sans`, `12px`, rounded, viewport-clamped)
+ * - Intercepts native `title` attributes on pointerover (migrating them to `data-pd-tooltip`)
+ *   so Chromium's boxy OS tooltip never appears, and supports `data-pd-tooltip` directly
+ * - 180ms hover delay; hides immediately on click, scroll, keydown, blur, or mouseleave
+ */
+export function TooltipHost() {
+  const [tip, setTip] = useState<ActiveTooltip | null>(null);
+  const [pos, setPos] = useState<{ left: number; top: number; ready: boolean }>({
+    left: -9999,
+    top: -9999,
+    ready: false,
+  });
+  const tipRef = useRef<HTMLDivElement | null>(null);
+  const activeAnchorRef = useRef<HTMLElement | null>(null);
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (isNativeMobile()) return;
+
+    const clearTimer = () => {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+    };
+
+    const hideImmediate = () => {
+      clearTimer();
+      activeAnchorRef.current = null;
+      setTip(null);
+    };
+
+    const resolveTooltipAnchor = (start: EventTarget | null): { el: HTMLElement; text: string } | null => {
+      let node = start instanceof HTMLElement ? start : null;
+      while (node) {
+        const nativeTitle = node.getAttribute('title');
+        if (nativeTitle && nativeTitle.trim().length > 0) {
+          const clean = nativeTitle.trim();
+          node.setAttribute('data-pd-tooltip', clean);
+          node.removeAttribute('title');
+          return { el: node, text: clean };
+        }
+        const customTip = node.getAttribute('data-pd-tooltip');
+        if (customTip && customTip.trim().length > 0) {
+          return { el: node, text: customTip.trim() };
+        }
+        node = node.parentElement;
+      }
+      return null;
+    };
+
+    const onPointerOver = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') return;
+      const match = resolveTooltipAnchor(e.target);
+      if (!match) {
+        if (activeAnchorRef.current) {
+          hideImmediate();
+        }
+        return;
+      }
+
+      if (activeAnchorRef.current === match.el) {
+        return;
+      }
+
+      clearTimer();
+      activeAnchorRef.current = match.el;
+      setTip(null);
+
+      timerRef.current = window.setTimeout(() => {
+        if (activeAnchorRef.current === match.el && match.el.isConnected) {
+          const latest =
+            match.el.getAttribute('title')?.trim() ||
+            match.el.getAttribute('data-pd-tooltip')?.trim() ||
+            '';
+          if (match.el.hasAttribute('title')) {
+            if (latest) match.el.setAttribute('data-pd-tooltip', latest);
+            match.el.removeAttribute('title');
+          }
+          if (latest) {
+            setPos((prev) => ({ ...prev, ready: false }));
+            setTip({ text: latest, anchor: match.el });
+          }
+        }
+      }, SHOW_DELAY_MS);
+    };
+
+    const onPointerOut = (e: PointerEvent) => {
+      const current = activeAnchorRef.current;
+      if (!current) return;
+      const related = e.relatedTarget as Node | null;
+      if (related && current.contains(related)) return;
+      hideImmediate();
+    };
+
+    const onMouseLeaveDoc = () => hideImmediate();
+
+    document.addEventListener('pointerover', onPointerOver, true);
+    document.addEventListener('pointerout', onPointerOut, true);
+    document.addEventListener('pointerdown', hideImmediate, true);
+    document.addEventListener('click', hideImmediate, true);
+    document.addEventListener('contextmenu', hideImmediate, true);
+    document.addEventListener('keydown', hideImmediate, true);
+    document.addEventListener('scroll', hideImmediate, true);
+    document.addEventListener('wheel', hideImmediate, { capture: true, passive: true });
+    document.documentElement.addEventListener('mouseleave', onMouseLeaveDoc);
+    window.addEventListener('blur', hideImmediate);
+    window.addEventListener('resize', hideImmediate);
+
+    return () => {
+      clearTimer();
+      document.removeEventListener('pointerover', onPointerOver, true);
+      document.removeEventListener('pointerout', onPointerOut, true);
+      document.removeEventListener('pointerdown', hideImmediate, true);
+      document.removeEventListener('click', hideImmediate, true);
+      document.removeEventListener('contextmenu', hideImmediate, true);
+      document.removeEventListener('keydown', hideImmediate, true);
+      document.removeEventListener('scroll', hideImmediate, true);
+      document.removeEventListener('wheel', hideImmediate, true);
+      document.documentElement.removeEventListener('mouseleave', onMouseLeaveDoc);
+      window.removeEventListener('blur', hideImmediate);
+      window.removeEventListener('resize', hideImmediate);
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!tip || !tipRef.current) return;
+    if (!tip.anchor.isConnected) {
+      setTip(null);
+      return;
+    }
+
+    const anchorRect = tip.anchor.getBoundingClientRect();
+    const tipRect = tipRef.current.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+
+    let left = anchorRect.left + anchorRect.width / 2 - tipRect.width / 2;
+    left = Math.max(VIEWPORT_PAD, Math.min(left, vw - tipRect.width - VIEWPORT_PAD));
+
+    // Prefer above anchor; flip below if too close to top edge
+    let top = anchorRect.top - tipRect.height - OFFSET_PX;
+    if (top < VIEWPORT_PAD) {
+      top = anchorRect.bottom + OFFSET_PX;
+    }
+    top = Math.max(VIEWPORT_PAD, Math.min(top, vh - tipRect.height - VIEWPORT_PAD));
+
+    setPos({ left: Math.round(left), top: Math.round(top), ready: true });
+  }, [tip]);
+
+  if (!tip) return null;
+
+  return (
+    <div
+      ref={tipRef}
+      role="tooltip"
+      style={{
+        left: `${pos.left}px`,
+        top: `${pos.top}px`,
+        borderRadius: 'var(--r-sm)',
+        color: 'var(--pd-ink-1)',
+        opacity: pos.ready ? 1 : 0,
+        transition: 'opacity 110ms var(--pd-ease-decel)',
+      }}
+      className="pd-glass pd-caption pointer-events-none fixed z-[120] max-w-[260px] px-2.5 py-1.5 leading-snug select-none"
+    >
+      {tip.text}
+    </div>
+  );
+}

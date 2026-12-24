@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
-import { Icon } from '../ui';
+import { Button, IconButton } from '../ui';
 import { useUiPrefsStore } from '../state/uiPrefs';
 
 export const TOUR_SEEN_KEY = 'crate.tour_seen.v1';
@@ -13,27 +13,27 @@ interface TourStop {
 const TOUR_STOPS: TourStop[] = [
   {
     targetId: 'desk',
-    title: 'Desk — Your Archive Pulse',
+    title: 'Home — Your Crate Highlights',
     description:
-      'Monitor lossless health, New Drops from followed artists, incomplete albums ready to pack-grab, and live download throughput at a glance.',
+      'See new drops from followed artists, almost-complete records ready to finish, lossless upgrades, and recently added albums at a glance.',
   },
   {
     targetId: 'dig',
-    title: 'Dig — Smart Catalog & Peer Search',
+    title: 'Search — Catalog, Playlists & Soulseek',
     description:
-      'Search Deezer/MusicBrainz or direct Soulseek peers, import public Spotify & Apple Music playlists, and grab verified lossless tracks.',
+      'Search the music catalog or direct Soulseek peers, import Spotify, Apple Music, and Deezer playlists, and grab verified lossless tracks.',
   },
   {
     targetId: 'shelf',
-    title: 'Shelf & Wanted — Library & DSP Lab',
+    title: 'Library, Wanted & Mastering',
     description:
-      'Browse albums and artists, scan missing tracks across your discographies, and upgrade lossy MP3s through automated FFT inspection.',
+      'Browse albums and artists, scan missing tracks across your discographies, and inspect or upgrade audio quality with one click.',
   },
   {
     targetId: 'deck',
-    title: 'Tape Deck — Transfers & Mastering Proof',
+    title: 'Downloads — Transfers & Quality Proof',
     description:
-      'Inspect live downloads, switch peers cleanly on the fly, approve borderline masters, or click any stamp to inspect its FFT Mastering Certificate.',
+      'Track live downloads, switch peers on the fly, review flagged files, or open any track’s Mastering Certificate.',
   },
 ];
 
@@ -104,97 +104,97 @@ export function QuickTourOverlay() {
         transform: 'translate(-50%, -50%)',
       };
     }
-    const cardW = 360;
+    const cardW = 368;
     const left = Math.min(
-      Math.max(16, rect.left + rect.width / 2 - cardW / 2),
+      Math.max(16, rect.right + 16),
       window.innerWidth - cardW - 16,
     );
-    const placeAbove = rect.top > window.innerHeight * 0.65;
-    return placeAbove
-      ? { left: `${left}px`, bottom: `${window.innerHeight - rect.top + 14}px` }
-      : { left: `${left}px`, top: `${rect.bottom + 14}px` };
+    const top = Math.min(
+      Math.max(16, rect.top - 8),
+      window.innerHeight - 220,
+    );
+    return { left: `${left}px`, top: `${top}px` };
   })();
 
   return (
-    <div className="fixed inset-0 z-50" aria-live="polite">
+    <div className="fixed inset-0 z-[95]" aria-live="polite">
       {/* Soft dimming backdrop */}
-      <div className="crate-backdrop-in fixed inset-0 bg-black/55" onClick={finish} />
+      <div className="fixed inset-0 bg-black/55 backdrop-blur-[2px]" onClick={finish} />
 
       {/* Highlight ring around active target */}
       {rect && (
         <div
           aria-hidden="true"
-          className="pointer-events-none fixed z-50 rounded-xl ring-2 ring-accent shadow-[0_0_0_9999px_rgba(0,0,0,0.22)] transition-all duration-200"
           style={{
             left: `${Math.max(4, rect.left - 5)}px`,
             top: `${Math.max(4, rect.top - 5)}px`,
             width: `${rect.width + 10}px`,
             height: `${rect.height + 10}px`,
+            borderRadius: 'var(--r-pill)',
+            boxShadow: '0 0 0 2px var(--pd-accent), 0 0 0 9999px rgba(0, 0, 0, 0.22)',
           }}
+          className="pointer-events-none fixed z-[96] transition-all duration-200"
         />
       )}
 
-      {/* Floating coach-mark card */}
+      {/* Floating frosted coach-mark card */}
       <div
-        className="crate-modal-in fixed z-[51] w-[calc(100vw-2rem)] max-w-[360px] rounded-2xl border border-hairline-strong bg-rail p-4 shadow-2xl"
-        style={cardStyle}
+        role="dialog"
+        aria-modal="true"
+        aria-label={stop.title}
+        style={{
+          ...cardStyle,
+          borderRadius: 'var(--r-xl)',
+        }}
+        className="pd-glass pd-pop-in fixed z-[97] w-[calc(100vw-2rem)] max-w-[368px] p-5"
       >
         <div className="flex items-start justify-between gap-2">
           <div>
-            <p className="font-mono-spec text-[11px] font-medium text-accent">
+            <p className="pd-micro pd-tabular" style={{ color: 'var(--pd-accent)' }}>
               Step {tourStep + 1} of {TOUR_STOPS.length}
             </p>
-            <h3 className="mt-0.5 text-[15.5px] font-semibold text-ink">{stop.title}</h3>
+            <h3 className="pd-heading-sm mt-1 text-[var(--pd-ink-1)]">{stop.title}</h3>
           </div>
-          <button
-            type="button"
+          <IconButton
+            size="sm"
+            variant="ghost"
+            icon="close"
+            label="Skip tour"
+            pill
             onClick={finish}
-            className="crate-press rounded-lg p-1 text-muted hover:bg-hover hover:text-ink"
-            aria-label="Skip tour"
-          >
-            <Icon name="close" size={16} />
-          </button>
+          />
         </div>
 
-        <p className="mt-2 text-[13px] leading-relaxed text-ink-2">{stop.description}</p>
+        <p className="pd-body-sm mt-2 text-[var(--pd-ink-2)]">{stop.description}</p>
 
-        <div className="mt-4 flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={finish}
-            className="text-[12px] font-medium text-muted hover:text-ink-2"
-          >
+        <div className="mt-5 flex items-center justify-between gap-2">
+          <Button size="sm" variant="ghost" onClick={finish}>
             Skip tour
-          </button>
-          <div className="flex items-center gap-1.5">
+          </Button>
+          <div className="flex items-center gap-2">
             {tourStep > 0 && (
-              <button
-                type="button"
+              <Button
+                size="sm"
+                variant="secondary"
+                icon="arrow_back"
                 onClick={() => setTourStep(tourStep - 1)}
-                className="crate-press inline-flex h-[28px] items-center gap-1 rounded-[6px] border border-hairline bg-desk px-2.5 text-[12px] font-medium text-ink hover:border-hairline-strong hover:bg-hover"
               >
-                <Icon name="arrow_back" size={14} />
                 Back
-              </button>
+              </Button>
             )}
             {tourStep < TOUR_STOPS.length - 1 ? (
-              <button
-                type="button"
+              <Button
+                size="sm"
+                variant="primary"
+                iconRight="arrow_forward"
                 onClick={() => setTourStep(tourStep + 1)}
-                className="crate-press inline-flex h-[28px] items-center gap-1 rounded-[6px] bg-accent px-3 text-[12px] font-medium text-accent-ink hover:bg-accent/90"
               >
                 Next
-                <Icon name="arrow_forward" size={14} />
-              </button>
+              </Button>
             ) : (
-              <button
-                type="button"
-                onClick={finish}
-                className="crate-press inline-flex h-[28px] items-center gap-1 rounded-[6px] bg-sage px-3 text-[12px] font-medium text-canvas hover:bg-sage/90"
-              >
-                <Icon name="check" size={14} />
+              <Button size="sm" variant="primary" icon="check" onClick={finish}>
                 Done
-              </button>
+              </Button>
             )}
           </div>
         </div>

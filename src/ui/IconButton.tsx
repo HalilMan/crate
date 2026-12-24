@@ -68,7 +68,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
       ref={ref}
       type={type}
       aria-label={label}
-      title={title ?? label}
+      data-pd-tooltip={title ?? label}
       disabled={disabled}
       style={{
         height: spec.height,

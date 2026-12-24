@@ -414,7 +414,8 @@ export function AlbumDetailPage({
                         type="button"
                         onClick={() => removePairMut.mutate(p.album_id)}
                         className="text-[var(--pd-ink-3)] hover:text-[var(--pd-err)]"
-                        title="Unpair album"
+                        aria-label={`Unpair ${p.title}`}
+                        data-pd-tooltip="Unpair album"
                       >
                         <Icon name="close" size={14} />
                       </button>
@@ -598,7 +599,8 @@ export function AlbumDetailPage({
                       }}
                       disabled={!t.local_track_id && !t.preview_url}
                       className="pd-press absolute inset-0 flex items-center justify-center opacity-0 transition-opacity group-hover:opacity-100 disabled:hidden"
-                      title={t.local_track_id ? 'Play local file' : 'Play 30s preview'}
+                      aria-label={t.local_track_id ? `Play ${t.title}` : `Play 30s preview of ${t.title}`}
+                      data-pd-tooltip={t.local_track_id ? 'Play local file' : 'Play 30s preview'}
                     >
                       <Icon
                         name="play_arrow"

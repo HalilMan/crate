@@ -37,7 +37,7 @@ import {
   type SidebarNavId,
 } from './state/uiPrefs';
 import { APP_VERSION, useUpdaterStore } from './state/updater';
-import { ContextMenuHost, Icon, IconButton } from './ui';
+import { ContextMenuHost, Icon, IconButton, TooltipHost } from './ui';
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 15_000, retry: 1 } },
@@ -393,6 +393,7 @@ function Shell() {
     resetZoom,
     studioTelemetry,
     toggleStudioTelemetry,
+    toggleSidebarCollapsed,
     autoCheckUpdates,
     skippedUpdateVersion,
   } = useUiPrefsStore();
@@ -630,6 +631,11 @@ function Shell() {
         toggleCommandPalette();
         return;
       }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
+        e.preventDefault();
+        toggleSidebarCollapsed();
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.key === ',') {
         e.preventDefault();
         openSettingsPage('appearance');
@@ -740,6 +746,7 @@ function Shell() {
     zoomOut,
     resetZoom,
     toggleStudioTelemetry,
+    toggleSidebarCollapsed,
     goBack,
     goForward,
     pushView,
@@ -808,57 +815,26 @@ function Shell() {
           }}
           className="z-20 flex h-12 shrink-0 select-none items-center justify-between gap-3 pl-4"
         >
-          {/* Left: Back/Forward + Search Ctrl K */}
-          <div className="flex shrink-0 items-center gap-2">
-            <div className="flex items-center gap-1">
-              <IconButton
-                icon="arrow_back"
-                label="Back (Mouse 4 / Alt+Left)"
-                size="sm"
-                variant="ghost"
-                pill
-                disabled={!canGoBack}
-                onClick={goBack}
-              />
-              <IconButton
-                icon="arrow_forward"
-                label="Forward (Mouse 5 / Alt+Right)"
-                size="sm"
-                variant="ghost"
-                pill
-                disabled={!canGoForward}
-                onClick={goForward}
-              />
-            </div>
-
-            {view.tab !== 'dig' && (
-              <button
-                type="button"
-                onClick={openCommandPalette}
-                title="Open Quick Search & Commands (Ctrl+K)"
-                style={{
-                  height: 'var(--pd-h-sm)',
-                  borderRadius: 'var(--r-pill)',
-                  backgroundColor: 'var(--pd-surface-2)',
-                  border: '1px solid var(--pd-hairline)',
-                  color: 'var(--pd-ink-2)',
-                }}
-                className="pd-press inline-flex items-center gap-2 px-3 text-[12.5px] font-medium cursor-pointer hover:border-[var(--pd-hairline-strong)] hover:text-[var(--pd-ink-1)]"
-              >
-                <Icon name="search" size={18} className="text-[var(--pd-ink-3)]" />
-                <span>Search</span>
-                <kbd
-                  style={{
-                    borderRadius: '6px',
-                    backgroundColor: 'var(--pd-surface-3)',
-                    color: 'var(--pd-ink-3)',
-                  }}
-                  className="pd-micro pd-tabular px-1.5 py-0.5 leading-none"
-                >
-                  Ctrl K
-                </kbd>
-              </button>
-            )}
+          {/* Left: Back/Forward */}
+          <div className="flex shrink-0 items-center gap-1">
+            <IconButton
+              icon="arrow_back"
+              label="Back (Mouse 4 / Alt+Left)"
+              size="sm"
+              variant="ghost"
+              pill
+              disabled={!canGoBack}
+              onClick={goBack}
+            />
+            <IconButton
+              icon="arrow_forward"
+              label="Forward (Mouse 5 / Alt+Right)"
+              size="sm"
+              variant="ghost"
+              pill
+              disabled={!canGoForward}
+              onClick={goForward}
+            />
           </div>
 
           {/* Flexible Drag Spacer */}
@@ -871,12 +847,14 @@ function Shell() {
                 <button
                   type="button"
                   onClick={toggleStudioTelemetry}
-                  title="Studio Telemetry active — press Shift+I to toggle"
+                  aria-label="Studio Telemetry active — press Shift+I to toggle"
+                  data-pd-tooltip="Studio Telemetry active — press Shift+I to toggle"
                   style={{
                     height: 'var(--pd-h-sm)',
                     borderRadius: 'var(--r-pill)',
-                    backgroundColor: 'color-mix(in srgb, var(--pd-hires) 14%, transparent)',
-                    color: 'var(--pd-hires)',
+                    backgroundColor: 'var(--pd-surface-3)',
+                    border: '1px solid var(--pd-hairline-strong)',
+                    color: 'var(--pd-ink-1)',
                   }}
                   className="pd-press pd-micro inline-flex items-center gap-1.5 px-3 cursor-pointer hover:brightness-110"
                 >
@@ -1091,6 +1069,7 @@ function Shell() {
       {/* Global Overlays & Modals */}
       <ToastHost />
       <ContextMenuHost />
+      <TooltipHost />
       <CandidatePickerModal />
       <MasteringCertificateModal />
       <FirstRunWizardModal />

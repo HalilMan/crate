@@ -1048,7 +1048,8 @@ export function DigPage({
                               disabled={!tr.local_track_id && !tr.preview_url}
                               style={{ borderRadius: 'var(--r-sm)' }}
                               className="pd-press group relative h-10 w-10 shrink-0 overflow-hidden bg-[var(--pd-surface-3)] disabled:opacity-40"
-                              title={tr.local_track_id ? 'Play local file' : 'Play 30s preview'}
+                              aria-label={tr.local_track_id ? `Play ${tr.title}` : `Play 30s preview of ${tr.title}`}
+                              data-pd-tooltip={tr.local_track_id ? 'Play local file' : 'Play 30s preview'}
                             >
                               <CoverImage
                                 src={tr.cover_url}
