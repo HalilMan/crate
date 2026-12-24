@@ -8,18 +8,18 @@ const config: CapacitorConfig = {
     androidScheme: 'https',
   },
   android: {
-    backgroundColor: '#0e0d0c',
+    backgroundColor: '#09090b',
   },
   plugins: {
     SplashScreen: {
-      backgroundColor: '#0e0d0c',
+      backgroundColor: '#09090b',
       launchAutoHide: true,
       launchShowDuration: 450,
       showSpinner: false,
     },
     StatusBar: {
       style: 'DARK',
-      backgroundColor: '#0e0d0c',
+      backgroundColor: '#09090b',
     },
   },
 };

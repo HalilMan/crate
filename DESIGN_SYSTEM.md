@@ -83,16 +83,16 @@ Depth is built through clean tonal surface elevation (`surface-0` -> `surface-1`
 - `--pd-hairline`: `rgba(255, 255, 255, 0.08)` (Subtle separators)
 - `--pd-hairline-strong`: `rgba(255, 255, 255, 0.14)` (Focused/elevated borders)
 
-**Light Root (Crisp Paper Base):**
-- `--pd-surface-0`: `#F6F5F2` (Window canvas)
-- `--pd-surface-1`: `#ECEAE4` (Sidebar & top strip)
-- `--pd-surface-2`: `#FFFFFF` (Cards, inputs, panels)
-- `--pd-surface-3`: `#E4E1D9` (Hover states, elevated controls)
+**Light Root (Soft Warm Paper / Stone Base):**
+- `--pd-surface-0`: `#EAE7E1` (Window canvas)
+- `--pd-surface-1`: `#E1DDD5` (Sidebar & top strip)
+- `--pd-surface-2`: `#F4F2ED` (Cards, inputs, panels)
+- `--pd-surface-3`: `#D8D3C9` (Hover states, elevated controls)
 - `--pd-ink-1`: `#141416` (Primary text)
-- `--pd-ink-2`: `#575762` (Secondary text)
-- `--pd-ink-3`: `#8A8A96` (Muted hints)
-- `--pd-hairline`: `rgba(20, 20, 22, 0.08)`
-- `--pd-hairline-strong`: `rgba(20, 20, 22, 0.16)`
+- `--pd-ink-2`: `#4A4A52` (Secondary text)
+- `--pd-ink-3`: `#6C6C76` (Muted hints)
+- `--pd-hairline`: `rgba(20, 20, 22, 0.12)`
+- `--pd-hairline-strong`: `rgba(20, 20, 22, 0.20)`
 
 ### 4.2 Accent & Noctis-Inspired Dynamic Color
 - **Default Accent (when Dynamic Color is OFF):** Vibrant signature Crimson-Coral (`#E84855` dark / `#D13444` light, echoing `Icon1`'s vinyl label), plus a curated set of vibrant tested accent swatches in Appearance.
@@ -177,8 +177,7 @@ Strictly applied to: **Floating Mini Player Capsule**, **Context Menus**, **Drop
     - *Pinned Bottom:* `Settings` + Sidebar Collapse/Expand button.
 - **Right Column (`flex-1 flex flex-col min-w-0 h-full`):**
   - **Locked Top Strip (`h-12` / `48px`, `shrink-0`, `data-tauri-drag-region`):**
-    - Left: `<` / `>` Back & Forward icon buttons (`32px`, wired to full `ViewState[]` + sub-tab + scroll history + Mouse buttons 3 & 4).
-    - Center/Left-Center: Clean `Search` trigger (`Ctrl K`, `32px`).
+    - Left: `<` / `>` Back & Forward icon buttons (`32px`, wired to full `ViewState[]` + sub-tab + scroll history + Mouse buttons 3 & 4). Intentionally omits a `Search Ctrl K` pill here (Search lives in the sidebar and `Ctrl K` works globally).
     - Flexible empty drag region (double-click maximizes/restores).
     - Right: Subtle Soulseek warning chip (HIDDEN when healthy/online; shown ONLY when Paused/Offline/Error), Update pill (only when an update is available), and when `custom_titlebar` is ON: thin vertical divider + crisp `46x48` Minimize / Maximize / Close buttons (red hover on Close).
   - **Scrolling Content Pane (`flex-1 overflow-y-auto overflow-x-hidden relative`):**

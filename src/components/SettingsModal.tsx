@@ -521,9 +521,9 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
                         style={{
                           borderRadius: 'var(--r-lg)',
                           backgroundColor: 'var(--pd-surface-3)',
-                          border: selected
-                            ? '2px solid var(--pd-accent)'
-                            : '1px solid var(--pd-hairline)',
+                          boxShadow: selected
+                            ? 'inset 0 0 0 2px var(--pd-accent)'
+                            : 'inset 0 0 0 1px var(--pd-hairline)',
                         }}
                         className="pd-press flex flex-col items-center gap-2.5 p-3.5 text-center cursor-pointer"
                       >

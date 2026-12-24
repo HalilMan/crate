@@ -228,12 +228,12 @@ export function PairingScreen({
     onCancel?.();
   };
 
-  return (
+  const content = (
     <div
       className={
         isModal
           ? 'space-y-4'
-          : 'flex min-h-[100dvh] flex-col justify-between bg-[var(--pd-surface-0)] px-5 py-6 text-[var(--pd-ink-1)] safe-top safe-bottom'
+          : 'flex min-h-full flex-col justify-between px-5 py-6'
       }
     >
       <div className="mx-auto w-full max-w-md space-y-5">
@@ -405,6 +405,14 @@ export function PairingScreen({
           Direct LAN &amp; Caddy HTTPS Supported · Keys Stay On Device
         </p>
       )}
+    </div>
+  );
+
+  if (isModal) return content;
+
+  return (
+    <div className="h-full overflow-y-auto overflow-x-hidden bg-[var(--pd-surface-0)] text-[var(--pd-ink-1)] safe-top safe-bottom">
+      {content}
     </div>
   );
 }

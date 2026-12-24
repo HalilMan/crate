@@ -32,6 +32,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
 
   return (
     <div
+      data-error={error ? 'true' : undefined}
       style={{
         height: spec.height,
         borderRadius: spec.radius,
@@ -40,7 +41,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
         paddingLeft: icon ? '10px' : '12px',
         paddingRight: trailing ? '8px' : '12px',
       }}
-      className={`pd-input-shell inline-flex items-center gap-2 ${
+      className={`pd-input-shell flex w-full items-center gap-2 ${
         disabled ? 'cursor-not-allowed opacity-50' : 'cursor-text'
       } ${wrapperClassName}`}
     >

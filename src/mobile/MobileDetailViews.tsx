@@ -3,7 +3,6 @@ import { api } from '../api/client';
 import type { DownloadJob, ForensicsReport } from '../api/types';
 import { usePlayerStore } from '../components/MiniPlayerBar';
 import { QualityBadge } from '../components/QualityBadge';
-import { SkeletonBox, TrackListSkeleton } from '../components/Skeletons';
 import { mediaUrl, useConnectionStore } from '../state/connection';
 import {
   findJobForTrack,
@@ -12,7 +11,7 @@ import {
   useLiveDownloadJobs,
 } from '../state/downloadsUi';
 import { getPublicAlbumOffline, useOfflineQueueStore } from '../state/offlineQueue';
-import { Badge, Button, Card, CoverImage, Icon, IconButton } from '../ui';
+import { Badge, Button, Card, CoverImage, Icon, IconButton, Skeleton } from '../ui';
 import { hapticMedium } from './mobileNative';
 import type { MobileCertPayload } from './MobileSheets';
 
@@ -157,7 +156,20 @@ export function MobileAlbumView({
         </div>
       </Card>
 
-      {catalogQuery.isLoading && <TrackListSkeleton rows={6} />}
+      {catalogQuery.isLoading && (
+        <div className="space-y-2">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div key={i} className="flex items-center gap-3 px-2 py-1.5">
+              <Skeleton className="h-4 w-5 shrink-0" radius="sm" />
+              <div className="flex-1 space-y-1.5">
+                <Skeleton className="h-3.5 w-2/3" radius="sm" />
+                <Skeleton className="h-2.5 w-1/3" radius="sm" />
+              </div>
+              <Skeleton className="h-6 w-12 shrink-0" radius="sm" />
+            </div>
+          ))}
+        </div>
+      )}
 
       {catTracks.length > 0 ? (
         <div className="space-y-2">
@@ -440,10 +452,10 @@ export function MobileArtistView({
     <div className="space-y-4">
       {catalogQuery.isLoading && !localQuery.data && !catalogQuery.data ? (
         <Card padding="md" className="flex items-center gap-3.5">
-          <SkeletonBox className="h-20 w-20 shrink-0 rounded-[12px]" />
+          <Skeleton className="h-20 w-20 shrink-0" radius="md" />
           <div className="flex-1 space-y-2">
-            <SkeletonBox className="h-5 w-40 rounded" />
-            <SkeletonBox className="h-3.5 w-28 rounded" />
+            <Skeleton className="h-5 w-40" radius="sm" />
+            <Skeleton className="h-3.5 w-28" radius="sm" />
           </div>
         </Card>
       ) : (
@@ -452,7 +464,7 @@ export function MobileArtistView({
             src={headerArt}
             alt={artistName}
             radius="md"
-            fallbackIcon="person"
+            fallbackIconName="person"
             className="h-20 w-20 shrink-0"
           />
           <div className="min-w-0 flex-1">

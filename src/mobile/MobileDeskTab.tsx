@@ -284,10 +284,7 @@ export function MobileDeskTab({
               variant="primary"
               size="sm"
               loading={syncing}
-              onClick={() => {
-                hapticMedium();
-                void flushToPc();
-              }}
+              onClick={() => void flushToPc()}
             >
               Sync Now
             </Button>
@@ -334,7 +331,7 @@ export function MobileDeskTab({
             <Icon name="cloud_off" size={32} className="text-[var(--pd-ink-2)]" />
           </div>
           <div>
-            <p className="pd-heading-sm text-[var(--pd-ink-1)]">PC Desk is Asleep</p>
+            <p className="pd-heading-sm text-[var(--pd-ink-1)]">PC is Offline</p>
             <p className="pd-body-sm mt-1 text-[var(--pd-ink-2)]">
               You can still search public Deezer &amp; iTunes catalogs on your phone and queue
               tracks for automatic download as soon as your PC wakes up.

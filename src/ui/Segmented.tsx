@@ -63,6 +63,7 @@ export function Segmented<T extends string>({
             onClick={() => onChange(opt.value)}
             style={{
               height: '100%',
+              width: iconOnly && !fullWidth ? `calc(${spec.height} - 8px)` : undefined,
               borderRadius: 'var(--r-pill)',
               fontSize: spec.fontSize,
               backgroundColor: active ? 'var(--pd-surface-3)' : 'transparent',
@@ -70,7 +71,7 @@ export function Segmented<T extends string>({
               boxShadow: active ? '0 1px 3px rgba(0, 0, 0, 0.18)' : 'none',
             }}
             className={`pd-press inline-flex items-center justify-center gap-1.5 font-medium whitespace-nowrap cursor-pointer transition-[background-color,color,box-shadow] ${
-              iconOnly ? 'px-2.5' : 'px-3'
+              iconOnly ? 'px-0' : 'px-3'
             } ${fullWidth ? 'flex-1' : ''} ${!active ? 'hover:text-[var(--pd-ink-1)]' : ''}`}
           >
             {opt.icon && <Icon name={opt.icon} size={spec.iconSize - 2} filled={active} />}

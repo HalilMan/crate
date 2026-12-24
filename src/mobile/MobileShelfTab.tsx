@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
 import { QualityBadge } from '../components/QualityBadge';
-import { AlbumGridSkeleton } from '../components/Skeletons';
 import { mediaUrl, useConnectionStore } from '../state/connection';
 import { useEnqueueDownloads } from '../state/downloadsUi';
 import {
@@ -20,6 +19,7 @@ import {
   IconButton,
   SearchInput,
   Segmented,
+  Skeleton,
 } from '../ui';
 import { hapticMedium, hapticTap } from './mobileNative';
 import type { MobileCertPayload } from './MobileSheets';
@@ -216,7 +216,7 @@ export function MobileShelfTab({
           variant="secondary"
           onClick={handleRefresh}
           label="Refresh"
-          className={albumsFetching || artistsFetching ? 'animate-spin' : ''}
+          iconClassName={albumsFetching || artistsFetching ? 'animate-spin' : ''}
         />
       </div>
 
@@ -246,13 +246,21 @@ export function MobileShelfTab({
 
       {!isOnline && (sub === 'wanted' || sub === 'lab') ? (
         <Card padding="lg" className="pd-body-sm text-center text-[var(--pd-ink-2)]">
-          Wanted &amp; Mastering Lab require your PC online. Browse cached Albums &amp; Artists or
+          Wanted &amp; Mastering require your PC online. Browse cached Albums &amp; Artists or
           use Search to queue offline.
         </Card>
       ) : (
         sub === 'albums' &&
         (albumsFetching && effectiveAlbums.length === 0 ? (
-          <AlbumGridSkeleton count={6} gridClass="grid grid-cols-2 gap-3" />
+          <div className="grid grid-cols-2 gap-3">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div key={i} className="space-y-2">
+                <Skeleton className="aspect-square w-full" radius="md" />
+                <Skeleton className="h-3.5 w-3/4" radius="sm" />
+                <Skeleton className="h-3 w-1/2" radius="sm" />
+              </div>
+            ))}
+          </div>
         ) : (
           <div className="grid grid-cols-2 gap-3">
             {filteredAlbums.slice(0, 120).map((alb) => {
@@ -264,6 +272,7 @@ export function MobileShelfTab({
               return (
                 <Card
                   key={alb.id}
+                  radius="xl"
                   padding="none"
                   interactive={isOnline}
                   onClick={() => {
@@ -311,12 +320,21 @@ export function MobileShelfTab({
       {isOnline || (sub !== 'wanted' && sub !== 'lab')
         ? sub === 'artists' &&
           (artistsFetching && effectiveArtists.length === 0 ? (
-            <AlbumGridSkeleton count={6} gridClass="grid grid-cols-2 gap-3" />
+            <div className="grid grid-cols-2 gap-3">
+              {Array.from({ length: 6 }).map((_, i) => (
+                <div key={i} className="space-y-2">
+                  <Skeleton className="aspect-square w-full" radius="pill" />
+                  <Skeleton className="h-3.5 w-3/4" radius="sm" />
+                  <Skeleton className="h-3 w-1/2" radius="sm" />
+                </div>
+              ))}
+            </div>
           ) : (
             <div className="grid grid-cols-2 gap-3">
               {filteredArtists.map((ar) => (
                 <Card
                   key={ar.id}
+                  radius="xl"
                   padding="none"
                   interactive={isOnline}
                   onClick={() => {
@@ -327,8 +345,8 @@ export function MobileShelfTab({
                   <CoverImage
                     src={mediaUrl(`/api/v1/artwork/artist/${ar.id}?size=320`)}
                     alt={ar.display_name}
-                    radius="md"
-                    fallbackIcon="person"
+                    radius="pill"
+                    fallbackIconName="person"
                     className="aspect-square w-full"
                   />
                   <p className="pd-body-sm mt-2 truncate font-medium text-[var(--pd-ink-1)]">

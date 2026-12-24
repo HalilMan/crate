@@ -8,12 +8,12 @@ import type { SurfaceTheme } from '../state/uiPrefs';
 export async function syncNativeThemeBar(theme: SurfaceTheme): Promise<void> {
   if (!Capacitor.isNativePlatform()) return;
   const bgMap: Record<SurfaceTheme, string> = {
-    obsidian: '#09090b',
-    linen: '#eae7e1',
+    obsidian: '#111114',
+    linen: '#e1ddd5',
   };
   try {
     await StatusBar.setStyle({ style: theme === 'linen' ? Style.Light : Style.Dark });
-    await StatusBar.setBackgroundColor({ color: bgMap[theme] ?? '#09090b' });
+    await StatusBar.setBackgroundColor({ color: bgMap[theme] ?? '#111114' });
   } catch {
     // ignore on unsupported WebViews
   }
@@ -27,8 +27,6 @@ export async function initMobileNative(): Promise<void> {
   if (!Capacitor.isNativePlatform() || nativeConfigured) return;
   nativeConfigured = true;
   try {
-    await StatusBar.setStyle({ style: Style.Dark });
-    await StatusBar.setBackgroundColor({ color: '#09090b' });
     const storedTheme = (document.documentElement.dataset.theme as SurfaceTheme) || 'obsidian';
     await syncNativeThemeBar(storedTheme);
   } catch {

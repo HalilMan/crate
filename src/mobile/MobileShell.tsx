@@ -180,9 +180,11 @@ export function MobileShell() {
     prevStatusesRef.current = nextMap;
   }, [jobs]);
 
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+
   const pushView = useCallback((next: MobileView) => {
     setStack((s) => [...s.slice(-16), next]);
-    window.scrollTo(0, 0);
+    scrollRef.current?.scrollTo(0, 0);
   }, []);
 
   const switchRootTab = useCallback(
@@ -192,14 +194,14 @@ export function MobileShell() {
       } else {
         setStack([{ tab }]);
       }
-      window.scrollTo(0, 0);
+      scrollRef.current?.scrollTo(0, 0);
     },
     [],
   );
 
   const goBack = useCallback(() => {
     setStack((s) => (s.length > 1 ? s.slice(0, -1) : s));
-    window.scrollTo(0, 0);
+    scrollRef.current?.scrollTo(0, 0);
   }, []);
 
   // Android Hardware Back Gesture
@@ -234,7 +236,7 @@ export function MobileShell() {
   }, [activePickerJob, closeAnyPicker, certTarget, settingsOpen]);
 
   if (!hydrated) {
-    return <div className="min-h-[100dvh] bg-[var(--pd-surface-0)]" />;
+    return <div className="h-full bg-[var(--pd-surface-0)]" />;
   }
 
   if (isNativeMobile() && (!serverBaseUrl || !authToken)) {
@@ -260,16 +262,19 @@ export function MobileShell() {
         : currentView.tab;
 
   return (
-    <div className="min-h-[100dvh] bg-[var(--pd-surface-0)] text-[var(--pd-ink-1)] safe-top">
-      {/* Sticky Top Header */}
+    <div
+      ref={scrollRef}
+      className="h-full overflow-y-auto overflow-x-hidden bg-[var(--pd-surface-0)] text-[var(--pd-ink-1)]"
+    >
+      {/* Sticky Top Header seated cleanly below safe-top */}
       <header
         style={{
           backgroundColor: 'var(--pd-surface-1)',
           borderBottom: '1px solid var(--pd-hairline)',
         }}
-        className="sticky top-0 z-30 px-4 py-2.5"
+        className="sticky top-0 z-30 safe-top"
       >
-        <div className="mx-auto flex max-w-lg items-center justify-between gap-2">
+        <div className="mx-auto flex max-w-lg items-center justify-between gap-2 px-4 py-2.5">
           <div className="flex items-center gap-2.5">
             {canBack ? (
               <IconButton
@@ -300,7 +305,6 @@ export function MobileShell() {
                   ? 'color-mix(in srgb, var(--pd-ok) 12%, transparent)'
                   : 'var(--pd-surface-2)',
                 color: isOnline ? 'var(--pd-ok)' : 'var(--pd-ink-2)',
-                border: '1px solid var(--pd-hairline)',
               }}
               className="pd-press pd-micro inline-flex items-center gap-1.5 px-3"
             >
@@ -429,13 +433,13 @@ export function MobileShell() {
         )}
       </main>
 
-      <MiniPlayerBar />
+      <MiniPlayerBar compact />
       <ToastHost />
 
       {/* PD1 4-Tab Frosted Bottom Navigation */}
       <nav
         aria-label="Primary navigation"
-        className="pd-glass fixed bottom-0 left-0 right-0 z-30 border-x-0 border-b-0 px-2 pt-1.5 pb-1.5 safe-bottom"
+        className="pd-glass fixed bottom-0 left-0 right-0 z-30 border-x-0 border-b-0 px-2 pt-1.5 safe-bottom"
       >
         <div className="mx-auto grid max-w-lg grid-cols-4 gap-1">
           {(

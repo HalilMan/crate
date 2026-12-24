@@ -340,28 +340,37 @@ export function InlineTrackAction({
     );
   }
 
+  const idleIcon =
+    idleLabel === 'Upgrade' ? 'upgrade' : idleLabel === 'Replace' ? 'swap_horiz' : 'download';
+  const idleTooltip =
+    idleLabel === 'Upgrade'
+      ? 'Upgrade to lossless'
+      : idleLabel === 'Replace'
+        ? 'Replace with verified master'
+        : idleLabel;
+
   return wrap(
     <>
       {onChooseSource && (
-        <Button
+        <IconButton
           size="sm"
-          variant="ghost"
+          variant="secondary"
           icon="tune"
+          label="Choose Soulseek source"
           onClick={onChooseSource}
-          data-pd-tooltip="Choose Soulseek source"
-          style={{
-            backgroundColor: 'color-mix(in srgb, var(--pd-surface-3) 55%, transparent)',
-            borderColor: 'var(--pd-hairline-strong)',
-            color: 'var(--pd-ink-1)',
-          }}
-          className="hover:brightness-110"
-        >
-          <span className="hidden md:inline">Source</span>
-        </Button>
+        />
       )}
-      <Button size="sm" variant="secondary" icon="download" onClick={onDownload}>
-        {idleLabel}
-      </Button>
+      <IconButton
+        size="sm"
+        variant="secondary"
+        icon={idleIcon}
+        label={idleTooltip}
+        onClick={onDownload}
+        style={{
+          backgroundColor: 'var(--pd-accent-soft)',
+          color: 'var(--pd-accent)',
+        }}
+      />
     </>,
   );
 }
@@ -465,7 +474,7 @@ export function InlineAlbumAction({
   if (verifyingJobs.length > 0) {
     return (
       <Button
-        size="sm"
+        size={variant === 'header' ? 'md' : 'sm'}
         variant="secondary"
         loading
         onClick={() => setDrawerOpen(true)}
@@ -483,7 +492,7 @@ export function InlineAlbumAction({
   if (importingJobs.length > 0) {
     return (
       <Button
-        size="sm"
+        size={variant === 'header' ? 'md' : 'sm'}
         variant="secondary"
         loading
         onClick={() => setDrawerOpen(true)}
@@ -505,7 +514,7 @@ export function InlineAlbumAction({
         : `Queued (${activeJobs.length})`;
     return (
       <Button
-        size="sm"
+        size={variant === 'header' ? 'md' : 'sm'}
         variant="secondary"
         loading
         onClick={() => setDrawerOpen(true)}
@@ -548,7 +557,7 @@ export function InlineAlbumAction({
     return (
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <Button
-          size="sm"
+          size="md"
           variant={tone === 'secondary' ? 'secondary' : 'primary'}
           icon="download"
           onClick={onGrabMissing}
@@ -557,7 +566,7 @@ export function InlineAlbumAction({
         </Button>
         {failedOrAwait.length > 0 && (
           <Button
-            size="sm"
+            size="md"
             variant="secondary"
             icon="tune"
             onClick={() => openPicker(failedOrAwait[0]!)}

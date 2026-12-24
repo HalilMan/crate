@@ -97,7 +97,7 @@ export function FirstRunWizardModal() {
       maxWidth="md"
       footer={
         <div className="flex w-full items-center justify-between gap-2">
-          <Button size="sm" variant="ghost" onClick={dismiss}>
+          <Button size="md" variant="ghost" onClick={dismiss}>
             Skip for now
           </Button>
           <div className="flex items-center gap-2">

@@ -379,7 +379,7 @@ export function DeskPage({
         onCardClick: () => onOpenShelfTab('lab'),
         menuItems: [
           {
-            label: 'Open Mastering Lab',
+            label: 'Open Mastering',
             icon: 'graphic_eq',
             onSelect: () => onOpenShelfTab('lab'),
           },
@@ -398,7 +398,7 @@ export function DeskPage({
       const fb = fallbackShelfCovers[2];
       items.push({
         id: 'upgrade-fallback',
-        badge: 'Mastering Lab',
+        badge: 'Mastering',
         badgeIcon: 'verified',
         title: 'Spotless Lossless',
         subtitle: 'Zero lossy tracks waiting for upgrade',
@@ -412,7 +412,7 @@ export function DeskPage({
         onCardClick: () => onOpenShelfTab('lab'),
         menuItems: [
           {
-            label: 'Open Mastering Lab',
+            label: 'Open Mastering',
             icon: 'graphic_eq',
             onSelect: () => onOpenShelfTab('lab'),
           },
@@ -571,7 +571,7 @@ export function DeskPage({
               <div className="relative z-10 flex items-center justify-between gap-2">
                 <span
                   style={{ borderRadius: 'var(--r-pill)' }}
-                  className="pd-micro pd-tabular inline-flex h-8 max-w-[calc(100%-40px)] items-center gap-1.5 bg-black/35 px-3 text-white/95 backdrop-blur-md"
+                  className="pd-micro pd-tabular inline-flex h-8 max-w-[calc(100%-40px)] items-center gap-1.5 bg-black/55 px-3 text-white/95"
                 >
                   <Icon name={card.badgeIcon} size={16} filled />
                   <span className="truncate">{card.badge}</span>
@@ -585,7 +585,7 @@ export function DeskPage({
                     openCrateContextMenu(e, card.menuItems, card.title);
                   }}
                   style={{ borderRadius: 'var(--r-pill)' }}
-                  className="pd-press flex h-8 w-8 shrink-0 items-center justify-center bg-black/35 text-white/85 backdrop-blur-md transition-colors hover:bg-black/55 hover:text-white"
+                  className="pd-press flex h-8 w-8 shrink-0 items-center justify-center bg-black/55 text-white/85 transition-colors hover:bg-black/75 hover:text-white"
                 >
                   <Icon name="more_horiz" size={18} />
                 </button>
@@ -718,8 +718,8 @@ export function DeskPage({
                       alb.title,
                     )
                   }
-                  style={{ borderRadius: 'var(--r-lg)' }}
-                  className="pd-press group flex flex-col p-2.5 text-left transition-colors hover:bg-[var(--pd-surface-2)]"
+                  style={{ borderRadius: 'var(--r-xl)' }}
+                  className="pd-press group flex flex-col p-2 text-left transition-colors hover:bg-[var(--pd-surface-2)]"
                 >
                   <div
                     style={{ borderRadius: 'var(--r-md)' }}
@@ -801,9 +801,9 @@ export function DeskPage({
                 data-pd-tooltip="Scroll left"
                 onClick={() => scrollFinishRail(-1)}
                 style={{ borderRadius: 'var(--r-pill)' }}
-                className="pd-glass pd-press absolute left-2 top-1/2 z-20 flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center text-[var(--pd-ink-1)] transition-transform hover:scale-105"
+                className="pd-glass pd-press absolute left-2 top-1/2 z-20 flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center text-[var(--pd-ink-1)] transition-transform hover:scale-105"
               >
-                <Icon name="chevron_left" size={22} />
+                <Icon name="chevron_left" size={18} />
               </button>
             )}
             {railCanScrollRight && (
@@ -813,9 +813,9 @@ export function DeskPage({
                 data-pd-tooltip="Scroll right"
                 onClick={() => scrollFinishRail(1)}
                 style={{ borderRadius: 'var(--r-pill)' }}
-                className="pd-glass pd-press absolute right-2 top-1/2 z-20 flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center text-[var(--pd-ink-1)] transition-transform hover:scale-105"
+                className="pd-glass pd-press absolute right-2 top-1/2 z-20 flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center text-[var(--pd-ink-1)] transition-transform hover:scale-105"
               >
-                <Icon name="chevron_right" size={22} />
+                <Icon name="chevron_right" size={18} />
               </button>
             )}
 
@@ -957,10 +957,8 @@ export function DeskPage({
                 onClick={() => onOpenShelfTab('wanted')}
                 style={{
                   borderRadius: 'var(--r-lg)',
-                  backgroundColor: 'var(--pd-surface-2)',
-                  border: '1px solid var(--pd-hairline)',
                 }}
-                className="pd-press flex w-[180px] shrink-0 cursor-pointer flex-col items-center justify-center gap-2 p-5 text-center transition-colors hover:bg-[var(--pd-surface-3)]"
+                className="pd-press flex w-[180px] shrink-0 cursor-pointer flex-col items-center justify-center gap-2 bg-[var(--pd-surface-2)] p-5 text-center transition-colors hover:bg-[var(--pd-surface-3)]"
               >
                 <span
                   style={{

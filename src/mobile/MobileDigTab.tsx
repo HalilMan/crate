@@ -99,7 +99,7 @@ export function MobileDigTab({
       });
       return;
     }
-    hapticMedium();
+    if (!pick) hapticMedium();
     enqueueMut.mutate({ items: [payload], openPickerIfManual: pick });
   };
 
@@ -225,7 +225,7 @@ export function MobileDigTab({
                       src={ar.image_url}
                       alt={ar.name}
                       radius="pill"
-                      fallbackIcon="person"
+                      fallbackIconName="person"
                       className="h-20 w-20"
                     />
                     <p className="pd-caption mt-1.5 w-full truncate font-medium text-[var(--pd-ink-1)]">
@@ -244,6 +244,7 @@ export function MobileDigTab({
                 {data.albums.slice(0, 8).map((al) => (
                   <Card
                     key={`${al.provider}-${al.id}`}
+                    radius="xl"
                     padding="none"
                     interactive
                     onClick={() => openAlbum(al)}

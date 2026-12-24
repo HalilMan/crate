@@ -197,9 +197,12 @@ function parseHashToView(rawHash: string): ViewState {
     const rawSec = segments[1] as SettingsTab | undefined;
     const validSecs: SettingsTab[] = [
       'appearance',
+      'sidebar',
+      'library',
       'downloads',
       'soulseek',
       'remote',
+      'audio',
       'system',
       'updates',
     ];
@@ -857,11 +860,9 @@ function Shell() {
                   style={{
                     height: 'var(--pd-h-sm)',
                     borderRadius: 'var(--r-pill)',
-                    backgroundColor: 'var(--pd-surface-3)',
-                    border: '1px solid var(--pd-hairline-strong)',
                     color: 'var(--pd-ink-1)',
                   }}
-                  className="pd-press pd-micro inline-flex items-center gap-1.5 px-3 cursor-pointer hover:brightness-110"
+                  className="pd-press pd-btn-secondary pd-micro inline-flex items-center gap-1.5 px-3 cursor-pointer"
                 >
                   <Icon name="monitoring" size={16} filled />
                   <span>Studio</span>
@@ -943,7 +944,7 @@ function Shell() {
               playerOpen ? 'pb-28' : 'pb-16'
             }`}
           >
-            <div key={viewKey} className="crate-view-enter">
+            <div key={viewKey} className="pd-view-enter">
               {view.tab === 'desk' && (
                 <DeskPage
                   onOpenDig={() => {

@@ -25,15 +25,17 @@ export function Card({
   children,
   ...rest
 }: CardProps) {
+  const surfaceClass =
+    surface === 'surface-1' ? 'bg-[var(--pd-surface-1)]' : 'bg-[var(--pd-surface-2)]';
+
   return (
     <div
       style={{
-        backgroundColor: surface === 'surface-1' ? 'var(--pd-surface-1)' : 'var(--pd-surface-2)',
         borderRadius: radius === 'xl' ? 'var(--r-xl)' : 'var(--r-lg)',
         padding: PAD_MAP[padding],
         ...style,
       }}
-      className={`transition-colors duration-150 ${
+      className={`${surfaceClass} transition-colors duration-150 ${
         interactive ? 'cursor-pointer hover:bg-[var(--pd-surface-3)]' : ''
       } ${className}`}
       {...rest}

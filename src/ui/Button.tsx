@@ -44,6 +44,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
 ) {
   const spec = CONTROL_SIZE_MAP[size];
   const isDisabled = Boolean(disabled || loading);
+  const isIconOnly = !children && Boolean(icon || loading) && !iconRight;
 
   const variantStyle: CSSProperties =
     variant === 'primary'
@@ -54,7 +55,6 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
         }
       : variant === 'secondary'
         ? {
-            backgroundColor: 'var(--pd-surface-3)',
             color: 'var(--pd-ink-1)',
             borderRadius: spec.radius,
           }
@@ -84,8 +84,9 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       disabled={isDisabled}
       style={{
         height: spec.height,
-        paddingLeft: spec.px,
-        paddingRight: spec.px,
+        width: isIconOnly && !fullWidth ? spec.height : undefined,
+        paddingLeft: isIconOnly ? '0px' : spec.px,
+        paddingRight: isIconOnly ? '0px' : spec.px,
         fontSize: spec.fontSize,
         ...variantStyle,
         ...style,
@@ -93,13 +94,17 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       className={`pd-press inline-flex shrink-0 items-center justify-center gap-2 border border-transparent font-medium whitespace-nowrap transition-[background-color,color,filter,transform] ${
         variant === 'ghost' ? 'bg-transparent text-[var(--pd-ink-2)]' : ''
       } ${
+        variant === 'secondary' ? 'pd-btn-secondary' : ''
+      } ${
         fullWidth ? 'w-full' : ''
       } ${
         isDisabled
           ? 'cursor-not-allowed opacity-45'
           : variant === 'ghost'
             ? 'cursor-pointer hover:bg-[var(--pd-surface-3)] hover:text-[var(--pd-ink-1)]'
-            : 'cursor-pointer hover:brightness-110'
+            : variant === 'secondary'
+              ? 'cursor-pointer'
+              : 'cursor-pointer hover:brightness-110'
       } ${className}`}
       {...rest}
     >

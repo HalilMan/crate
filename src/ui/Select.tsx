@@ -35,6 +35,8 @@ export function Select<T extends string = string>({
 }: SelectProps<T>) {
   const [open, setOpen] = useState(false);
   const [activeIdx, setActiveIdx] = useState(-1);
+  const activeIdxRef = useRef(-1);
+  activeIdxRef.current = activeIdx;
   const containerRef = useRef<HTMLDivElement>(null);
   const spec = CONTROL_SIZE_MAP[size];
 
@@ -82,7 +84,7 @@ export function Select<T extends string = string>({
         setActiveIdx(enabledIndices[enabledIndices.length - 1]);
       } else if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
-        const opt = options[activeIdx];
+        const opt = options[activeIdxRef.current];
         if (opt && !opt.disabled) {
           onChange(opt.value);
           setOpen(false);
@@ -96,7 +98,7 @@ export function Select<T extends string = string>({
       window.removeEventListener('mousedown', onDown);
       window.removeEventListener('keydown', onKey);
     };
-  }, [open, options, value, activeIdx, onChange]);
+  }, [open, options, value, onChange]);
 
   return (
     <div ref={containerRef} className={`relative inline-block ${className}`}>
@@ -144,7 +146,7 @@ export function Select<T extends string = string>({
             borderRadius: 'var(--r-lg)',
             padding: '8px',
           }}
-          className={`pd-glass pd-pop-in absolute top-[calc(100%+6px)] z-50 flex min-w-full w-max max-w-[280px] flex-col gap-0.5 ${
+          className={`pd-glass pd-pop-in absolute top-[calc(100%+6px)] z-50 flex max-h-72 min-w-full w-max max-w-[280px] flex-col gap-0.5 overflow-y-auto ${
             align === 'right' ? 'right-0' : 'left-0'
           }`}
         >

@@ -532,8 +532,8 @@ export function ArtistDetailPage({
         return (
           <div
             key={rel.key}
-            style={{ borderRadius: 'var(--r-lg)' }}
-            className="group flex flex-col p-2.5 transition-colors hover:bg-[var(--pd-surface-2)]"
+            style={{ borderRadius: 'var(--r-xl)' }}
+            className="group flex flex-col p-2 transition-colors hover:bg-[var(--pd-surface-2)]"
           >
             <button
               type="button"

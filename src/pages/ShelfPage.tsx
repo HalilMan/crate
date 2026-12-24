@@ -788,8 +788,8 @@ export function ShelfPage({
                           alb.title,
                         )
                       }
-                      style={{ borderRadius: 'var(--r-lg)' }}
-                      className="pd-press group flex flex-col p-2.5 text-left transition-colors hover:bg-[var(--pd-surface-2)]"
+                      style={{ borderRadius: 'var(--r-xl)' }}
+                      className="pd-press group flex flex-col p-2 text-left transition-colors hover:bg-[var(--pd-surface-2)]"
                     >
                       <div
                         style={{ borderRadius: 'var(--r-md)' }}
@@ -986,18 +986,15 @@ export function ShelfPage({
                       artist.display_name,
                     )
                   }
-                  style={{ borderRadius: 'var(--r-lg)' }}
-                  className="pd-press group flex flex-col p-2.5 text-left transition-colors hover:bg-[var(--pd-surface-2)]"
+                  style={{ borderRadius: 'var(--r-xl)' }}
+                  className="pd-press group flex flex-col p-2 text-left transition-colors hover:bg-[var(--pd-surface-2)]"
                 >
-                  <div
-                    style={{ borderRadius: 'var(--r-md)' }}
-                    className="relative aspect-square w-full overflow-hidden bg-[var(--pd-surface-2)]"
-                  >
+                  <div className="relative aspect-square w-full overflow-hidden rounded-full bg-[var(--pd-surface-2)]">
                     <PdCoverImage
                       src={mediaUrl(`/api/v1/artwork/artist/${artist.id}?size=320`)}
                       fallbackSrc={artist.image_url}
                       alt={artist.display_name}
-                      radius="md"
+                      radius="pill"
                       fallbackIconName="person"
                       className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                     />
@@ -1363,10 +1360,11 @@ export function ShelfPage({
                                 <Badge tone="warn" icon="warning">
                                   Suspect{specSuffix}
                                 </Badge>
-                                <Button
+                                <IconButton
                                   size="sm"
                                   variant="secondary"
                                   icon="graphic_eq"
+                                  label="Mastering Certificate"
                                   onClick={() =>
                                     openForLocalTrack({
                                       localTrackId: tr.id,
@@ -1376,9 +1374,7 @@ export function ShelfPage({
                                       existingAuditJson: tr.audit_json,
                                     })
                                   }
-                                >
-                                  Certificate
-                                </Button>
+                                />
                                 <InlineTrackAction
                                   job={job}
                                   optimisticQueued={!!optimisticKeys[tKey]}

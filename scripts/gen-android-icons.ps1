@@ -44,8 +44,8 @@ function Save-ResizedPng {
 }
 
 $transparent = [System.Drawing.Color]::FromArgb(0, 0, 0, 0)
-$canvasBg = [System.Drawing.Color]::FromArgb(255, 14, 13, 12)   # #0e0d0c
-$railBg = [System.Drawing.Color]::FromArgb(255, 21, 20, 18)     # #151412
+$canvasBg = [System.Drawing.Color]::FromArgb(255, 9, 9, 11)     # #09090b
+$railBg = [System.Drawing.Color]::FromArgb(255, 17, 17, 20)     # #111114
 
 $densities = @{
   'mdpi'    = @{ icon = 48;  fg = 108 }
@@ -70,7 +70,7 @@ New-Item -ItemType Directory -Force -Path (Join-Path $ResDir 'mipmap-anydpi-v26'
 @"
 <?xml version="1.0" encoding="utf-8"?>
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="#151412" />
+    <solid android:color="#111114" />
 </shape>
 "@ | Set-Content -Encoding UTF8 (Join-Path $ResDir 'drawable\ic_launcher_background.xml')
 

@@ -169,8 +169,10 @@ function fmtSec(sec: number): string {
  */
 export function MiniPlayerBar({
   onOpenAlbum,
+  compact = false,
 }: {
   onOpenAlbum?: (track: PlayerTrack) => void;
+  compact?: boolean;
 } = {}) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const volumeZoneRef = useRef<HTMLDivElement | null>(null);
@@ -270,6 +272,103 @@ export function MiniPlayerBar({
     }
   };
 
+  const progressPct = duration > 0 ? Math.min(100, Math.max(0, (progress / duration) * 100)) : 0;
+
+  if (compact) {
+    return (
+      <div className="pointer-events-none fixed inset-x-3 bottom-[calc(64px+env(safe-area-inset-bottom,0px))] z-30 flex justify-center">
+        <audio
+          ref={audioRef}
+          onTimeUpdate={(e) => setProgress(e.currentTarget.currentTime, e.currentTarget.duration || 0)}
+          onEnded={() => {
+            if (hasNext) nextTrack();
+            else setPlaying(false);
+          }}
+        />
+        <div
+          style={{
+            height: '56px',
+            borderRadius: 'var(--r-pill)',
+            padding: '0 10px 0 9px',
+          }}
+          className="pd-glass pd-pop-in pointer-events-auto relative flex w-full max-w-lg items-center gap-2.5 overflow-hidden"
+        >
+          <div
+            style={{
+              width: '38px',
+              height: '38px',
+              borderRadius: 'var(--r-pill)',
+              boxShadow: '0 2px 10px var(--pd-accent-glow)',
+            }}
+            className="shrink-0 overflow-hidden bg-[var(--pd-surface-3)]"
+          >
+            <CoverImage
+              src={resolvedCover}
+              alt={current.title}
+              radius="pill"
+              loading="eager"
+              fallbackIconName="album"
+              fallbackIconSize={18}
+              className="h-full w-full object-cover"
+            />
+          </div>
+
+          <div className="min-w-0 flex-1">
+            <p className="pd-body-sm font-semibold truncate leading-tight text-[var(--pd-ink-1)]">
+              {current.title}
+            </p>
+            <p className="pd-micro truncate leading-tight text-[var(--pd-ink-2)] mt-0.5">
+              {current.artist}
+            </p>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              aria-label={playing ? 'Pause' : 'Play'}
+              onClick={togglePlay}
+              style={{
+                width: '38px',
+                height: '38px',
+                borderRadius: 'var(--r-pill)',
+                backgroundColor: 'var(--pd-accent)',
+                color: 'var(--pd-accent-ink)',
+              }}
+              className="pd-press inline-flex shrink-0 items-center justify-center cursor-pointer"
+            >
+              <Icon name={playing ? 'pause' : 'play_arrow'} size={22} filled />
+            </button>
+            {hasNext && (
+              <button
+                type="button"
+                aria-label="Next track"
+                onClick={nextTrack}
+                className="pd-press pd-glass-row inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--pd-ink-2)]"
+              >
+                <Icon name="skip_next" size={20} filled />
+              </button>
+            )}
+            <button
+              type="button"
+              aria-label="Stop playback"
+              onClick={stop}
+              className="pd-press pd-glass-row inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--pd-ink-2)]"
+            >
+              <Icon name="stop" size={18} filled />
+            </button>
+          </div>
+
+          <div className="pointer-events-none absolute inset-x-5 bottom-0 h-[2px] overflow-hidden rounded-full bg-[var(--pd-hairline)]">
+            <div
+              style={{ width: `${progressPct}%`, backgroundColor: 'var(--pd-accent)' }}
+              className="h-full transition-[width] duration-150"
+            />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-5 z-30 flex justify-center">
       <audio
@@ -347,7 +446,7 @@ export function MiniPlayerBar({
             style={{
               width: '38px',
               height: '38px',
-              borderRadius: 'var(--r-sm)',
+              borderRadius: 'var(--r-pill)',
               boxShadow: '0 2px 10px var(--pd-accent-glow)',
             }}
             className="shrink-0 overflow-hidden bg-[var(--pd-surface-3)]"
@@ -355,7 +454,7 @@ export function MiniPlayerBar({
             <CoverImage
               src={resolvedCover}
               alt={current.title}
-              radius="sm"
+              radius="pill"
               loading="eager"
               fallbackIconName="album"
               fallbackIconSize={18}
@@ -405,8 +504,8 @@ export function MiniPlayerBar({
             title={playing ? 'Pause (Space)' : 'Play (Space)'}
             onClick={togglePlay}
             style={{
-              width: '36px',
-              height: '36px',
+              width: '38px',
+              height: '38px',
               borderRadius: 'var(--r-pill)',
               backgroundColor: 'var(--pd-accent)',
               color: 'var(--pd-accent-ink)',
@@ -476,7 +575,7 @@ export function MiniPlayerBar({
             aria-label={muted ? 'Unmute' : 'Mute'}
             title={muted ? 'Unmute' : 'Mute'}
             onClick={toggleMute}
-            className="pd-press inline-flex h-7 w-7 items-center justify-center rounded-full text-[var(--pd-ink-2)] hover:text-[var(--pd-ink-1)] cursor-pointer transition-colors"
+            className="pd-press inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--pd-ink-2)] hover:text-[var(--pd-ink-1)] cursor-pointer transition-colors"
           >
             <Icon name={volumeIconName} size={18} />
           </button>

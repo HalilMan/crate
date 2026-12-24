@@ -510,7 +510,7 @@ export function AlbumDetailPage({
                   <span
                     key={p.album_id}
                     style={{ borderRadius: 'var(--r-pill)' }}
-                    className="pd-caption inline-flex h-7 items-center gap-1.5 bg-[var(--pd-surface-3)]/85 pl-2.5 pr-1 text-[var(--pd-ink-1)]"
+                    className="pd-caption inline-flex h-8 items-center gap-1.5 bg-[var(--pd-surface-3)]/85 pl-3 pr-0.5 text-[var(--pd-ink-1)]"
                   >
                     <Icon name="link" size={14} style={{ color: 'var(--pd-accent)' }} />
                     <span className="max-w-[200px] truncate">{p.title}</span>
@@ -522,7 +522,6 @@ export function AlbumDetailPage({
                         icon="close"
                         label={`Unmerge ${p.title}`}
                         onClick={() => removePairMut.mutate(p.album_id)}
-                        style={{ width: '24px', height: '24px' }}
                         className="hover:text-[var(--pd-err)]"
                       />
                     )}

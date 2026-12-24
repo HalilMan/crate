@@ -846,31 +846,55 @@ export function DownloadsPage() {
                         Approve ({grp.suspectIds.length})
                       </Button>
                     )}
-                    {grp.retryIds.length > 0 && (
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        icon="refresh"
-                        onClick={async () => {
-                          await Promise.all(grp.retryIds.map((id) => api.retryJob(id)));
-                          qc.invalidateQueries({ queryKey: ['downloads'] });
-                        }}
-                      >
-                        Retry ({grp.retryIds.length})
-                      </Button>
-                    )}
-                    {grp.cancellableIds.length > 0 && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={async () => {
-                          await Promise.all(grp.cancellableIds.map((id) => api.cancelJob(id)));
-                          qc.invalidateQueries({ queryKey: ['downloads'] });
-                        }}
-                      >
-                        Cancel
-                      </Button>
-                    )}
+                    {grp.retryIds.length > 0 &&
+                      (grp.suspectIds.length > 0 ? (
+                        <IconButton
+                          size="sm"
+                          variant="secondary"
+                          icon="refresh"
+                          label={`Retry ${grp.retryIds.length} failed`}
+                          onClick={async () => {
+                            await Promise.all(grp.retryIds.map((id) => api.retryJob(id)));
+                            qc.invalidateQueries({ queryKey: ['downloads'] });
+                          }}
+                        />
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          icon="refresh"
+                          onClick={async () => {
+                            await Promise.all(grp.retryIds.map((id) => api.retryJob(id)));
+                            qc.invalidateQueries({ queryKey: ['downloads'] });
+                          }}
+                        >
+                          Retry ({grp.retryIds.length})
+                        </Button>
+                      ))}
+                    {grp.cancellableIds.length > 0 &&
+                      (grp.suspectIds.length > 0 ? (
+                        <IconButton
+                          size="sm"
+                          variant="ghost"
+                          icon="close"
+                          label="Cancel group"
+                          onClick={async () => {
+                            await Promise.all(grp.cancellableIds.map((id) => api.cancelJob(id)));
+                            qc.invalidateQueries({ queryKey: ['downloads'] });
+                          }}
+                        />
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={async () => {
+                            await Promise.all(grp.cancellableIds.map((id) => api.cancelJob(id)));
+                            qc.invalidateQueries({ queryKey: ['downloads'] });
+                          }}
+                        >
+                          Cancel
+                        </Button>
+                      ))}
                   </div>
                 </div>
                 {!isCollapsed && (

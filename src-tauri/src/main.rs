@@ -215,6 +215,7 @@ pub(crate) fn apply_app_icon(app: &tauri::AppHandle, variant: &str) {
     }
     if let Some(tray) = app.tray_by_id(MAIN_TRAY_ID) {
         if let Ok(img) = tauri::image::Image::from_bytes(app_icon_tray_bytes(variant)) {
+            let _ = tray.set_icon_as_template(false);
             if let Err(err) = tray.set_icon(Some(img)) {
                 tracing::warn!("Failed to update tray icon: {}", err);
             }
@@ -356,12 +357,29 @@ fn main() {
             let menu = Menu::with_items(app, &[&show_item, &pause_item, &quit_item])?;
 
             let icon = tauri::image::Image::from_bytes(app_icon_tray_bytes(&cfg.app_icon))
-                .expect("load tray icon");
+                .or_else(|_| tauri::image::Image::from_bytes(include_bytes!("../icons/32x32.png")))
+                .unwrap_or_else(|_| {
+                    app.default_window_icon()
+                        .expect("default window icon")
+                        .clone()
+                });
 
-            TrayIconBuilder::with_id(MAIN_TRAY_ID)
+            let mut tray_builder = TrayIconBuilder::with_id(MAIN_TRAY_ID)
                 .icon(icon)
+                .icon_as_template(false)
                 .tooltip("Crate (Running)")
                 .menu(&menu)
+                .show_menu_on_left_click(cfg!(target_os = "linux"));
+
+            #[cfg(target_os = "linux")]
+            {
+                let tray_dir = config::app_data_dir().join("tray");
+                if std::fs::create_dir_all(&tray_dir).is_ok() {
+                    tray_builder = tray_builder.temp_dir_path(tray_dir);
+                }
+            }
+
+            tray_builder
                 .on_menu_event(move |app_handle, event| match event.id.as_ref() {
                     "show" => focus_main_window(app_handle),
                     "toggle_slskd" => {
@@ -413,7 +431,7 @@ fn main() {
                     "window.__CRATE_TAURI__ = true; window.__CRATE_CUSTOM_TITLEBAR__ = {};",
                     cfg.custom_titlebar
                 ))
-                .background_color(tauri::window::Color(14, 13, 12, 255));
+                .background_color(tauri::window::Color(9, 9, 11, 255));
 
             if let Ok(win_icon) =
                 tauri::image::Image::from_bytes(app_icon_window_bytes(&cfg.app_icon))

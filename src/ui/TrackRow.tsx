@@ -76,11 +76,10 @@ export function TrackRow({
         gridTemplateColumns: columns.join(' '),
         alignItems: 'center',
         columnGap: '12px',
-        backgroundColor: active ? 'var(--pd-accent-soft)' : undefined,
       }}
-      className={`group min-h-[48px] px-4 py-2 transition-colors hover:bg-[var(--pd-surface-3)]/50 ${
-        onClick ? 'cursor-pointer' : ''
-      } ${className}`}
+      className={`group min-h-[48px] px-4 py-2 transition-colors ${
+        active ? 'bg-[var(--pd-accent-soft)]' : 'hover:bg-[var(--pd-surface-3)]/50'
+      } ${onClick ? 'cursor-pointer' : ''} ${className}`}
     >
       {hasLeading && <div className="flex shrink-0 items-center">{leading}</div>}
 
@@ -102,7 +101,7 @@ export function TrackRow({
               }}
               aria-label={playLabel}
               data-pd-tooltip={playLabel}
-              className="pd-press absolute inset-0 flex cursor-pointer items-center justify-end opacity-0 transition-opacity group-hover:opacity-100"
+              className="pd-press absolute right-0 top-1/2 -translate-y-1/2 inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full opacity-0 transition-[opacity,background-color] hover:bg-[var(--pd-accent-soft)] group-hover:opacity-100"
             >
               <Icon
                 name="play_arrow"

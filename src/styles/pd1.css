@@ -316,6 +316,35 @@ pre,
   animation: pd-spring-pop var(--pd-dur-spring) var(--pd-ease-spring) both;
 }
 
+@keyframes pd-view-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.pd-view-enter {
+  animation: pd-view-enter 160ms var(--pd-ease-decel) both;
+}
+
+@keyframes pd-skeleton-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+.pd-skeleton {
+  animation: pd-skeleton-pulse 1.5s ease-in-out infinite;
+}
+
 @keyframes pd-fade-only {
   from {
     opacity: 0;
@@ -347,10 +376,24 @@ pre,
     box-shadow 150ms var(--pd-ease-decel);
 }
 
-.pd-input-shell:focus-within,
-.pd1-root .pd-input-shell:focus-within {
+.pd-input-shell:not([data-error="true"]):focus-within,
+.pd1-root .pd-input-shell:not([data-error="true"]):focus-within {
   border-color: var(--pd-accent) !important;
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--pd-accent) 28%, transparent);
+}
+
+.pd-input-shell[data-error="true"]:focus-within,
+.pd1-root .pd-input-shell[data-error="true"]:focus-within {
+  border-color: var(--pd-err) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--pd-err) 28%, transparent);
+}
+
+.pd-btn-secondary {
+  background-color: var(--pd-surface-3);
+}
+
+.pd-btn-secondary:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--pd-surface-3) 86%, var(--pd-ink-1) 14%);
 }
 
 .pd-glass-row:hover,
@@ -459,6 +502,11 @@ pre,
     animation: pd-fade-only 100ms ease-out both !important;
   }
 
+  .pd-view-enter,
+  .pd-skeleton {
+    animation: none !important;
+  }
+
   .pd-press:active:not(:disabled),
   .pd-highlight-card:hover,
   .pd-range:hover::-webkit-slider-thumb {
@@ -479,6 +527,13 @@ html[data-pd-reduce-motion="true"] *::after,
 html[data-pd-reduce-motion="true"] .pd-pop-in,
 .pd1-root[data-pd-reduce-motion="true"] .pd-pop-in {
   animation: pd-fade-only 100ms ease-out both !important;
+}
+
+html[data-pd-reduce-motion="true"] .pd-view-enter,
+html[data-pd-reduce-motion="true"] .pd-skeleton,
+.pd1-root[data-pd-reduce-motion="true"] .pd-view-enter,
+.pd1-root[data-pd-reduce-motion="true"] .pd-skeleton {
+  animation: none !important;
 }
 
 html[data-pd-reduce-motion="true"] .pd-press:active:not(:disabled),

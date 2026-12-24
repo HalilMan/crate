@@ -567,11 +567,9 @@ export function DigPage({
                         style={{
                           height: 'var(--pd-h-sm)',
                           borderRadius: 'var(--r-pill)',
-                          backgroundColor: 'var(--pd-surface-2)',
-                          border: '1px solid var(--pd-hairline)',
                           color: 'var(--pd-ink-1)',
                         }}
-                        className="pd-press pd-body-sm inline-flex items-center gap-1.5 px-3.5 cursor-pointer transition-colors hover:bg-[var(--pd-surface-3)] hover:border-[var(--pd-hairline-strong)]"
+                        className="pd-press pd-body-sm inline-flex items-center gap-1.5 bg-[var(--pd-surface-2)] px-3.5 cursor-pointer transition-colors hover:bg-[var(--pd-surface-3)]"
                       >
                         <Icon name="history" size={16} className="text-[var(--pd-ink-3)]" />
                         <span>{term}</span>
@@ -598,8 +596,8 @@ export function DigPage({
                         key={`${rel.provider}-${rel.id}`}
                         type="button"
                         onClick={() => onOpenCatalogAlbum(rel.provider, rel.id)}
-                        style={{ borderRadius: 'var(--r-lg)' }}
-                        className="pd-press group flex flex-col p-2.5 text-left transition-colors hover:bg-[var(--pd-surface-2)] cursor-pointer"
+                        style={{ borderRadius: 'var(--r-xl)' }}
+                        className="pd-press group flex flex-col p-2 text-left transition-colors hover:bg-[var(--pd-surface-2)] cursor-pointer"
                       >
                         <div
                           style={{ borderRadius: 'var(--r-md)' }}
@@ -613,7 +611,7 @@ export function DigPage({
                           />
                           <span
                             style={{ borderRadius: 'var(--r-pill)' }}
-                            className="pd-micro pd-tabular absolute left-2 top-2 bg-black/65 px-2 py-0.5 text-white backdrop-blur-md"
+                            className="pd-micro pd-tabular absolute left-2 top-2 bg-black/75 px-2 py-0.5 text-white"
                           >
                             {rel.days_ago === 0 ? 'Today' : `${rel.days_ago}d ago`}
                           </span>
@@ -651,8 +649,8 @@ export function DigPage({
                             ? onOpenLocalArtist(ar.id)
                             : runQuery(ar.display_name, 'catalog')
                         }
-                        style={{ borderRadius: 'var(--r-lg)' }}
-                        className="pd-press group flex flex-col p-2.5 text-left transition-colors hover:bg-[var(--pd-surface-2)] cursor-pointer"
+                        style={{ borderRadius: 'var(--r-xl)' }}
+                        className="pd-press group flex flex-col p-2 text-left transition-colors hover:bg-[var(--pd-surface-2)] cursor-pointer"
                       >
                         <div className="aspect-square w-full overflow-hidden rounded-full bg-[var(--pd-surface-2)]">
                           <CoverImage
@@ -690,8 +688,8 @@ export function DigPage({
                             ? onOpenLocalAlbum(alb.id)
                             : runQuery(`${alb.artist_name} ${alb.title}`, 'catalog')
                         }
-                        style={{ borderRadius: 'var(--r-lg)' }}
-                        className="pd-press group flex flex-col p-2.5 text-left transition-colors hover:bg-[var(--pd-surface-2)] cursor-pointer"
+                        style={{ borderRadius: 'var(--r-xl)' }}
+                        className="pd-press group flex flex-col p-2 text-left transition-colors hover:bg-[var(--pd-surface-2)] cursor-pointer"
                       >
                         <div
                           style={{ borderRadius: 'var(--r-md)' }}
@@ -770,8 +768,8 @@ export function DigPage({
                             art.name,
                           )
                         }
-                        style={{ borderRadius: 'var(--r-lg)' }}
-                        className="pd-press group flex flex-col p-2.5 text-left transition-colors hover:bg-[var(--pd-surface-2)]"
+                        style={{ borderRadius: 'var(--r-xl)' }}
+                        className="pd-press group flex flex-col p-2 text-left transition-colors hover:bg-[var(--pd-surface-2)]"
                       >
                         <div className="aspect-square w-full overflow-hidden rounded-full bg-[var(--pd-surface-2)]">
                           <CoverImage
@@ -815,8 +813,8 @@ export function DigPage({
                       return (
                         <div
                           key={`${alb.provider}-${alb.id}`}
-                          style={{ borderRadius: 'var(--r-lg)' }}
-                          className="group flex flex-col p-2.5 transition-colors hover:bg-[var(--pd-surface-2)]"
+                          style={{ borderRadius: 'var(--r-xl)' }}
+                          className="group flex flex-col p-2 transition-colors hover:bg-[var(--pd-surface-2)]"
                         >
                           <button
                             type="button"
@@ -884,7 +882,7 @@ export function DigPage({
                               />
                               <span
                                 style={{ borderRadius: 'var(--r-pill)' }}
-                                className="pd-micro absolute left-2 top-2 bg-black/65 px-2 py-0.5 text-white backdrop-blur-md"
+                                className="pd-micro absolute left-2 top-2 bg-black/75 px-2 py-0.5 text-white"
                               >
                                 {alb.release_type}
                               </span>

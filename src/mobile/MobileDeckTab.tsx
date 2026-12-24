@@ -115,7 +115,6 @@ function SwipeableDeckRow({
           setSwiping(false);
           if (cur?.axis === 'x') {
             if (dx >= THRESHOLD && onSwipeRight) {
-              hapticMedium();
               onSwipeRight();
             } else if (dx <= -THRESHOLD && onSwipeLeft) {
               hapticMedium();
@@ -454,10 +453,7 @@ export function MobileDeckTab({
                   size="sm"
                   icon="refresh"
                   loading={retryMut.isPending}
-                  onClick={() => {
-                    hapticMedium();
-                    retryMut.mutate(j.id);
-                  }}
+                  onClick={() => retryMut.mutate(j.id)}
                 >
                   Retry
                 </Button>
@@ -467,10 +463,7 @@ export function MobileDeckTab({
                   variant="primary"
                   size="sm"
                   icon="check_circle"
-                  onClick={() => {
-                    hapticMedium();
-                    approveMut.mutate(j.id);
-                  }}
+                  onClick={() => approveMut.mutate(j.id)}
                 >
                   Approve
                 </Button>
@@ -493,7 +486,10 @@ export function MobileDeckTab({
                 icon="close"
                 size="sm"
                 variant="ghost"
-                onClick={() => cancelMut.mutate(j.id)}
+                onClick={() => {
+                  hapticMedium();
+                  cancelMut.mutate(j.id);
+                }}
                 label="Remove job"
               />
             </div>
@@ -522,10 +518,7 @@ export function MobileDeckTab({
               <Button
                 variant="primary"
                 size="sm"
-                onClick={() => {
-                  hapticMedium();
-                  void flushToPc();
-                }}
+                onClick={() => void flushToPc()}
               >
                 Push to PC
               </Button>
@@ -550,7 +543,10 @@ export function MobileDeckTab({
                   icon="close"
                   size="sm"
                   variant="ghost"
-                  onClick={() => void removeOffline(it.id)}
+                  onClick={() => {
+                    hapticMedium();
+                    void removeOffline(it.id);
+                  }}
                   label="Remove offline item"
                 />
               </div>
@@ -610,10 +606,7 @@ export function MobileDeckTab({
                 size="sm"
                 icon="check_circle"
                 loading={approveAllSuspectMut.isPending}
-                onClick={() => {
-                  hapticMedium();
-                  approveAllSuspectMut.mutate();
-                }}
+                onClick={() => approveAllSuspectMut.mutate()}
                 className="flex-1"
               >
                 Approve Suspect ({counts.suspect})
@@ -624,10 +617,7 @@ export function MobileDeckTab({
                 variant="secondary"
                 size="sm"
                 icon="refresh"
-                onClick={() => {
-                  hapticMedium();
-                  retryFailedMut.mutate();
-                }}
+                onClick={() => retryFailedMut.mutate()}
                 className="flex-1"
               >
                 Retry Failed
@@ -637,7 +627,10 @@ export function MobileDeckTab({
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={() => clearDoneMut.mutate()}
+                onClick={() => {
+                  hapticMedium();
+                  clearDoneMut.mutate();
+                }}
                 className="flex-1"
               >
                 Clear Done
@@ -713,7 +706,6 @@ export function MobileDeckTab({
                         variant="secondary"
                         size="sm"
                         onClick={async () => {
-                          hapticMedium();
                           await Promise.all(grp.suspectIds.map((id) => api.approveSuspectJob(id)));
                           qc.invalidateQueries({ queryKey: ['downloads'] });
                           qc.invalidateQueries({ queryKey: ['library'] });
@@ -728,7 +720,6 @@ export function MobileDeckTab({
                         variant="primary"
                         size="sm"
                         onClick={async () => {
-                          hapticMedium();
                           await Promise.all(grp.retryIds.map((id) => api.retryJob(id)));
                           qc.invalidateQueries({ queryKey: ['downloads'] });
                         }}

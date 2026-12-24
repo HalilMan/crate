@@ -25,7 +25,7 @@ export function Skeleton({ radius = 'md', className = '', style }: SkeletonProps
         backgroundColor: 'var(--pd-surface-3)',
         ...style,
       }}
-      className={`crate-skeleton ${className}`}
+      className={`pd-skeleton ${className}`}
     />
   );
 }

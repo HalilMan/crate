@@ -312,13 +312,16 @@ export function Sidebar({
                 }
                 style={{
                   height: 'var(--pd-h-md)',
+                  width: visuallyCollapsed ? 'var(--pd-h-md)' : '100%',
                   borderRadius: 'var(--r-pill)',
-                  paddingLeft: '12px',
-                  paddingRight: '12px',
+                  paddingLeft: visuallyCollapsed ? '0px' : '12px',
+                  paddingRight: visuallyCollapsed ? '0px' : '12px',
                 }}
-                className="pd-press pd-sidebar-item group relative flex w-full shrink-0 cursor-pointer items-center justify-between gap-2 overflow-hidden text-[13px] font-medium transition-colors"
+                className={`pd-press pd-sidebar-item group relative flex shrink-0 cursor-pointer items-center overflow-hidden text-[13px] font-medium transition-colors ${
+                  visuallyCollapsed ? 'mx-auto justify-center' : 'justify-between gap-2'
+                }`}
               >
-                <span className="flex min-w-0 items-center gap-3">
+                <span className={`flex min-w-0 items-center ${visuallyCollapsed ? 'justify-center' : 'gap-3'}`}>
                   <span className="inline-flex w-5 shrink-0 items-center justify-center">
                     {hasActiveDownloads ? (
                       <QuietProgressRing pct={aggregateDownloadPct} />
@@ -326,26 +329,16 @@ export function Sidebar({
                       <Icon name={meta.icon} size={20} filled={active} />
                     )}
                   </span>
-                  <span
-                    style={{
-                      opacity: visuallyCollapsed ? 0 : 1,
-                      transition: 'opacity 150ms var(--pd-ease-decel)',
-                    }}
-                    className="truncate whitespace-nowrap"
-                  >
-                    {meta.label}
-                  </span>
+                  {!visuallyCollapsed && (
+                    <span className="truncate whitespace-nowrap">
+                      {meta.label}
+                    </span>
+                  )}
                 </span>
 
                 {/* Downloads quiet count pill + Studio Telemetry speed */}
-                {hasActiveDownloads && (
-                  <span
-                    style={{
-                      opacity: visuallyCollapsed ? 0 : 1,
-                      transition: 'opacity 150ms var(--pd-ease-decel)',
-                    }}
-                    className="flex shrink-0 items-center gap-1.5"
-                  >
+                {!visuallyCollapsed && hasActiveDownloads && (
+                  <span className="flex shrink-0 items-center gap-1.5">
                     {studioTelemetry && totalLiveSpeedBps > 0 && (
                       <span className="pd-micro pd-tabular text-[var(--pd-ok)]">
                         {formatSpeed(totalLiveSpeedBps)}
@@ -396,24 +389,23 @@ export function Sidebar({
             onClick={() => onSelectNav('settings')}
             style={{
               height: 'var(--pd-h-md)',
+              width: visuallyCollapsed ? 'var(--pd-h-md)' : '100%',
               borderRadius: 'var(--r-pill)',
-              paddingLeft: '12px',
-              paddingRight: '12px',
+              paddingLeft: visuallyCollapsed ? '0px' : '12px',
+              paddingRight: visuallyCollapsed ? '0px' : '12px',
             }}
-            className="pd-press pd-sidebar-item flex w-full shrink-0 cursor-pointer items-center gap-3 overflow-hidden text-[13px] font-medium transition-colors"
+            className={`pd-press pd-sidebar-item flex shrink-0 cursor-pointer items-center overflow-hidden text-[13px] font-medium transition-colors ${
+              visuallyCollapsed ? 'mx-auto justify-center' : 'gap-3'
+            }`}
           >
             <span className="inline-flex w-5 shrink-0 items-center justify-center">
               <Icon name="settings" size={20} filled={activeNav === 'settings'} />
             </span>
-            <span
-              style={{
-                opacity: visuallyCollapsed ? 0 : 1,
-                transition: 'opacity 150ms var(--pd-ease-decel)',
-              }}
-              className="truncate whitespace-nowrap"
-            >
-              Settings
-            </span>
+            {!visuallyCollapsed && (
+              <span className="truncate whitespace-nowrap">
+                Settings
+              </span>
+            )}
           </button>
 
           {!autoNarrow && (
@@ -428,25 +420,24 @@ export function Sidebar({
                 toggleSidebarCollapsed();
               }}
               style={{
-                height: 'var(--pd-h-sm)',
+                height: visuallyCollapsed ? 'var(--pd-h-md)' : 'var(--pd-h-sm)',
+                width: visuallyCollapsed ? 'var(--pd-h-md)' : '100%',
                 borderRadius: 'var(--r-pill)',
-                paddingLeft: '12px',
-                paddingRight: '12px',
+                paddingLeft: visuallyCollapsed ? '0px' : '12px',
+                paddingRight: visuallyCollapsed ? '0px' : '12px',
               }}
-              className="pd-press pd-sidebar-item flex w-full shrink-0 cursor-pointer items-center gap-3 overflow-hidden text-[12px] font-medium transition-colors"
+              className={`pd-press pd-sidebar-item flex shrink-0 cursor-pointer items-center overflow-hidden text-[12px] font-medium transition-colors ${
+                visuallyCollapsed ? 'mx-auto justify-center' : 'gap-3'
+              }`}
             >
               <span className="inline-flex w-5 shrink-0 items-center justify-center">
                 <Icon name={baseCollapsed ? 'left_panel_open' : 'left_panel_close'} size={18} />
               </span>
-              <span
-                style={{
-                  opacity: visuallyCollapsed ? 0 : 1,
-                  transition: 'opacity 150ms var(--pd-ease-decel)',
-                }}
-                className="truncate whitespace-nowrap"
-              >
-                {baseCollapsed ? 'Pin open' : 'Collapse'}
-              </span>
+              {!visuallyCollapsed && (
+                <span className="truncate whitespace-nowrap">
+                  {baseCollapsed ? 'Pin open' : 'Collapse'}
+                </span>
+              )}
             </button>
           )}
         </div>

@@ -12,6 +12,7 @@ export interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonEle
   pill?: boolean;
   active?: boolean;
   filled?: boolean;
+  iconClassName?: string;
 }
 
 export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconButton(
@@ -23,6 +24,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
     pill = false,
     active = false,
     filled,
+    iconClassName,
     disabled,
     className = '',
     style,
@@ -53,7 +55,6 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
     };
   } else if (variant === 'secondary') {
     variantStyle = {
-      backgroundColor: 'var(--pd-surface-3)',
       color: 'var(--pd-ink-1)',
     };
   }
@@ -75,15 +76,19 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
       className={`pd-press pd-icon-hover-fill inline-flex shrink-0 items-center justify-center transition-[background-color,color,filter,transform] ${
         variant === 'ghost' && !active ? 'bg-transparent text-[var(--pd-ink-2)]' : ''
       } ${
+        variant === 'secondary' && !active ? 'pd-btn-secondary' : ''
+      } ${
         disabled
           ? 'cursor-not-allowed opacity-40'
           : variant === 'ghost' && !active
             ? 'cursor-pointer hover:bg-[var(--pd-surface-3)] hover:text-[var(--pd-ink-1)]'
-            : 'cursor-pointer hover:brightness-110'
+            : variant === 'secondary' && !active
+              ? 'cursor-pointer'
+              : 'cursor-pointer hover:brightness-110'
       } ${className}`}
       {...rest}
     >
-      <Icon name={icon} size={spec.iconSize} filled={isFilled} />
+      <Icon name={icon} size={spec.iconSize} filled={isFilled} className={iconClassName} />
     </button>
   );
 });

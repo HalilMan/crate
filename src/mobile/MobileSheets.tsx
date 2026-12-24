@@ -267,6 +267,10 @@ export function MobileSettingsSheet({
   const {
     theme,
     setTheme,
+    dynamicColorMode,
+    setDynamicColorMode,
+    studioTelemetry,
+    setStudioTelemetry,
     autoCheckUpdates,
     setAutoCheckUpdates,
     reduceMotion,
@@ -362,7 +366,7 @@ export function MobileSettingsSheet({
                   fullWidth
                   onClick={() => pauseMut.mutate()}
                 >
-                  {slskd?.paused_by_user ? 'Resume slskd' : 'Pause slskd'}
+                  {slskd?.paused_by_user ? 'Resume Soulseek' : 'Pause Soulseek'}
                 </Button>
                 <Button
                   variant="secondary"
@@ -416,7 +420,21 @@ export function MobileSettingsSheet({
               </div>
             </div>
 
-            <div className="-mx-2">
+            <div className="-mx-2 divide-y divide-[var(--pd-hairline)]">
+              <ToggleRow
+                title="Dynamic Color"
+                description="Adapt accent colors from active album artwork"
+                icon="palette"
+                checked={dynamicColorMode !== 'off'}
+                onChange={(v) => setDynamicColorMode(v ? 'accent' : 'off')}
+              />
+              <ToggleRow
+                title="Studio Telemetry"
+                description="Show inline bit depth, kHz, and codec specs"
+                icon="monitoring"
+                checked={studioTelemetry}
+                onChange={setStudioTelemetry}
+              />
               <ToggleRow
                 title="Reduce Motion"
                 description="Collapse spring animations to quick fades"
