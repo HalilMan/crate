@@ -557,6 +557,7 @@ function PdToggle({
       <span
         style={{
           position: 'relative',
+          boxSizing: 'border-box',
           display: 'inline-block',
           width: '44px',
           minWidth: '44px',
@@ -564,20 +565,20 @@ function PdToggle({
           height: '24px',
           minHeight: '24px',
           maxHeight: '24px',
-          borderRadius: 'var(--r-pill)',
+          borderRadius: '9999px',
           backgroundColor: checked ? 'var(--pd-accent)' : 'var(--pd-surface-3)',
-          boxShadow: checked ? 'none' : 'inset 0 0 0 1px var(--pd-hairline-strong)',
+          border: checked ? '1px solid transparent' : '1px solid var(--pd-hairline-strong)',
         }}
         className="transition-colors shrink-0"
       >
         <span
           style={{
             position: 'absolute',
-            top: '3px',
-            left: '3px',
+            top: '2px',
+            left: '2px',
             width: '18px',
             height: '18px',
-            borderRadius: 'var(--r-pill)',
+            borderRadius: '9999px',
             backgroundColor: checked ? 'var(--pd-accent-ink)' : 'var(--pd-ink-2)',
             transform: checked ? 'translateX(20px)' : 'translateX(0px)',
             transition: 'transform 220ms var(--pd-ease-spring), background-color 160ms ease',
