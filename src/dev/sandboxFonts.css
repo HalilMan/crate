@@ -1,7 +1,13 @@
 /* Dev-only comparison fonts for the PD1 Sandbox (#design-system).
-   Never imported in production app routes. */
+   Official PD1 UI font (Rethink Sans) is imported directly in src/styles/pd1.css. */
 
-@import "@fontsource-variable/rethink-sans";
+@font-face {
+  font-family: "Clash Grotesk";
+  src: url("../assets/fonts/ClashGrotesk-Variable.woff2") format("woff2");
+  font-weight: 200 700;
+  font-style: normal;
+  font-display: swap;
+}
 
 @font-face {
   font-family: "Aspekta";

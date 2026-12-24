@@ -1,114 +1,119 @@
-# Crate — App Icon System Plan & Handoff
+# CRATE - Master Roadmap & Execution Plan
 
-> **Status:** **Phase B complete** — `Icon1.png` wired as default app icon across desktop, tray, web, and Android (`Icon2.png`–`Icon4.png` untouched for future icon picker).
-> **Repository:** `C:\Users\roblo\Documents\PROJEKT CODE\music-manager` (`main`, preparing `v1.4.0`)
-> **Figma File:** [Crate — App Icon System](https://www.figma.com/design/SNaLmZloRL6Q9Iy8RshVkx?node-id=0-1) (`fileKey: SNaLmZloRL6Q9Iy8RshVkx`)
-
----
-
-## 1. Current State
-
-### Shipped App Baseline (`v1.4.0`)
-- **v1.4.0:** Crate v2 Flush Studio Chassis redesign, unified 44px frameless titlebar, 4-icon picker with live desktop swap, Phosphor Icons, and 10 backend reliability/forensics/auth fixes (`58/58` tests passing).
-- **v1.3.2 (Linux hotfix):** Extracted `wwwroot/` alongside `slskd` in `download_slskd_binary()` (and ensured `wwwroot/` exists before spawn), made UPnP port removal/mapping non-blocking and set `upnp: false` in `slskd.yml`, set `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1` on Linux, captured `slskd` stderr, and surfaced `slskd?.error` in `SettingsModal.tsx` and `App.tsx`.
-- **v1.3.1:** Added Ubuntu/Linux support, `slskd` auto-downloader, and CI release builds.
-- **v1.3.0:** Commit `a0dbf50` on `main`, tagged `v1.3.0`, published at <https://github.com/HalilMan/crate/releases/tag/v1.3.0>.
-- All 4 release artifacts built and published via GitHub Actions:
-  - `Crate_1.3.0_x64-setup.exe`
-  - `Crate_1.3.0_x64-setup.exe.sig`
-  - `latest.json`
-  - `Crate-1.3.0-android.apk`
-- Verification baseline before icon work: `pnpm typecheck` & `pnpm build` clean; `cargo test` in `src-tauri` (`47 passed; 0 failed`). Working tree is clean.
-
-### Figma App Icon Explorations (Phase A — Complete & Visually Verified)
-- **File:** `Crate — App Icon System` (`SNaLmZloRL6Q9Iy8RshVkx`)
-- **Team / Plan Key:** `team::1687881683071218631` (`halil-ibrahim.han7's team`)
-- **Page:** `App Icon` (node `0:1`, dark canvas `#0E0D0C`)
-
-| Concept | Component Name | Node ID | Header ID | Position (`1024×1024`) | Summary |
-| :--- | :--- | :---: | :---: | :---: | :--- |
-| **1 — Object Metaphor** | `Concept 1 / Vinyl Sleeve` | `2:6` | `2:2` | `(0, 220)` | Emerging 12" vinyl disc with anisotropic conical sheen (`GRADIENT_ANGULAR`), concentric grooves, brushed brass collar, vermilion enamel label & spindle well behind a machined anodized LP sleeve with spine groove, embossed center circle, and glowing vermilion-to-brass LED bar. |
-| **2 — Bold Geometric Emblem** | `Concept 2 / Hi-Fi Rack Slot` | `2:26` | `2:22` | `(1224, 220)` | Symmetrical brushed gunmetal Braun-inspired hardware deck with deeply recessed upper optical window revealing a rising lit vinyl arc & glowing vermilion/brass hub, milled horizontal loading-slot groove, glowing vermilion-brass tuning pill, and dual brass mounting studs. |
-| **3 — Minimalist Iconic Mark** | `Concept 3 / Monogram Dial` | `2:45` | `2:41` | `(2448, 220)` | Dark recessed platter perimeter with 12-o'clock brass reference pip (`2:48`) and 10 centered circular calibration dots (`3:314`–`3:323`), bold brushed alabaster `"C"` dial ring (`arcData`, carved vinyl groove arc), glowing vermilion-and-brass spindle jewel hub, and horizontal brass-to-vermilion tonearm needle indicator at 3 o'clock. |
-
-- **Multi-Scale Preview Grid:** `Preview Grid — Light & Dark Wallpapers` (node `2:56`, `2140×1547`, centered at `(666, 1420)`).
-  - Contains live component instances of all 3 concepts scaled via `instance.rescale(size / 1024)` at **`256px`**, **`64px`**, **`32px`**, and **`16px`** on both **Dark (`Anodized Obsidian`)** and **Light (`Studio Paper`)** wallpaper panels.
-- All 3 concepts and the Preview Grid have been screenshot-verified via Figma MCP (`get_screenshot`).
+> Repository: `C:\Users\roblo\Documents\PROJEKT CODE\Crate` (`https://github.com/HalilMan/crate`)
+> Design System Spec: `DESIGN_SYSTEM.md` (**Platter Dynamic 1 / PD1**)
+> Shipped Baseline: **`v1.4.1`** (58/58 Rust tests passing, 10 backend audit fixes, Icon1-Icon4 live Windows shortcuts/tray/window picker, compilation grouping, artist-only Follow, verified Android build)
 
 ---
 
-## 2. Chosen Design Decisions & Render Specifications
-
-### Brand Direction
-- **Identity:** Warm Hi-Fi Hardware (Braun industrial hardware × vinyl sleeve, Noctis companion), informed by `README.md`, `src/index.css`, and `src/components/icons/CrateIcons.tsx`.
-- **Visual bar:** Hyper-polished macOS render quality (Helium / Raycast / Linear caliber) — machined anodized surfaces, realistic top-down lighting, subtle bevel sheen, and multi-layered warm shadows. **Zero flat clip-art; no generic musical notes.**
-
-### Color & Material Tokens
-- **Anodized Charcoal Chassis Gradient:** `#24201C → #161412 → #0E0D0C` (never flat fill, never pure `#000000`).
-- **Warm Alabaster:** `#F3EFE6` (secondary `#A8A095`).
-- **Vermilion Accent:** `#E8482C` (highlights `#FF7454`, deep `#AE2A14`).
-- **Brushed Brass Accent:** `#D4A853` (highlights `#F5D88F`, deep `#8A621C`).
-
-### Geometry, Bevel & Lighting Specs (`1024×1024` Master)
-- **Base shape:** True squircle — `cornerRadius: 230` (~22.5%), `cornerSmoothing: 0.6`, `clipsContent: true`.
-- **Edge bevel:** `3px` **INSIDE** vertical gradient stroke (`#F3EFE6` 28% top → 9% → 3% → `#D4A853` 12% bottom).
-- **Chassis surface relief (inner shadows):**
-  - Top bright catchlight: `y: 3`, `blur: 4`, `#F3EFE6` @ 22%
-  - Soft overhead diffuse: `y: 14`, `blur: 22`
-  - Deep bottom recess: `y: -7`, `blur: 12`, opacity `0.85`
-- **Emblem depth:** Two stacked warm crimson/espresso-tinted drop shadows (tight contact shadow + wide ambient shadow — never muddy gray).
-- **Presentation typography (Figma):** `Instrument Sans` (`Regular`, `Medium`, `SemiBold`, `Bold`) and `IBM Plex Mono` (`Medium`).
-
-### Scale Legibility Observations (from `Preview Grid` Screenshots)
-- **Concept 3 (`Monogram Dial`):** Strongest silhouette and contrast at `32px` and `16px` across both light and dark wallpapers.
-- **Concept 2 (`Hi-Fi Rack Slot`):** Bold symmetrical hardware presence with dual bright focal accents that survive downscaling well.
-- **Concept 1 (`Vinyl Sleeve`):** Most direct evolution of Crate's existing `CrateMarkIcon`, richest macro detail at `256px+`.
-
-### Technical & Process Conventions
-- **Figma `use_figma` rules:**
-  - Load `figma-use` and `figma-generate-design` skills and pass `skillNames: "figma-use,figma-generate-design"`.
-  - Always call `await figma.setCurrentPageAsync(page)` (never sync setter), load fonts before editing text, and return all created/mutated node IDs.
-  - Always scale component instances with `instance.rescale(targetSize / 1024)` (never `resize()`, which breaks stroke weights, radii, and shadow scales).
-  - If the prior Figma MCP session has expired after a restart, call `create_session` first.
-- **Repo & safety guardrails:**
-  - Do **not** build Phase B OS export frames or modify repo icon files until the winning concept is chosen.
-  - Keep `C:\Users\roblo\Music` strictly untouched.
-  - Never commit secrets, `.keystore`, `.key`, `*.db`, `config.toml`, `dist/`, `release/`, or `app/` (keep `android/app/`).
-  - On Windows PowerShell 5.1, use `;` (not `&&`/`||`) and prepend `$env:Path = "$env:USERPROFILE\.cargo\bin;C:\Users\roblo\scoop\apps\gcc\current\bin;$env:Path"` before `cargo` commands.
+## Phase 0 - Pre-2.0 Audit & Sandbox (Do First Before Rebuilding Pages)
+- [ ] Rename local repo folder from `music-manager` to `Crate`, re-attach in Antigravity, and run `graphify update .`.
+- [ ] Save `DESIGN_SYSTEM.md` (`Platter Dynamic 1`) in repo root; update `GEMINI.md` (1-line pointer to `DESIGN_SYSTEM.md` so pure Rust chats stay lean) and update `.agents/skills/crate-ui-check/SKILL.md` to reference PD1.
+- [ ] **Live Perfectionist Visual & DOM Audit (1 dedicated AG chat):**
+  - Enable `Chrome DevTools` plugin temporarily + `impeccable` skill on `Gemini 4 Neon Medium/High`.
+  - Inspect running app at `900px`, `1280px`, `1920px` (Desktop) and `390px` (Android Mobile).
+  - Run automated DOM geometry check (rendered button heights, border radii, font families, spacing drift between grouped/ungrouped children, z-index behind titlebar, Tape Deck collapse, broken images, mobile haptics & legacy logos).
+  - Save findings under `## Live Audit Log` below, then disable `Chrome DevTools`.
+- [ ] **Live `/design-system` Sandbox Route (Dev Only):**
+  - Build a lightweight preview page inside Vite to visually verify `Cabinet Grotesk` + `Rethink Sans` (plus quick preview toggles for `Clash Grotesk` and `Aspekta`), `Material Symbols Rounded` variable `FILL` morphing, `.pd-glass` frosted recipe, Dynamic Color clamping, Soft & Sculpted radii, and Highlights cards directly in WebView2 before touching real pages.
 
 ---
 
-## 3. Remaining Checklist (Phase B — Production OS Exports & Repo Integration)
+## Milestone `v2.0.0` - Platter Dynamic 1 (Complete Ground-Up Redesign + Core UX)
 
-### Step 1 — Decision Gate
-- [x] User chose **`Icon1.png`** (`C:\Users\roblo\Pictures\Icon1.png`) as the default app icon. `Icon2.png`–`Icon4.png` left untouched for a future icon-picker commit.
+### 1. Unbreakable Desktop Shell & Platform Split
+- [ ] Lock root viewport to `h-screen w-screen overflow-hidden flex` (never scroll `html`/`body` -> scrollbar can NEVER slide behind the titlebar).
+- [ ] Strict platform split via `Capacitor.isNativePlatform()` ONLY (desktop NEVER morphs into the phone app on resize).
+- [ ] Build full-height animated collapsible **Left Sidebar** (flush top-left to bottom-left, zero triangular gaps; `232px` expanded / `68px` slim icon rail; auto-collapses below `960px`).
+- [ ] Add Noctis-style **Sidebar Customization** in Settings (toggle visibility & reorder sidebar items).
+- [ ] Build locked non-scrolling `48px` right-side top strip (`Back / Forward` with full `ViewState[]` + sub-tab + scroll history + Mouse buttons 3/4, `Search Ctrl K`, drag region, warning-only Soulseek chip, update pill, and toggleable `Custom Titlebar` `– / ▢ / ×` window controls).
 
-### Step 2 — Build 6 Production Export Frames in Figma (`SNaLmZloRL6Q9Iy8RshVkx`)
-- [ ] Apply any requested refinements to the winning `1024×1024` master component and re-verify via `get_screenshot`.
-- [ ] Create the 6 OS-ready export frames (on `App Icon` or a dedicated `Production Exports` section):
-  - [ ] **`Icon-macOS`** (`1024×1024`, transparent background): `824×824` squircle centered (`100px` margin on all sides) with soft downward macOS ambient shadow.
-  - [ ] **`Icon-Windows-Linux`** (`1024×1024`, transparent background): `940×940` squircle centered (`42px` margin, minimal outer shadow) for crisp Windows 11 taskbar and Start Menu optical sizing.
-  - [ ] **`Icon-Android-Background`** (`1024×1024`): Full-bleed edge-to-edge anodized charcoal gradient square (`cornerRadius: 0`, no squircle mask).
-  - [ ] **`Icon-Android-Foreground`** (`1024×1024`, transparent background): Central emblem scaled strictly inside the center `676×676` (`66%`) adaptive-icon safe zone.
-  - [ ] **`Icon-Android-Monochrome`** (`1024×1024`, transparent background): Pure white (`#FFFFFF`) single-layer vector foreground inside the center `66%` safe zone for Android 13+ / Samsung One UI themed icons.
-  - [ ] **`Icon-Tray-32`** (`32×32`, transparent background): Crisp high-contrast silhouette simplified for instant legibility at `16×16` in the Windows 11 System Tray.
-- [ ] Visually verify all 6 export frames via `get_screenshot`.
+### 2. Platter Dynamic 1 Tokens, Icons & Locked Primitives (`src/ui/`)
+- [ ] Bundle & wire `Cabinet Grotesk` (Display) + `Rethink Sans` (UI + `tabular-nums`, zero monospace in standard UI).
+- [ ] Replace all `lucide-react` / `@phosphor-icons/react` / legacy v1 `CrateIcons.tsx` SVGs with **Material Symbols Rounded** (variable `FILL 0 -> 1` morphing). Delete unused legacy icon files.
+- [ ] Implement perfected Dark + Light roots, protected semantic colors (`ok`, `warn`, `err`, `hires`), `.pd-glass` frosted chrome recipe, and **Dynamic Color** (both **Accent-Only** and **Full-Window Subtle Tint** options with OKLCH WCAG AA contrast clamping).
+- [ ] Implement tactile spring motion curves + mandatory **Reduce Motion** toggle.
+- [ ] Build locked `src/ui/` primitive library (`Button`, `IconButton`, `Select`, `Segmented`, `Toggle`, `ToggleRow`, `Input`, `SearchInput`, `Card`, `HighlightCard`, `Badge`, `Modal`, `Sheet`, `CoverImage`, `EmptyState`, `Skeleton`). Zero raw `<select>` or native checkboxes anywhere.
+- [ ] Build **First-Class Dynamic Context Menu** (`src/ui/ContextMenu.tsx`) across Albums, Artists, Tracks, Downloads, Sidebar items, and Inputs (frosted glass, Material Symbols Rounded, keyboard nav, zero native Chromium leaks).
 
-### Step 3 — Export Assets from Figma
-- [ ] Export lossless PNG (and SVG where appropriate, e.g. Android vector/monochrome & web favicon) assets from the 6 production frames into a temporary staging folder or directly into target source paths.
+### 3. Desktop Page Rebuilds & Core Features
+- [ ] **Home ("Useful Visual Candy"):** Build Cinematic **Crate Highlights Rail** (New Drop Spotlight, Almost Complete Record, Lossless Upgrade Spotlight, Fresh Vault / Master Pick) + airy Recently Added grid + horizontal Finish These Records rail (no lonely orphan rows).
+- [ ] **Search (Dig):** Clean Catalog Search + Playlist Importer (Spotify/Apple/Deezer) + **Raw Manual Soulseek Search with Pro Filters** (codec, bit depth, free slots, speed, folder match) cleanly integrated without overwhelming beginners.
+- [ ] **Library, Wanted & Mastering:** Promote `Wanted` and `Mastering` to 1-click sidebar pages; implement **3-Layer Progressive Disclosure** (Layer 1 calm by default "only problems speak", Layer 2 1-click Inspect Mastering Certificate anywhere, Layer 3 `Studio Telemetry` toggle + `Shift+I` for inline specs).
+- [ ] **Downloads Page (replaces broken bottom Tape Deck):** Full airy Steam-Downloads-style page (never squishes vertically) + quiet sidebar live progress ring/count (transfer speed shown only in Studio Telemetry mode).
+- [ ] **Floating Frosted Mini Player Capsule:** Bottom-center Noctis-inspired floating pill with cover, Title/Artist, Play/Pause, scrub bar, Mute, and persisted Volume slider.
+- [ ] **Full-Page Settings:** Left sub-rail (`Appearance`, `Sidebar & Navigation`, `Library & Folders`, `Downloads & Soulseek`, `Phone & Remote`, `Audio & Studio`, `About & Updates`), instant auto-save on toggles/dropdowns, dirty-only inline Save/Discard bar on text/path edits, 4-icon live Windows picker (`Icon1`-`Icon4`).
 
-### Step 4 — Regenerate & Wire Platform Icons in Repository
-- [x] **Windows / Desktop (`src-tauri/icons`):**
-  - [x] Run `pnpm tauri icon "C:\Users\roblo\Pictures\Icon1.png"` to regenerate `icon.ico`, `icon.icns`, `icon.png`, `128x128.png`, `128x128@2x.png`, `32x32.png`, and Store logos.
-  - [x] Confirmed `src-tauri/src/main.rs` loads the System Tray icon via `include_bytes!("../icons/32x32.png")`, now regenerated from `Icon1.png`.
-- [x] **Android Companion (`android/app/src/main/res`):**
-  - [x] Regenerated adaptive launcher assets (`ic_launcher_background.xml`, `ic_launcher_foreground.png`) and legacy fallback `ic_launcher.png` / `ic_launcher_round.png` across `mipmap-mdpi` through `mipmap-xxxhdpi` via `scripts/gen-android-icons.ps1`.
-  - [x] Verified `mipmap-anydpi-v26/ic_launcher.xml` and `ic_launcher_round.xml` wire `<background>` and `<foreground>`.
-- [x] **Web / PWA (`public/`):**
-  - [x] Added `public/favicon.png`, `public/icon.png`, and `public/apple-touch-icon.png` and updated `index.html` and `public/manifest.json`.
+### 4. Android Companion Full Parity (`Capacitor 7`)
+- [ ] Migrate entire `src/mobile/` onto `Platter Dynamic 1` tokens, `Cabinet Grotesk` + `Rethink Sans`, `Material Symbols Rounded`, Dynamic Color, and `Icon1` vinyl branding (remove all legacy v1 Crate logos).
+- [ ] Rebuild native 4-tab frosted bottom navigation (**Home** with top-right Settings gear, **Search**, **Library**, **Downloads**) optimized for remote PC digging while away from home.
+- [ ] Enforce **Sane Haptics Policy**: trigger light/medium haptics ONLY on queued download confirm, pull-to-refresh threshold, and destructive confirm. Remove vibration on all regular taps.
 
-### Step 5 — Verify & Ship
-- [ ] Run `pnpm typecheck` and `pnpm build` (must exit `0`).
-- [ ] Run `cargo test` inside `src-tauri` (must pass all tests).
-- [ ] Review `git status` and `git diff` to verify only intended icon/config files changed and no secrets/build artifacts are tracked.
-- [ ] Commit icon system update (and tag/release when requested).
+### 5. Verification & Release (`v2.0.0`)
+- [ ] Run second **Live `Chrome DevTools` Audit** across `900px`, `1280px`, `1920px`, and `390px` to verify zero padding/margin/scrollbar/overflow/icon/haptic regressions.
+- [ ] Verify `pnpm typecheck`, `pnpm build`, `cargo test` in `src-tauri`, and Android Gradle `assembleDebug`.
+- [ ] Bump version to `2.0.0`, update `src/data/changelog.ts`, push & tag `v2.0.0`.
+
+---
+
+## Milestone `v2.1.0` - Customization Depth & Pro Soulseek Phase 1
+- [ ] **Curated Typography Presets** in Settings -> Appearance:
+  - Display presets: `Cabinet Grotesk`, `Bricolage Grotesque`
+  - UI presets (Tier 1): `Rethink Sans` (default), `Clash Grotesk`, `Aspekta`
+  - UI presets (Tier 2 candidates to evaluate): `Uncut Sans`, `BDO Grotesk`, `Overused Grotesk`, `Mona Sans`, `Gantari`, `Readex Pro`, `Archivo`
+- [ ] **Mini Player Customization:** Compact vs. expanded capsule styles, artwork glow intensity, auto-hide/position preferences.
+- [ ] **Browse Peer Shared Folders:** Right-click any peer or search result to browse their shared directory tree cleanly and queue entire albums/discographies.
+- [ ] **Uploads & Share Health Tab (inside Downloads):** Monitor active uploads, peer queues, upload speed caps, and shared folder health.
+- [ ] **Android Live Icon Switching:** Safe `activity-alias` launcher icon switching (`Icon1`-`Icon4`) on Android.
+- [ ] **Settings UX Check:** Re-evaluate full-page Settings after real v2.0 daily use (keep full-page or add optional modal preference).
+
+---
+
+## Milestone `v2.2.0` - Full Soulseek Client Replacement & Library Mastery
+- [ ] **Persistent Auto-Hunt Wishlist:** Background watches for rare/unreleased tracks that automatically grab as soon as a verified lossless peer comes online.
+- [ ] **Optional Soulseek Chat Rooms & Direct Messages:** Opt-in sidebar module (hidden by default so casual users never see chat clutter).
+- [ ] **Full-Library Integrity Scanner (Batch FLAC CRC/MD5 + Corruption Sweep):** 1-click scan across the entire local library to flag corrupted/truncated/fake-lossless files and auto-queue clean replacements (moving bad files safely to `.trash/`).
+- [ ] **Metadata & Cover Polishing Tools:** Safe tag inspection/cleanup, manual compilation grouping overrides, and bulk synced-lyrics (`.lrc`) upgrade workflow.
+
+---
+
+## Milestone `v2.3.0+` - Packaging, Website & Ecosystem
+- [ ] **Windows Package Managers:** Publish & automate official manifests for **`winget`**, **`scoop`**, and **`chocolatey`** (1-command install and upgrade).
+- [ ] **Official Crate Website:** Build & self-host for 0 euros on existing Freebox + Dynu wildcard + Caddy setup (latest downloads, PD1 visual showcase, feature walkthrough, Discord invite).
+- [ ] **Discord Community Polish:** Permanent Discord invite link in `README.md`, website, and Crate's `About & Updates` page; GitHub webhook feeding `#github` and `#releases`.
+- [ ] **Deeper Noctis Synergy:** Improved read-only Noctis paired-album sync, shared cover/lyrics naming standards, and optional local companion hooks.
+- [ ] **Long-Term Exploration:** Signed macOS desktop build (`.dmg` / universal binary) when needed.
+
+---
+
+## Live Audit Log
+
+### Phase 0 Pre-2.0 Live + Static Audit (`http://localhost:5173` — `900x720`, `1280x800`, `1920x1080`, `390x844`)
+
+#### P0 — Structural Shell, Breakpoint & Tape Deck Failures
+- **Scrollbar slides behind sticky titlebar (`src/App.tsx:662-668`, `src/index.css:129-174`)**: Root wrapper uses `min-h-screen` and `<header className="sticky top-0 z-30 h-11">`, so `document.scrollingElement` (`html`/`body`) scrolls the full viewport. The `6px` `::-webkit-scrollbar` runs beside the `44px` titlebar (`clientWidth` drops by `6px` on scrollable routes vs non-scrolling Dig), and `1280x800` Desk measured `1282px` (`+2px` width anomaly). **Fix in v2.0:** Lock root to `h-screen w-screen overflow-hidden flex` and scroll only the inner content pane.
+- **Desktop morphs into `MobileShell` at `< 768px` (`src/App.tsx:1021-1030, 1040`)**: `useShouldUseMobileShell()` returns `isNativeMobile() || window.innerWidth < 768` (`matchMedia('(max-width: 767px)')`). Verified live: `768x720` renders Desktop `<Shell />`; `767x720` rips out Desktop and mounts `<MobileShell />` (`57px` mobile header, `max-w-lg` `512px` body, `58.25px` fixed bottom `<nav>`). `<Shell />` also hides top nav below `640px` (`src/App.tsx:708, 969`). **Fix in v2.0:** Gate `MobileShell` strictly on `Capacitor.isNativePlatform()`.
+- **Tape Deck collapses to `77px` strip & Expand is a no-op (`src/components/TransferDrawer.tsx:746-759, 958`)**: Drawer only sets `max-h-[42vh]` / `max-h-[70vh]` with `flex-auto` body and no explicit height or `min-h`. With 1 job, rendered height is **`77px`** (`40px` header + `37px` row); clicking Expand toggles class to `max-h-[70vh]` while rendered height stays **`77px`**. **Fix in v2.0:** Replace bottom drawer with dedicated full-page `Downloads`.
+- **Duplicate / mismatched Tape Deck icons**: Topbar uses Phosphor `<CassetteTape>` (`src/App.tsx:761`), while Tape Deck header (`src/components/TransferDrawer.tsx:771`), Command Palette (`src/components/CommandPalette.tsx:241`), and Mobile nav (`src/mobile/MobileShell.tsx:456`) use legacy custom SVG `<TransferTapeIcon>`; Desk "Active Hunts" adds a second text-only `Tape Deck (0)` trigger.
+
+#### P1 — DOM Geometry, Height/Radius Drift & Viewport Wrapping
+- **Desktop Top Header (`h=44px`) mixes 3 heights & 3 radii**: Back/Forward `26px` (`rounded-[5px]`), center segmented buttons `24px` (`rounded-[4px]` inside `30px` track), `Search Ctrl K` / `Tape Deck` / `Settings` `28px` (`rounded-[6px]`).
+- **Settings Modal (`src/components/SettingsModal.tsx:460, 1181, 1493`)**: `894x692.75px` panel lacks `role="dialog"` / `aria-modal="true"`, mixes **5 radius scales** (`4px`, `6px`, `8px`, `rounded-lg`, `rounded-xl` `12px`) and **9 control heights** (`24px`–`40px`), and renders tiny **`12x12px`** folder-chip remove buttons (`<X className="h-3 w-3" />`).
+- **Mastering Lab row misalignment (`src/pages/ShelfPage.tsx:990-1005`)**: `Suspect · FLAC 16/44.1` badge (`h=24px`) sits inline with `Certificate` / `Source` / `Replace` (`h=28px`, `4px` height mismatch) with uneven horizontal gaps (`12px` vs `12px` vs `6px`).
+- **Card radius & grid issues**: Desk/Shelf cards use `rounded-[8px]`, while Dig Artists & Artist Detail cards use `rounded-xl` (`12px`). Desk "Recently Added" stays locked at 8 narrow columns (`140px` at `1280px`, `143.75px` at `1920px`), truncating almost every title. Dig/Artist 5-col grids leave lonely 1–2 card orphan rows.
+- **`900x720` orphan wraps**: Desk hero telemetry splits into 3 rows (`Wanted` orphaned on row 2, `Dig New Releases` orphaned on row 3); Shelf Collection toolbar wraps `Rescan Disk` (`120x34px`) alone onto a second row.
+- **Broken artwork & metadata edge cases**: `GET /api/v1/artwork/album/196112?size=320` returns HTTP `404` (`Madvillainy 2`); `My Speakers` Album Detail renders `UNKNOWN` eyebrow; artist casing inconsistent (`Nine Vicious` vs `nine vicious`).
+
+#### P2 — Icons, Fonts, Native Inputs & Legacy Leaks (`src/` + `src/mobile/`)
+- **Icon library migration pending**: **0** `lucide-react` imports, **33 files** on `@phosphor-icons/react`, and **13 files** still importing legacy v1 SVGs from `src/components/icons/CrateIcons.tsx` (`CrateMarkIcon`, `DeskIcon`, `DigIcon`, `ShelfIcon`, `MasteringOscIcon`, `MasterStampIcon`, `TransferTapeIcon`, `RotaryDialIcon`). All must migrate to **Material Symbols Rounded** (keeping only `Icon1`-`Icon4` vinyl assets).
+- **Native `<select>` & `<input type="checkbox">` leaks**: **0** raw `<select>` elements. **4 real native checkbox leaks**: `src/pages/ShelfPage.tsx:797` (`45` native `16x16px` checkboxes in Wanted Queue paired with custom `18x18px` album-header buttons), `src/components/FirstRunWizardModal.tsx:189`, and `src/mobile/MobileSheets.tsx:455, 499` (`Reduce Motion`, `Auto-check updates`).
+- **Fonts & monospace overuse**: App still loads `Instrument Sans` + `IBM Plex Mono` (`src/index.css:73-74`) instead of PD1 `Cabinet Grotesk` + `Clash Grotesk` (`tabular-nums`). `.font-mono-spec` appears in **30 source files** (784 live DOM nodes on Shelf Collection, 110 on Mobile Lab, 85 on Desktop Lab, 54 on Dig, 46 on Album Detail, 27 on Desk) alongside ALL CAPS eyebrows/badges (`NO JOBS IN THIS VIEW`, `CERT`, `ARCHIVE`, `WANTED`).
+
+#### P1/P2 — Android Mobile Audit (`src/mobile/` + `390x844` Live)
+- **Excessive Haptics (103 call sites across 9 files)**: `hapticTap()`/`hapticMedium()` fire on almost every regular tap — bottom tab switches (`MobileShell.tsx:210`), back button (`294`), settings gear (`316, 327`), filter pills, album/artist taps, and sheet dismissals (`MobileDeckTab.tsx` 23 calls, `MobileDeskTab.tsx` 19, `MobileSheets.tsx` 12, `PairingScreen.tsx` 12, `MobileDetailViews.tsx` 11, `MobileShell.tsx` 9, `MobileDigTab.tsx` 8, `MobileShelfTab.tsx` 8, `MobileSheet.tsx` 1). **Fix in v2.0:** Strip all regular-tap haptics; keep light/medium haptics ONLY on download queued confirm, pull-to-refresh threshold, and destructive confirm.
+- **Legacy v1 logo & icons in Mobile**: `CrateMarkIcon` in `MobileShell.tsx:304` & `PairingScreen.tsx:267`; legacy `DeskIcon`, `DigIcon`, `ShelfIcon`, `TransferTapeIcon`, `RotaryDialIcon`, `MasterStampIcon` across `MobileShell.tsx`, `MobileDeskTab.tsx`, `MobileSheets.tsx`.
+- **Live `390x844` geometry & state bugs**:
+  - `MobileDeckTab.tsx:601`: Active filter pill `Active · 0` is `h=28.5px` (`y=74`) vs inactive `30.5px` (`y=73`) due to missing `1px` border; second toolbar mixes `36px` input, `34px` group button, and `24px` `1L`/`2L` toggle.
+  - `MobileDigTab.tsx` & `MobileShelfTab.tsx`: `24px` segmented tabs sit next to `30.5px` (`Playlist`) and `36px` icon buttons (`12px` height mismatch).
+  - `MobileSheets.tsx:324`: Settings modal header shows `"UNPAIRED"` while the card directly below shows green `"PC CONNECTED"`.
+- **Gaps vs. PD1 4-Tab Mobile Spec (`DESIGN_SYSTEM.md` §10)**: Tabs still use legacy labels/icons (`Desk`/`Dig`/`Shelf`/`Deck`) instead of `Home`/`Search`/`Library`/`Downloads`; no `.pd-glass` frosted bottom bar; no Dynamic Color; still on `Instrument Sans` + `IBM Plex Mono` + Phosphor/v1 SVGs instead of `Cabinet Grotesk` + `Clash Grotesk` + `Material Symbols Rounded` + `Icon1`.

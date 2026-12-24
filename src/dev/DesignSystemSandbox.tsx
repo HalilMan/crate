@@ -11,7 +11,7 @@ import {
    Types & Sample Data
    -------------------------------------------------------------------------- */
 
-type UiFontKey = 'clash' | 'aspekta' | 'rethink';
+type UiFontKey = 'rethink' | 'clash' | 'aspekta';
 type ControlSize = 'sm' | 'md' | 'lg';
 
 interface SampleAlbum {
@@ -59,20 +59,20 @@ const SAMPLE_ALBUMS: SampleAlbum[] = [
 ];
 
 const UI_FONTS: Record<UiFontKey, { label: string; stack: string; note: string }> = {
+  rethink: {
+    label: 'Rethink Sans',
+    stack: '"Rethink Sans Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+    note: 'Locked PD1 Default · Friendly humanist clarity',
+  },
   clash: {
     label: 'Clash Grotesk',
     stack: '"Clash Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-    note: 'Locked PD1 Default · Geometric warmth',
+    note: 'Tier 1 Preset · Geometric warmth',
   },
   aspekta: {
     label: 'Aspekta',
     stack: '"Aspekta", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-    note: 'Tier 1 Candidate · Crisp neo-grotesque',
-  },
-  rethink: {
-    label: 'Rethink Sans',
-    stack: '"Rethink Sans Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-    note: 'Tier 1 Candidate · Friendly humanist',
+    note: 'Tier 1 Preset · Crisp neo-grotesque',
   },
 };
 
@@ -356,7 +356,7 @@ function PdInput({
         paddingLeft: '10px',
         paddingRight: '12px',
       }}
-      className="inline-flex items-center gap-2 min-w-[168px] transition-colors focus-within:border-[var(--pd-accent)]"
+      className="pd-input-shell inline-flex items-center gap-2 min-w-[168px] cursor-text"
     >
       <PdIcon name={icon} size={spec.icon - 2} className="text-[var(--pd-ink-3)]" />
       <input
@@ -365,7 +365,7 @@ function PdInput({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         style={{ fontSize: spec.fontSize, color: 'var(--pd-ink-1)' }}
-        className="w-full bg-transparent outline-none placeholder:text-[var(--pd-ink-3)]"
+        className="pd-input-field w-full bg-transparent outline-none placeholder:text-[var(--pd-ink-3)]"
       />
     </label>
   );
@@ -450,10 +450,10 @@ function PdSelect({
                 }}
                 style={{
                   borderRadius: 'var(--r-sm)',
-                  backgroundColor: selected ? 'var(--pd-accent-soft)' : 'transparent',
+                  backgroundColor: selected ? 'var(--pd-accent-soft)' : undefined,
                   color: selected ? 'var(--pd-accent)' : 'var(--pd-ink-1)',
                 }}
-                className="flex items-center justify-between gap-2 px-2.5 h-8 text-[13px] font-medium cursor-pointer hover:bg-[var(--pd-surface-3)] transition-colors text-left"
+                className={`${selected ? '' : 'pd-glass-row'} flex items-center justify-between gap-2 px-2.5 h-8 text-[13px] font-medium cursor-pointer transition-colors text-left`}
               >
                 <span className="inline-flex items-center gap-2">
                   {opt.icon && <PdIcon name={opt.icon} size={17} filled={selected} />}
@@ -486,10 +486,10 @@ function PdSegmented<T extends string>({
       role="tablist"
       style={{
         height: spec.height,
-        borderRadius: 'var(--r-md)',
+        borderRadius: 'var(--r-pill)',
         backgroundColor: 'var(--pd-surface-2)',
         border: '1px solid var(--pd-hairline)',
-        padding: '3px',
+        padding: '4px',
       }}
       className="inline-flex items-center gap-0.5 shrink-0"
     >
@@ -536,31 +536,39 @@ function PdToggle({
       role="switch"
       aria-checked={checked}
       onClick={() => onChange(!checked)}
-      className="inline-flex items-center gap-2 cursor-pointer group"
+      className="inline-flex items-center gap-2 cursor-pointer group shrink-0 rounded-full"
     >
       <span
         style={{
-          width: '42px',
+          position: 'relative',
+          boxSizing: 'border-box',
+          width: '44px',
+          minWidth: '44px',
+          maxWidth: '44px',
           height: '24px',
+          minHeight: '24px',
+          maxHeight: '24px',
           borderRadius: 'var(--r-pill)',
           backgroundColor: checked ? 'var(--pd-accent)' : 'var(--pd-surface-3)',
           border: checked ? '1px solid transparent' : '1px solid var(--pd-hairline-strong)',
-          padding: '2px',
         }}
-        className="inline-flex items-center transition-colors shrink-0"
+        className="inline-block transition-colors shrink-0"
       >
         <span
           style={{
+            position: 'absolute',
+            top: '2px',
+            left: '2px',
             width: '18px',
             height: '18px',
             borderRadius: 'var(--r-pill)',
             backgroundColor: checked ? 'var(--pd-accent-ink)' : 'var(--pd-ink-2)',
-            transform: checked ? 'translateX(18px)' : 'translateX(0px)',
+            transform: checked ? 'translateX(20px)' : 'translateX(0px)',
             transition: 'transform 220ms var(--pd-ease-spring), background-color 160ms ease',
           }}
         />
       </span>
-      {label && <span className="pd-body-sm font-medium text-[var(--pd-ink-1)]">{label}</span>}
+      {label && <span className="pd-body-sm font-medium text-[var(--pd-ink-1)] whitespace-nowrap">{label}</span>}
     </button>
   );
 }
@@ -652,7 +660,7 @@ export default function DesignSystemSandbox() {
   const [theme, setTheme] = useState<PdThemeMode>('dark');
   const [dynamicMode, setDynamicMode] = useState<PdDynamicColorMode>('accent');
   const [selectedAlbumId, setSelectedAlbumId] = useState<string>(SAMPLE_ALBUMS[0].id);
-  const [uiFont, setUiFont] = useState<UiFontKey>('clash');
+  const [uiFont, setUiFont] = useState<UiFontKey>('rethink');
   const [reduceMotion, setReduceMotion] = useState<boolean>(false);
 
   // Interactive demo states
@@ -673,7 +681,6 @@ export default function DesignSystemSandbox() {
   const [studioTelemetry, setStudioTelemetry] = useState(false);
 
   // Mini Player state
-  const [miniVisible, setMiniVisible] = useState(true);
   const [isPlaying, setIsPlaying] = useState(true);
   const [scrubSec, setScrubSec] = useState(142);
   const [volume, setVolume] = useState(78);
@@ -681,7 +688,7 @@ export default function DesignSystemSandbox() {
 
   // Context Menu state + toast feedback
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
-  const [activeMenuIdx, setActiveMenuIdx] = useState(0);
+  const [activeMenuIdx, setActiveMenuIdx] = useState(-1);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   const selectedAlbum = useMemo(
@@ -727,11 +734,11 @@ export default function DesignSystemSandbox() {
         setContextMenu(null);
       } else if (e.key === 'ArrowDown') {
         e.preventDefault();
-        setActiveMenuIdx((i) => (i + 1) % items.length);
+        setActiveMenuIdx((i) => (i < 0 ? 0 : (i + 1) % items.length));
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
-        setActiveMenuIdx((i) => (i - 1 + items.length) % items.length);
-      } else if (e.key === 'Enter') {
+        setActiveMenuIdx((i) => (i <= 0 ? items.length - 1 : i - 1));
+      } else if (e.key === 'Enter' && activeMenuIdx >= 0) {
         e.preventDefault();
         const picked = items[activeMenuIdx];
         if (picked) {
@@ -759,13 +766,21 @@ export default function DesignSystemSandbox() {
     const menuHeight = 250;
     const clampedX = Math.min(e.clientX, window.innerWidth - menuWidth - 12);
     const clampedY = Math.min(e.clientY, window.innerHeight - menuHeight - 12);
-    setActiveMenuIdx(0);
+    setActiveMenuIdx(-1);
     setContextMenu({
       x: Math.max(12, clampedX),
       y: Math.max(12, clampedY),
       subject,
       kind,
     });
+  };
+
+  const stepSampleAlbum = (dir: -1 | 1) => {
+    const idx = SAMPLE_ALBUMS.findIndex((a) => a.id === selectedAlbumId);
+    const next = SAMPLE_ALBUMS[(idx + dir + SAMPLE_ALBUMS.length) % SAMPLE_ALBUMS.length];
+    setSelectedAlbumId(next.id);
+    setScrubSec(0);
+    setIsPlaying(true);
   };
 
   const formatTime = (sec: number) => {
@@ -855,10 +870,10 @@ export default function DesignSystemSandbox() {
           <div
             style={{
               height: 'var(--pd-h-sm)',
-              borderRadius: 'var(--r-md)',
+              borderRadius: 'var(--r-pill)',
               backgroundColor: 'var(--pd-surface-2)',
               border: '1px solid var(--pd-hairline)',
-              padding: '0 6px',
+              padding: '0 8px',
             }}
             className="inline-flex items-center gap-1.5"
             title="Pick sample album cover for Dynamic Color"
@@ -894,19 +909,19 @@ export default function DesignSystemSandbox() {
             value={uiFont}
             onChange={setUiFont}
             options={[
+              { value: 'rethink', label: 'Rethink Sans' },
               { value: 'clash', label: 'Clash Grotesk' },
               { value: 'aspekta', label: 'Aspekta' },
-              { value: 'rethink', label: 'Rethink Sans' },
             ]}
           />
 
           <div
             style={{
               height: 'var(--pd-h-sm)',
-              borderRadius: 'var(--r-md)',
+              borderRadius: 'var(--r-pill)',
               backgroundColor: 'var(--pd-surface-2)',
               border: '1px solid var(--pd-hairline)',
-              padding: '0 10px',
+              padding: '0 10px 0 6px',
             }}
             className="inline-flex items-center"
           >
@@ -933,16 +948,17 @@ export default function DesignSystemSandbox() {
         <div className="max-w-[1220px] mx-auto px-6 py-8 pb-32 flex flex-col gap-10">
           {/* ==============================================================
               SECTION 1: Typography Scale & Live UI Font Comparison
+              Concentric math: inner 8px + pad 8px = 16px card; 16px + pad 12px = 28px outer
               ============================================================== */}
           <section
             style={{
               backgroundColor: 'var(--pd-surface-1)',
-              borderRadius: 'var(--r-xl)',
-              padding: '24px',
+              borderRadius: '28px',
+              padding: '12px',
             }}
-            className="flex flex-col gap-6"
+            className="flex flex-col gap-3"
           >
-            <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="flex flex-wrap items-end justify-between gap-4 px-2 pt-1.5">
               <div>
                 <div className="pd-caption text-[var(--pd-accent)] mb-1">
                   01 · Typography (2 Voices, Zero Monospace in UI)
@@ -956,12 +972,12 @@ export default function DesignSystemSandbox() {
               </PdBadge>
             </div>
 
-            {/* Type Scale Specimen */}
+            {/* Type Scale Specimen (16px radius inside 12px-padded 28px outer) */}
             <div
               style={{
                 backgroundColor: 'var(--pd-surface-2)',
-                borderRadius: 'var(--r-lg)',
-                padding: '20px',
+                borderRadius: '16px',
+                padding: '16px',
               }}
               className="grid grid-cols-1 lg:grid-cols-2 gap-6"
             >
@@ -1013,7 +1029,7 @@ export default function DesignSystemSandbox() {
                         type="button"
                         onClick={() => setUiFont(key)}
                         style={{
-                          borderRadius: 'var(--r-md)',
+                          borderRadius: 'var(--r-sm)',
                           backgroundColor: active ? 'var(--pd-surface-3)' : 'var(--pd-surface-1)',
                           border: active
                             ? '1px solid var(--pd-accent)'
@@ -1065,16 +1081,17 @@ export default function DesignSystemSandbox() {
 
           {/* ==============================================================
               SECTION 2: Material Symbols Rounded Interactive Fill-Morph
+              Concentric math: inner tile 12px + pad 12px = 24px outer
               ============================================================== */}
           <section
             style={{
               backgroundColor: 'var(--pd-surface-1)',
-              borderRadius: 'var(--r-xl)',
-              padding: '24px',
+              borderRadius: '24px',
+              padding: '12px',
             }}
-            className="flex flex-col gap-5"
+            className="flex flex-col gap-3"
           >
-            <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="flex flex-wrap items-end justify-between gap-4 px-2 pt-1.5">
               <div>
                 <div className="pd-caption text-[var(--pd-accent)] mb-1">
                   02 · Iconography (Material Symbols Rounded Variable)
@@ -1126,16 +1143,17 @@ export default function DesignSystemSandbox() {
 
           {/* ==============================================================
               SECTION 3: Locked Control Heights (32 / 38 / 44px) & Primitives
+              Concentric math: inner card 16px + pad 12px = 28px outer
               ============================================================== */}
           <section
             style={{
               backgroundColor: 'var(--pd-surface-1)',
-              borderRadius: 'var(--r-xl)',
-              padding: '24px',
+              borderRadius: '28px',
+              padding: '12px',
             }}
-            className="flex flex-col gap-6"
+            className="flex flex-col gap-3"
           >
-            <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="flex flex-wrap items-end justify-between gap-4 px-2 pt-1.5">
               <div>
                 <div className="pd-caption text-[var(--pd-accent)] mb-1">
                   03 · Locked Primitives &amp; Concentric Geometry
@@ -1165,7 +1183,7 @@ export default function DesignSystemSandbox() {
                   key={sz}
                   style={{
                     backgroundColor: 'var(--pd-surface-2)',
-                    borderRadius: 'var(--r-lg)',
+                    borderRadius: '16px',
                     padding: '16px',
                   }}
                   className="flex flex-col gap-3"
@@ -1313,12 +1331,22 @@ export default function DesignSystemSandbox() {
                   style={{
                     borderRadius: 'var(--r-xl)',
                     background: card.gradient,
+                    backgroundClip: 'padding-box',
                     minHeight: '248px',
                     padding: '20px',
-                    border: '1px solid rgba(255,255,255,0.10)',
                   }}
                   className="pd-highlight-card relative overflow-hidden flex flex-col justify-between text-white cursor-default"
                 >
+                  {/* Razor-clean inner rim overlay (eliminates 1px curved-corner gradient bleed) */}
+                  <div
+                    aria-hidden="true"
+                    style={{
+                      borderRadius: 'inherit',
+                      boxShadow: 'inset 0 0 0 1px rgba(255, 255, 255, 0.12)',
+                    }}
+                    className="pointer-events-none absolute inset-0 z-20"
+                  />
+
                   {/* Decorative vinyl platter glow */}
                   <div
                     aria-hidden="true"
@@ -1334,14 +1362,16 @@ export default function DesignSystemSandbox() {
                     }}
                   />
 
-                  <div className="relative z-10 flex items-center justify-between gap-2">
+                  {/* Top Row: exact 32px height parity between status badge and ••• button */}
+                  <div className="relative z-10 flex items-center justify-between gap-2 h-8">
                     <span
                       style={{
+                        height: '32px',
                         borderRadius: 'var(--r-pill)',
                         backgroundColor: 'rgba(255,255,255,0.14)',
                         backdropFilter: 'blur(12px)',
                       }}
-                      className="pd-micro px-2.5 h-6 inline-flex items-center gap-1.5 text-white"
+                      className="pd-caption px-3 inline-flex items-center gap-1.5 text-white"
                     >
                       <span
                         style={{
@@ -1364,13 +1394,13 @@ export default function DesignSystemSandbox() {
                         borderRadius: 'var(--r-pill)',
                         backgroundColor: 'rgba(0,0,0,0.28)',
                       }}
-                      className="pd-press inline-flex items-center justify-center text-white/85 hover:text-white cursor-pointer"
+                      className="pd-press inline-flex items-center justify-center text-white/85 hover:text-white cursor-pointer shrink-0"
                     >
                       <PdIcon name="more_horiz" size={18} />
                     </button>
                   </div>
 
-                  <div className="relative z-10 flex flex-col gap-3 mt-10">
+                  <div className="relative z-10 flex flex-col gap-3">
                     <div>
                       <h3 className="pd-display-md text-white leading-tight">{card.title}</h3>
                       <p className="pd-caption text-white/75 mt-1">{card.subtitle}</p>
@@ -1400,16 +1430,17 @@ export default function DesignSystemSandbox() {
 
           {/* ==============================================================
               SECTION 5: 3-Layer Audio Telemetry Track Rows
+              Concentric math: row 8px + pad 8px = 16px list; 16px + pad 12px = 28px outer
               ============================================================== */}
           <section
             style={{
               backgroundColor: 'var(--pd-surface-1)',
-              borderRadius: 'var(--r-xl)',
-              padding: '24px',
+              borderRadius: '28px',
+              padding: '12px',
             }}
-            className="flex flex-col gap-4"
+            className="flex flex-col gap-3"
           >
-            <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-4 px-2 pt-1.5">
               <div>
                 <div className="pd-caption text-[var(--pd-accent)] mb-1">
                   05 · 3-Layer Audio Telemetry (Press Shift+I to toggle)
@@ -1425,23 +1456,13 @@ export default function DesignSystemSandbox() {
                   onChange={setStudioTelemetry}
                   label="Studio Telemetry"
                 />
-                {!miniVisible && (
-                  <PdButton
-                    size="sm"
-                    variant="secondary"
-                    icon="music_note"
-                    onClick={() => setMiniVisible(true)}
-                  >
-                    Show Mini Player
-                  </PdButton>
-                )}
               </div>
             </div>
 
             <div
               style={{
                 backgroundColor: 'var(--pd-surface-2)',
-                borderRadius: 'var(--r-lg)',
+                borderRadius: '16px',
                 padding: '8px',
               }}
               className="flex flex-col gap-1"
@@ -1523,51 +1544,61 @@ export default function DesignSystemSandbox() {
 
       {/* ------------------------------------------------------------------
           Floating Frosted Mini Player Capsule (PD1 Spec §7.2)
+          Full Transport Cluster: Previous, Play/Pause, Next, Stop (no × close)
           ------------------------------------------------------------------ */}
-      {miniVisible && (
-        <div className="pointer-events-none fixed inset-x-0 bottom-5 z-30 flex justify-center px-4">
+      <div className="pointer-events-none fixed inset-x-0 bottom-5 z-30 flex justify-center px-4">
+        <div
+          style={{
+            height: '56px',
+            maxWidth: '640px',
+            width: '100%',
+            borderRadius: 'var(--r-pill)',
+            padding: '0 14px 0 9px',
+          }}
+          className="pd-glass pd-pop-in pointer-events-auto flex items-center gap-3"
+        >
+          {/* 38x38 Cover Art */}
           <div
             style={{
-              height: '56px',
-              maxWidth: '580px',
-              width: '100%',
+              width: '38px',
+              height: '38px',
               borderRadius: 'var(--r-pill)',
-              padding: '0 10px 0 9px',
+              background: selectedAlbum.gradient,
+              boxShadow: '0 2px 10px var(--pd-accent-glow)',
             }}
-            className="pd-glass pd-pop-in pointer-events-auto flex items-center gap-3"
+            className="shrink-0 flex items-center justify-center"
           >
-            {/* 38x38 Cover Art */}
             <div
               style={{
-                width: '38px',
-                height: '38px',
-                borderRadius: 'var(--r-pill)',
-                background: selectedAlbum.gradient,
-                boxShadow: '0 2px 10px var(--pd-accent-glow)',
+                width: '10px',
+                height: '10px',
+                borderRadius: '9999px',
+                backgroundColor: 'var(--pd-surface-0)',
               }}
-              className="shrink-0 flex items-center justify-center"
+            />
+          </div>
+
+          {/* Title + Artist */}
+          <div className="min-w-0 w-[124px] shrink-0">
+            <div className="pd-body-sm font-semibold truncate text-[var(--pd-ink-1)] leading-tight">
+              {selectedAlbum.title}
+            </div>
+            <div className="pd-micro text-[var(--pd-ink-2)] truncate leading-tight mt-0.5">
+              {selectedAlbum.artist}
+            </div>
+          </div>
+
+          {/* Full Transport Cluster: Previous, Play/Pause, Next, Stop */}
+          <div className="flex items-center gap-0.5 shrink-0">
+            <button
+              type="button"
+              aria-label="Previous track"
+              onClick={() => stepSampleAlbum(-1)}
+              className="pd-press pd-glass-row inline-flex items-center justify-center w-8 h-8 rounded-full text-[var(--pd-ink-2)] hover:text-[var(--pd-ink-1)] cursor-pointer transition-colors"
             >
-              <div
-                style={{
-                  width: '10px',
-                  height: '10px',
-                  borderRadius: '9999px',
-                  backgroundColor: 'var(--pd-surface-0)',
-                }}
-              />
-            </div>
+              <PdIcon name="skip_previous" size={20} filled />
+            </button>
 
-            {/* Title + Artist */}
-            <div className="min-w-0 w-[132px] shrink-0">
-              <div className="pd-body-sm font-semibold truncate text-[var(--pd-ink-1)] leading-tight">
-                {selectedAlbum.title}
-              </div>
-              <div className="pd-micro text-[var(--pd-ink-2)] truncate leading-tight mt-0.5">
-                {selectedAlbum.artist}
-              </div>
-            </div>
-
-            {/* Play/Pause Primary Pill */}
             <button
               type="button"
               aria-label={isPlaying ? 'Pause' : 'Play'}
@@ -1579,66 +1610,77 @@ export default function DesignSystemSandbox() {
                 backgroundColor: 'var(--pd-accent)',
                 color: 'var(--pd-accent-ink)',
               }}
-              className="pd-press inline-flex items-center justify-center shrink-0 cursor-pointer"
+              className="pd-press inline-flex items-center justify-center mx-0.5 shrink-0 cursor-pointer"
             >
               <PdIcon name={isPlaying ? 'pause' : 'play_arrow'} size={22} filled />
             </button>
 
-            {/* Inline Scrub Bar + Tabular Time */}
-            <div className="flex-1 flex items-center gap-2 min-w-0">
-              <span className="pd-micro pd-tabular text-[var(--pd-ink-2)] w-9 text-right shrink-0">
-                {formatTime(scrubSec)}
-              </span>
-              <input
-                type="range"
-                aria-label="Seek preview"
-                min={0}
-                max={378}
-                value={scrubSec}
-                onChange={(e) => setScrubSec(Number(e.target.value))}
-                className="pd-range flex-1 min-w-[60px]"
-              />
-              <span className="pd-micro pd-tabular text-[var(--pd-ink-3)] w-9 shrink-0">
-                06:18
-              </span>
-            </div>
-
-            {/* Mute + Volume */}
-            <div className="hidden sm:flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                aria-label={muted ? 'Unmute' : 'Mute'}
-                onClick={() => setMuted((m) => !m)}
-                className="pd-press inline-flex items-center justify-center w-7 h-7 rounded-full text-[var(--pd-ink-2)] hover:text-[var(--pd-ink-1)] cursor-pointer"
-              >
-                <PdIcon name={muted || volume === 0 ? 'volume_off' : 'volume_up'} size={18} />
-              </button>
-              <input
-                type="range"
-                aria-label="Volume"
-                min={0}
-                max={100}
-                value={muted ? 0 : volume}
-                onChange={(e) => {
-                  setMuted(false);
-                  setVolume(Number(e.target.value));
-                }}
-                className="pd-range w-14"
-              />
-            </div>
-
-            {/* Close */}
             <button
               type="button"
-              aria-label="Close Mini Player"
-              onClick={() => setMiniVisible(false)}
-              className="pd-press inline-flex items-center justify-center w-7 h-7 rounded-full text-[var(--pd-ink-3)] hover:text-[var(--pd-ink-1)] hover:bg-[var(--pd-surface-3)] cursor-pointer shrink-0"
+              aria-label="Next track"
+              onClick={() => stepSampleAlbum(1)}
+              className="pd-press pd-glass-row inline-flex items-center justify-center w-8 h-8 rounded-full text-[var(--pd-ink-2)] hover:text-[var(--pd-ink-1)] cursor-pointer transition-colors"
             >
-              <PdIcon name="close" size={17} />
+              <PdIcon name="skip_next" size={20} filled />
+            </button>
+
+            <button
+              type="button"
+              aria-label="Stop playback"
+              onClick={() => {
+                setIsPlaying(false);
+                setScrubSec(0);
+              }}
+              className="pd-press pd-glass-row inline-flex items-center justify-center w-8 h-8 rounded-full text-[var(--pd-ink-2)] hover:text-[var(--pd-ink-1)] cursor-pointer transition-colors"
+            >
+              <PdIcon name="stop" size={20} filled />
             </button>
           </div>
+
+          {/* Inline Scrub Bar + Tabular Time */}
+          <div className="flex-1 flex items-center gap-2 min-w-0">
+            <span className="pd-micro pd-tabular text-[var(--pd-ink-2)] w-9 text-right shrink-0">
+              {formatTime(scrubSec)}
+            </span>
+            <input
+              type="range"
+              aria-label="Seek preview"
+              min={0}
+              max={378}
+              value={scrubSec}
+              onChange={(e) => setScrubSec(Number(e.target.value))}
+              className="pd-range flex-1 min-w-[56px]"
+            />
+            <span className="pd-micro pd-tabular text-[var(--pd-ink-3)] w-9 shrink-0">
+              06:18
+            </span>
+          </div>
+
+          {/* Mute + Volume */}
+          <div className="hidden sm:flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              aria-label={muted ? 'Unmute' : 'Mute'}
+              onClick={() => setMuted((m) => !m)}
+              className="pd-press pd-glass-row inline-flex items-center justify-center w-8 h-8 rounded-full text-[var(--pd-ink-2)] hover:text-[var(--pd-ink-1)] cursor-pointer transition-colors"
+            >
+              <PdIcon name={muted || volume === 0 ? 'volume_off' : 'volume_up'} size={18} />
+            </button>
+            <input
+              type="range"
+              aria-label="Volume"
+              min={0}
+              max={100}
+              value={muted ? 0 : volume}
+              onChange={(e) => {
+                setMuted(false);
+                setVolume(Number(e.target.value));
+              }}
+              className="pd-range w-16"
+            />
+          </div>
         </div>
-      )}
+      </div>
 
       {/* ------------------------------------------------------------------
           Frosted Dynamic Context Menu (PD1 Spec §9: r-lg 16px / 8px pad / r-sm 8px)
@@ -1647,6 +1689,7 @@ export default function DesignSystemSandbox() {
         <div
           role="menu"
           onMouseDown={(e) => e.stopPropagation()}
+          onMouseLeave={() => setActiveMenuIdx(-1)}
           style={{
             left: `${contextMenu.x}px`,
             top: `${contextMenu.y}px`,
@@ -1678,7 +1721,7 @@ export default function DesignSystemSandbox() {
                 style={{
                   borderRadius: 'var(--r-sm)',
                   backgroundColor:
-                    activeMenuIdx === idx ? 'var(--pd-surface-3)' : 'transparent',
+                    activeMenuIdx === idx ? 'var(--pd-glass-hover)' : 'transparent',
                   color: item.danger ? 'var(--pd-err)' : 'var(--pd-ink-1)',
                 }}
                 className="flex items-center justify-between gap-2 px-2.5 h-8 text-[13px] font-medium cursor-pointer text-left transition-colors"

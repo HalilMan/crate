@@ -1,4 +1,5 @@
 @import "@fontsource-variable/material-symbols-rounded/full.css";
+@import "@fontsource-variable/rethink-sans";
 
 /* ==========================================================================
    Platter Dynamic 1 (PD1) — Crate 2.0 Design System Tokens & Core Primitives
@@ -9,14 +10,6 @@
   font-family: "Cabinet Grotesk";
   src: url("../assets/fonts/CabinetGrotesk-Variable.woff2") format("woff2");
   font-weight: 100 900;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Clash Grotesk";
-  src: url("../assets/fonts/ClashGrotesk-Variable.woff2") format("woff2");
-  font-weight: 200 700;
   font-style: normal;
   font-display: swap;
 }
@@ -59,11 +52,12 @@
 
   /* Frosted Glass Chrome */
   --pd-glass-border: rgba(255, 255, 255, 0.12);
+  --pd-glass-hover: rgba(255, 255, 255, 0.08);
   --pd-glass-shadow: 0 12px 32px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.08);
 
-  /* Typography */
+  /* Typography (Locked Default: Cabinet Grotesk Display + Rethink Sans UI) */
   --pd-font-display: "Cabinet Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --pd-font-ui: "Clash Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --pd-font-ui: "Rethink Sans Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --pd-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   /* Shape Language — Soft & Sculpted */
@@ -131,6 +125,7 @@
 
   /* Frosted Glass Chrome (Light) */
   --pd-glass-border: rgba(0, 0, 0, 0.08);
+  --pd-glass-hover: rgba(0, 0, 0, 0.06);
   --pd-glass-shadow: 0 12px 32px rgba(20, 20, 22, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.72);
 }
 
@@ -309,10 +304,31 @@
   }
 }
 
-/* Focus ring */
+/* Focus ring — outer rounded ring on input shells, zero inner browser box */
 .pd1-root :focus-visible {
   outline: 2px solid var(--pd-accent);
   outline-offset: 2px;
+}
+
+.pd1-root .pd-input-field:focus,
+.pd1-root .pd-input-field:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+.pd1-root .pd-input-shell {
+  transition:
+    border-color 150ms var(--pd-ease-decel),
+    box-shadow 150ms var(--pd-ease-decel);
+}
+
+.pd1-root .pd-input-shell:focus-within {
+  border-color: var(--pd-accent) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--pd-accent) 28%, transparent);
+}
+
+.pd1-root .pd-glass-row:hover {
+  background-color: var(--pd-glass-hover);
 }
 
 /* Custom sleek scrub/volume slider for PD1 Mini Player */
