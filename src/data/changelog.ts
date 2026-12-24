@@ -13,6 +13,27 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
+    version: '2.0.1',
+    date: 'December 2026',
+    headline: 'Windows Icon Variants Fix & Tooltip Timing Polish',
+    summary:
+      'Fixes corrupted Windows shortcut .ico variants for clean live App Icon switching and adds Notion/Radix-style warm-up and skip-delay cooldown timing to frosted tooltips.',
+    sections: [
+      {
+        category: 'Fixes',
+        items: [
+          'Fixed corrupted Windows shortcut .ico variants so live App Icon switching updates Taskbar, Start Menu, Desktop, Window, and Tray cleanly',
+        ],
+      },
+      {
+        category: 'Design',
+        items: [
+          'Added warm-up (500ms) and instant back-to-back cooldown (400ms) timing to frosted tooltips',
+        ],
+      },
+    ],
+  },
+  {
     version: '2.0.0',
     date: 'December 2026',
     headline: 'Platter Dynamic 1 — Complete Crate 2.0 Redesign',

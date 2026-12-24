@@ -7,7 +7,8 @@ interface ActiveTooltip {
   anchorMode: 'cursor' | 'element';
 }
 
-const SHOW_DELAY_MS = 180;
+const SHOW_DELAY_MS = 500;
+const SKIP_DELAY_WINDOW_MS = 400;
 const EXIT_DURATION_MS = 100;
 const VIEWPORT_PAD = 8;
 const CURSOR_OFFSET_PX = 12;
@@ -65,7 +66,8 @@ function computeElementPosition(
  * - Positions directly near the mouse cursor (+12px offset with viewport clamping) by default
  *   so tall elements like the sidebar resize bar show the tooltip right where the cursor is
  * - Supports optional `data-pd-tooltip-anchor="element"` override for tiny edge buttons
- * - 180ms hover delay; hides immediately on click, scroll, keydown, blur, or mouseleave
+ * - 500ms warm-up hover delay with 400ms skip-delay cooldown (instant 0ms open when switching
+ *   between tooltips back-to-back); hides immediately on click, scroll, keydown, or blur
  */
 export function TooltipHost() {
   const [tip, setTip] = useState<ActiveTooltip | null>(null);
@@ -81,6 +83,8 @@ export function TooltipHost() {
   const showTimerRef = useRef<number | null>(null);
   const hideTimerRef = useRef<number | null>(null);
   const rafRef = useRef<number | null>(null);
+  const isTooltipOpenRef = useRef(false);
+  const lastClosedAtRef = useRef(0);
 
   useEffect(() => {
     if (isNativeMobile()) return;
@@ -100,6 +104,13 @@ export function TooltipHost() {
       }
     };
 
+    const markClosedIfOpen = () => {
+      if (isTooltipOpenRef.current) {
+        isTooltipOpenRef.current = false;
+        lastClosedAtRef.current = performance.now();
+      }
+    };
+
     const hideSmooth = () => {
       if (showTimerRef.current !== null) {
         window.clearTimeout(showTimerRef.current);
@@ -109,6 +120,7 @@ export function TooltipHost() {
         window.cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
       }
+      markClosedIfOpen();
       activeAnchorRef.current = null;
       setVisible(false);
       if (hideTimerRef.current !== null) {
@@ -122,6 +134,7 @@ export function TooltipHost() {
 
     const hideImmediate = () => {
       clearTimers();
+      markClosedIfOpen();
       activeAnchorRef.current = null;
       setVisible(false);
       setTip(null);
@@ -149,13 +162,17 @@ export function TooltipHost() {
     };
 
     const scheduleShow = (match: { el: HTMLElement; text: string }, anchorMode: 'cursor' | 'element') => {
+      const isWarm =
+        isTooltipOpenRef.current ||
+        (lastClosedAtRef.current > 0 &&
+          performance.now() - lastClosedAtRef.current <= SKIP_DELAY_WINDOW_MS);
+
       clearTimers();
       activeAnchorRef.current = match.el;
       activeAnchorModeRef.current = anchorMode;
       setVisible(false);
 
-      showTimerRef.current = window.setTimeout(() => {
-        showTimerRef.current = null;
+      const reveal = () => {
         if (activeAnchorRef.current === match.el && match.el.isConnected) {
           const latest =
             match.el.getAttribute('title')?.trim() ||
@@ -166,10 +183,21 @@ export function TooltipHost() {
             match.el.removeAttribute('title');
           }
           if (latest) {
+            isTooltipOpenRef.current = true;
             setVisible(false);
             setTip({ text: latest, anchor: match.el, anchorMode });
           }
         }
+      };
+
+      if (isWarm) {
+        reveal();
+        return;
+      }
+
+      showTimerRef.current = window.setTimeout(() => {
+        showTimerRef.current = null;
+        reveal();
       }, SHOW_DELAY_MS);
     };
 
@@ -272,6 +300,7 @@ export function TooltipHost() {
   useLayoutEffect(() => {
     if (!tip || !tipRef.current) return;
     if (!tip.anchor.isConnected) {
+      isTooltipOpenRef.current = false;
       setVisible(false);
       setTip(null);
       return;

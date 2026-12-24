@@ -2,7 +2,7 @@
 
 > Repository: `C:\Users\roblo\Documents\PROJEKT CODE\Crate` (`https://github.com/HalilMan/crate`)
 > Design System Spec: `DESIGN_SYSTEM.md` (**Platter Dynamic 1 / PD1**)
-> Shipped Baseline: **`v2.0.0`** (Platter Dynamic 1 full Desktop & Android redesign, Home recommendations & discography discovery, parallelized catalog APIs, Icon1-Icon4 live Windows shortcuts/tray/window picker, Linux tray fix)
+> Shipped Baseline: **`v2.0.1`** (v2.0.0 PD1 redesign + v2.0.1 Windows shortcut ICO variant fix & tooltip warm-up/cooldown polish)
 
 ---
 
