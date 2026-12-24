@@ -13,6 +13,28 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
+    version: '2.0.2',
+    date: 'December 2026',
+    headline: 'Narrow-Width Polish, Readable Artist Follow & Calmer Downloads',
+    summary:
+      'Refines narrow-window toolbars across Library, Wanted, Mastering, and Settings, improves Artist Following readability, and replaces noisy transfer errors with calm, plain-English messages.',
+    sections: [
+      {
+        category: 'Design',
+        items: [
+          'Narrow-width polish across Library (1:1 Rescan icon), Wanted (single clean action row and Collapse icon), Mastering (aligned KPI baseline with formatted counts), and Settings (faded scrollable narrow tab bar with chevrons)',
+          'Moved the Artist Following indicator next to the artist name for better readability on bright artwork',
+        ],
+      },
+      {
+        category: 'Fixes',
+        items: [
+          'Calm, plain-English error and suspect messages in Downloads (amber for suspect, muted summary with collapsible raw Details, compact 2-row toolbar, and unified Approve wording)',
+        ],
+      },
+    ],
+  },
+  {
     version: '2.0.1',
     date: 'December 2026',
     headline: 'Windows Icon Variants Fix & Tooltip Timing Polish',

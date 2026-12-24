@@ -2,7 +2,7 @@
 
 > Repository: `C:\Users\roblo\Documents\PROJEKT CODE\Crate` (`https://github.com/HalilMan/crate`)
 > Design System Spec: `DESIGN_SYSTEM.md` (**Platter Dynamic 1 / PD1**)
-> Shipped Baseline: **`v2.0.1`** (v2.0.0 PD1 redesign + v2.0.1 Windows shortcut ICO variant fix & tooltip warm-up/cooldown polish)
+> Shipped Baseline: **`v2.0.2`** (v2.0.0 PD1 redesign + v2.0.1 Windows ICO & tooltip polish + v2.0.2 narrow-width UI, Artist Follow & calm Downloads polish)
 
 ---
 
