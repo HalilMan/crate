@@ -296,7 +296,7 @@ export function MobileShelfTab({
                     <div className="mt-1.5 flex items-center gap-2">
                       <div className="h-1 flex-1 overflow-hidden rounded-full bg-[var(--pd-surface-3)]">
                         <div
-                          className="h-full rounded-full bg-[var(--pd-accent)]"
+                          className="h-full rounded-full bg-[var(--pd-accent)] transition-[width] duration-200"
                           style={{ width: `${pct}%` }}
                         />
                       </div>

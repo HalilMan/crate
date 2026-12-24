@@ -417,7 +417,7 @@ export function MobileDeckTab({
             <div className="flex items-center gap-2">
               <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--pd-surface-3)]">
                 <div
-                  className="h-full rounded-full bg-[var(--pd-accent)]"
+                  className="h-full rounded-full bg-[var(--pd-accent)] transition-[width] duration-200"
                   style={{ width: `${Math.max(4, pct)}%` }}
                 />
               </div>
@@ -666,15 +666,18 @@ export function MobileDeckTab({
                 >
                   <button
                     type="button"
+                    aria-expanded={!isCollapsed}
                     onClick={() =>
                       setCollapsedAlbums((prev) => ({ ...prev, [key]: !prev[key] }))
                     }
                     className="flex min-w-0 flex-1 items-center gap-2 text-left"
                   >
                     <Icon
-                      name={isCollapsed ? 'chevron_right' : 'expand_more'}
+                      name="expand_more"
                       size={18}
-                      className="shrink-0 text-[var(--pd-ink-2)]"
+                      className={`shrink-0 text-[var(--pd-ink-2)] transition-transform duration-200 ${
+                        isCollapsed ? '-rotate-90' : 'rotate-0'
+                      }`}
                     />
                     {grp.coverUrl && (
                       <img
@@ -742,9 +745,16 @@ export function MobileDeckTab({
                     )}
                   </div>
                 </div>
-                {!isCollapsed && (
-                  <div className="space-y-2 p-2">{grp.items.map(renderJobCard)}</div>
-                )}
+                <div
+                  style={{
+                    transition: 'grid-template-rows var(--pd-dur-decel) var(--pd-ease-decel)',
+                  }}
+                  className={`grid ${isCollapsed ? 'grid-rows-[0fr]' : 'grid-rows-[1fr]'}`}
+                >
+                  <div className="overflow-hidden">
+                    <div className="space-y-2 p-2">{grp.items.map(renderJobCard)}</div>
+                  </div>
+                </div>
               </Card>
             );
           })}

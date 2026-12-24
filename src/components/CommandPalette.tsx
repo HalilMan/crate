@@ -4,7 +4,7 @@ import { api } from '../api/client';
 import { mediaUrl } from '../state/connection';
 import { useDownloadsUiStore } from '../state/downloadsUi';
 import { useUiPrefsStore } from '../state/uiPrefs';
-import { Badge, Button, CoverImage, Icon, IconButton } from '../ui';
+import { Badge, Button, CoverImage, Icon, IconButton, usePresence } from '../ui';
 
 interface PaletteEntry {
   id: string;
@@ -43,6 +43,7 @@ export function CommandPalette({
 
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const { mounted, closing } = usePresence(commandPaletteOpen, 150);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
 
@@ -333,7 +334,7 @@ export function CommandPalette({
     }
   }, [selectedIndex]);
 
-  if (!commandPaletteOpen) return null;
+  if (!mounted) return null;
 
   let lastSection = '';
 
@@ -343,12 +344,16 @@ export function CommandPalette({
       role="dialog"
       aria-modal="true"
       aria-label="Quick Search & Commands"
-      className="pd-backdrop-in fixed inset-0 z-[75] flex items-center justify-center overflow-hidden bg-black/65 p-4 backdrop-blur-sm sm:p-6"
+      className={`${
+        closing ? 'pd-backdrop-out pointer-events-none' : 'pd-backdrop-in'
+      } fixed inset-0 z-[75] flex items-center justify-center overflow-hidden bg-black/65 p-4 backdrop-blur-sm sm:p-6`}
     >
       <div
         onClick={(e) => e.stopPropagation()}
         style={{ borderRadius: 'var(--r-xl)' }}
-        className="pd-glass pd-pop-in flex max-h-[82vh] min-h-0 w-full max-w-2xl flex-col overflow-hidden"
+        className={`pd-glass ${
+          closing ? 'pd-pop-out' : 'pd-pop-in'
+        } flex max-h-[82vh] min-h-0 w-full max-w-2xl flex-col overflow-hidden`}
       >
         <div
           style={{ borderBottom: '1px solid var(--pd-hairline)' }}

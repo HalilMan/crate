@@ -4,6 +4,7 @@ import QRCode from 'qrcode';
 import { api } from '../api/client';
 import { formatSpeed } from '../state/downloadsUi';
 import {
+  CURATED_ACCENT_SWATCHES,
   UI_ZOOM_STEPS,
   useUiPrefsStore,
   type CardSize,
@@ -114,6 +115,8 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
     setReduceMotion,
     dynamicColorMode,
     setDynamicColorMode,
+    accentSwatch,
+    setAccentSwatch,
     studioTelemetry,
     setStudioTelemetry,
     sidebarExpandOnHover,
@@ -446,7 +449,7 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
           })}
         </nav>
 
-        <div className="min-w-0 flex-1 space-y-5">
+        <div key={activeSection} className="pd-view-enter min-w-0 flex-1 space-y-5">
           {/* 1. APPEARANCE */}
           {activeSection === 'appearance' && (
             <>
@@ -478,23 +481,85 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
                     />
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-3 pt-3.5">
-                    <div>
-                      <p className="pd-body-md font-medium text-[var(--pd-ink-1)]">Dynamic Color</p>
-                      <p className="pd-caption text-[var(--pd-ink-2)]">
-                        Harmonize accents or subtly tint surfaces from active album artwork.
-                      </p>
+                  <div className="pt-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <p className="pd-body-md font-medium text-[var(--pd-ink-1)]">Dynamic Color</p>
+                        <p className="pd-caption text-[var(--pd-ink-2)]">
+                          Harmonize accents or subtly tint surfaces from active album artwork.
+                        </p>
+                      </div>
+                      <Segmented<PdDynamicColorMode>
+                        size="md"
+                        value={dynamicColorMode}
+                        onChange={setDynamicColorMode}
+                        options={[
+                          { value: 'off', label: 'Off' },
+                          { value: 'accent', label: 'Accent Only' },
+                          { value: 'full-tint', label: 'Full Tint' },
+                        ]}
+                      />
                     </div>
-                    <Segmented<PdDynamicColorMode>
-                      size="md"
-                      value={dynamicColorMode}
-                      onChange={setDynamicColorMode}
-                      options={[
-                        { value: 'off', label: 'Off' },
-                        { value: 'accent', label: 'Accent Only' },
-                        { value: 'full-tint', label: 'Full Tint' },
-                      ]}
-                    />
+
+                    {/* Curated PD1 Accent Swatches (smoothly revealed when Dynamic Color is Off) */}
+                    <div
+                      style={{
+                        transition: 'grid-template-rows var(--pd-dur-decel) var(--pd-ease-decel)',
+                      }}
+                      className={`grid ${dynamicColorMode === 'off' ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}
+                    >
+                      <div className="overflow-hidden">
+                        <div className="flex flex-wrap items-center justify-between gap-3 pt-4">
+                          <div>
+                            <p className="pd-body-sm font-medium text-[var(--pd-ink-1)]">
+                              Accent Color
+                            </p>
+                            <p className="pd-caption text-[var(--pd-ink-2)]">
+                              Curated PD1 swatches, contrast-clamped for legibility.
+                            </p>
+                          </div>
+                          <div
+                            role="radiogroup"
+                            aria-label="Accent color"
+                            className="flex items-center gap-2.5 py-1"
+                          >
+                            {CURATED_ACCENT_SWATCHES.map((swatch) => {
+                              const selected = accentSwatch === swatch.id;
+                              return (
+                                <button
+                                  key={swatch.id}
+                                  type="button"
+                                  role="radio"
+                                  aria-checked={selected}
+                                  aria-label={swatch.label}
+                                  data-pd-tooltip={swatch.label}
+                                  onClick={() => setAccentSwatch(swatch.id)}
+                                  style={{
+                                    backgroundColor: swatch.hex,
+                                    boxShadow: selected
+                                      ? '0 0 0 2px var(--pd-surface-2), 0 0 0 4px var(--pd-accent)'
+                                      : 'inset 0 0 0 1px rgba(255, 255, 255, 0.18)',
+                                  }}
+                                  className="pd-press flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-white"
+                                >
+                                  <Icon
+                                    name="check"
+                                    size={15}
+                                    filled
+                                    style={{
+                                      opacity: selected ? 1 : 0,
+                                      transform: selected ? 'scale(1)' : 'scale(0.5)',
+                                      transition:
+                                        'opacity 140ms var(--pd-ease-decel), transform 180ms var(--pd-ease-spring)',
+                                    }}
+                                  />
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </Card>
@@ -757,39 +822,46 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
                   </Button>
                 </div>
 
-                {libraryPathDirty && (
-                  <div
-                    style={{
-                      borderRadius: 'var(--r-md)',
-                      backgroundColor: 'var(--pd-surface-3)',
-                    }}
-                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5"
-                  >
-                    <span className="pd-body-sm text-[var(--pd-ink-1)]">
-                      Unsaved library path change
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => setLibraryPath(settings?.library_path ?? '')}
-                      >
-                        Discard
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="primary"
-                        icon="save"
-                        loading={patchMut.isPending}
-                        onClick={() =>
-                          patchMut.mutate({ library_path: libraryPath.trim(), _section: 'library' })
-                        }
-                      >
-                        Save Path
-                      </Button>
+                <div
+                  style={{
+                    transition: 'grid-template-rows var(--pd-dur-decel) var(--pd-ease-decel)',
+                  }}
+                  className={`grid ${libraryPathDirty ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}
+                >
+                  <div className="overflow-hidden">
+                    <div
+                      style={{
+                        borderRadius: 'var(--r-md)',
+                        backgroundColor: 'var(--pd-surface-3)',
+                      }}
+                      className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5"
+                    >
+                      <span className="pd-body-sm text-[var(--pd-ink-1)]">
+                        Unsaved library path change
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setLibraryPath(settings?.library_path ?? '')}
+                        >
+                          Discard
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          icon="save"
+                          loading={patchMut.isPending}
+                          onClick={() =>
+                            patchMut.mutate({ library_path: libraryPath.trim(), _section: 'library' })
+                          }
+                        >
+                          Save Path
+                        </Button>
+                      </div>
                     </div>
                   </div>
-                )}
+                </div>
               </Card>
 
               <Card radius="xl" padding="lg" className="space-y-4">
@@ -1011,48 +1083,55 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
                   </div>
                 </div>
 
-                {soulseekCredsDirty && (
-                  <div
-                    style={{
-                      borderRadius: 'var(--r-md)',
-                      backgroundColor: 'var(--pd-surface-3)',
-                    }}
-                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5"
-                  >
-                    <span className="pd-body-sm text-[var(--pd-ink-1)]">
-                      Unsaved Soulseek connection changes
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => {
-                          setUsername(settings?.soulseek_username ?? '');
-                          setPassword('');
-                          setListenPort(settings?.listen_port ?? 50300);
-                        }}
-                      >
-                        Discard
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="primary"
-                        icon="save"
-                        loading={patchMut.isPending}
-                        onClick={() =>
-                          patchMut.mutate({
-                            soulseek_username: username.trim(),
-                            ...(password ? { soulseek_password: password } : {}),
-                            listen_port: listenPort,
-                            _section: 'downloads',
-                          })
-                        }
-                      >
-                        Save &amp; Reconnect
-                      </Button>
+                <div
+                  style={{
+                    transition: 'grid-template-rows var(--pd-dur-decel) var(--pd-ease-decel)',
+                  }}
+                  className={`grid ${soulseekCredsDirty ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}
+                >
+                  <div className="overflow-hidden">
+                    <div
+                      style={{
+                        borderRadius: 'var(--r-md)',
+                        backgroundColor: 'var(--pd-surface-3)',
+                      }}
+                      className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5"
+                    >
+                      <span className="pd-body-sm text-[var(--pd-ink-1)]">
+                        Unsaved Soulseek connection changes
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            setUsername(settings?.soulseek_username ?? '');
+                            setPassword('');
+                            setListenPort(settings?.listen_port ?? 50300);
+                          }}
+                        >
+                          Discard
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          icon="save"
+                          loading={patchMut.isPending}
+                          onClick={() =>
+                            patchMut.mutate({
+                              soulseek_username: username.trim(),
+                              ...(password ? { soulseek_password: password } : {}),
+                              listen_port: listenPort,
+                              _section: 'downloads',
+                            })
+                          }
+                        >
+                          Save &amp; Reconnect
+                        </Button>
+                      </div>
                     </div>
                   </div>
-                )}
+                </div>
 
                 <div className="pt-1">
                   <ToggleRow
@@ -1154,44 +1233,51 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
                     ))}
                   </div>
 
-                  {filenameDirty && (
-                    <div
-                      style={{
-                        borderRadius: 'var(--r-md)',
-                        backgroundColor: 'var(--pd-surface-3)',
-                      }}
-                      className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5"
-                    >
-                      <span className="pd-body-sm text-[var(--pd-ink-1)]">
-                        Unsaved filename template
-                      </span>
-                      <div className="flex items-center gap-2">
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() =>
-                            setFilenameTemplate(settings?.filename_template || '{track} - {title}')
-                          }
-                        >
-                          Discard
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="primary"
-                          icon="save"
-                          loading={patchMut.isPending}
-                          onClick={() =>
-                            patchMut.mutate({
-                              filename_template: filenameTemplate.trim() || '{track} - {title}',
-                              _section: 'downloads',
-                            })
-                          }
-                        >
-                          Save Template
-                        </Button>
+                  <div
+                    style={{
+                      transition: 'grid-template-rows var(--pd-dur-decel) var(--pd-ease-decel)',
+                    }}
+                    className={`grid ${filenameDirty ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}
+                  >
+                    <div className="overflow-hidden">
+                      <div
+                        style={{
+                          borderRadius: 'var(--r-md)',
+                          backgroundColor: 'var(--pd-surface-3)',
+                        }}
+                        className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5"
+                      >
+                        <span className="pd-body-sm text-[var(--pd-ink-1)]">
+                          Unsaved filename template
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() =>
+                              setFilenameTemplate(settings?.filename_template || '{track} - {title}')
+                            }
+                          >
+                            Discard
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            icon="save"
+                            loading={patchMut.isPending}
+                            onClick={() =>
+                              patchMut.mutate({
+                                filename_template: filenameTemplate.trim() || '{track} - {title}',
+                                _section: 'downloads',
+                              })
+                            }
+                          >
+                            Save Template
+                          </Button>
+                        </div>
                       </div>
                     </div>
-                  )}
+                  </div>
                 </div>
               </Card>
 
@@ -1365,42 +1451,49 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
                   onChange={(e) => setRemotePublicUrl(e.target.value)}
                   placeholder="https://crate.yourdomain.com"
                 />
-                {remoteUrlDirty && (
-                  <div
-                    style={{
-                      borderRadius: 'var(--r-md)',
-                      backgroundColor: 'var(--pd-surface-3)',
-                    }}
-                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5"
-                  >
-                    <span className="pd-body-sm text-[var(--pd-ink-1)]">
-                      Unsaved public URL
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => setRemotePublicUrl(settings?.remote_public_url ?? '')}
-                      >
-                        Discard
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="primary"
-                        icon="save"
-                        loading={patchMut.isPending}
-                        onClick={() =>
-                          patchMut.mutate({
-                            remote_public_url: remotePublicUrl.trim(),
-                            _section: 'remote',
-                          })
-                        }
-                      >
-                        Save URL
-                      </Button>
+                <div
+                  style={{
+                    transition: 'grid-template-rows var(--pd-dur-decel) var(--pd-ease-decel)',
+                  }}
+                  className={`grid ${remoteUrlDirty ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}
+                >
+                  <div className="overflow-hidden">
+                    <div
+                      style={{
+                        borderRadius: 'var(--r-md)',
+                        backgroundColor: 'var(--pd-surface-3)',
+                      }}
+                      className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5"
+                    >
+                      <span className="pd-body-sm text-[var(--pd-ink-1)]">
+                        Unsaved public URL
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setRemotePublicUrl(settings?.remote_public_url ?? '')}
+                        >
+                          Discard
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          icon="save"
+                          loading={patchMut.isPending}
+                          onClick={() =>
+                            patchMut.mutate({
+                              remote_public_url: remotePublicUrl.trim(),
+                              _section: 'remote',
+                            })
+                          }
+                        >
+                          Save URL
+                        </Button>
+                      </div>
                     </div>
                   </div>
-                )}
+                </div>
               </div>
 
               {pairing && (

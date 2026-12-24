@@ -30,6 +30,14 @@ export function FirstRunWizardModal() {
   const [forensicsMode, setForensicsMode] = useState<'smart' | 'strict'>('smart');
   const [fetchLyrics, setFetchLyrics] = useState(true);
   const [remoteUrl, setRemoteUrl] = useState('');
+  const [showRemoteUrl, setShowRemoteUrl] = useState(false);
+
+  const pickFolderMut = useMutation({
+    mutationFn: api.pickLibraryFolder,
+    onSuccess: (res) => {
+      if (res.path) setLibraryPath(res.path);
+    },
+  });
 
   useEffect(() => {
     if (!settings) return;
@@ -139,7 +147,7 @@ export function FirstRunWizardModal() {
         </div>
       }
     >
-      <div className="space-y-5">
+      <div key={step} className="pd-view-enter space-y-5">
         {step === 1 && (
           <div className="space-y-4">
             <div className="flex items-center gap-2.5 text-[var(--pd-ink-1)]">
@@ -149,13 +157,24 @@ export function FirstRunWizardModal() {
             <p className="pd-body-sm text-[var(--pd-ink-2)]">
               Crate scans this folder read-only to index albums, track audio quality, and file new verified downloads into clean Artist / Album subfolders.
             </p>
-            <Input
-              size="md"
-              value={libraryPath}
-              onChange={(e) => setLibraryPath(e.target.value)}
-              placeholder="C:\Users\you\Music"
-              className="font-mono text-[13px]"
-            />
+            <div className="flex items-center gap-2">
+              <Input
+                size="md"
+                value={libraryPath}
+                onChange={(e) => setLibraryPath(e.target.value)}
+                placeholder="C:\Users\you\Music"
+                className="min-w-0 flex-1 font-mono text-[13px]"
+              />
+              <Button
+                size="md"
+                variant="secondary"
+                icon="folder_open"
+                loading={pickFolderMut.isPending}
+                onClick={() => pickFolderMut.mutate()}
+              >
+                Browse
+              </Button>
+            </div>
           </div>
         )}
 
@@ -222,17 +241,59 @@ export function FirstRunWizardModal() {
           <div className="space-y-4">
             <div className="flex items-center gap-2.5 text-[var(--pd-ink-1)]">
               <Icon name="smartphone" size={20} className="text-[var(--pd-ok)]" />
-              <p className="pd-body-md font-semibold">3. Phone Companion via Caddy (Optional)</p>
+              <p className="pd-body-md font-semibold">3. Ready to Dig</p>
             </div>
             <p className="pd-body-sm text-[var(--pd-ink-2)]">
-              Enter your public Caddy URL if you want to control Crate from the Android APK away from home. You can also configure this and scan the pairing QR anytime in Settings → Phone &amp; Remote.
+              Your library and Soulseek settings are ready. You can pair the Android companion app anytime later in Settings → Phone &amp; Remote.
             </p>
-            <Input
-              size="md"
-              value={remoteUrl}
-              onChange={(e) => setRemoteUrl(e.target.value)}
-              placeholder="https://crate.yourdomain.com (leave empty to skip)"
-            />
+            <Card radius="lg" padding="none" surface="surface-1" className="overflow-hidden">
+              <button
+                type="button"
+                aria-expanded={showRemoteUrl || remoteUrl.trim().length > 0}
+                onClick={() => setShowRemoteUrl((v) => !v)}
+                className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-[var(--pd-surface-2)]"
+              >
+                <div className="min-w-0">
+                  <p className="pd-body-sm font-semibold text-[var(--pd-ink-1)]">
+                    Configure Caddy URL now (Optional)
+                  </p>
+                  <p className="pd-caption text-[var(--pd-ink-3)]">
+                    Only needed if you want remote Android access away from home.
+                  </p>
+                </div>
+                <Icon
+                  name="expand_more"
+                  size={20}
+                  className={`shrink-0 text-[var(--pd-ink-2)] transition-transform duration-200 ${
+                    showRemoteUrl || remoteUrl.trim().length > 0 ? 'rotate-180' : 'rotate-0'
+                  }`}
+                />
+              </button>
+              <div
+                style={{
+                  transition: 'grid-template-rows var(--pd-dur-decel) var(--pd-ease-decel)',
+                }}
+                className={`grid ${
+                  showRemoteUrl || remoteUrl.trim().length > 0
+                    ? 'grid-rows-[1fr]'
+                    : 'grid-rows-[0fr]'
+                }`}
+              >
+                <div className="overflow-hidden">
+                  <div
+                    style={{ borderTop: '1px solid var(--pd-hairline)' }}
+                    className="px-4 py-3"
+                  >
+                    <Input
+                      size="md"
+                      value={remoteUrl}
+                      onChange={(e) => setRemoteUrl(e.target.value)}
+                      placeholder="https://crate.yourdomain.com (leave empty to skip)"
+                    />
+                  </div>
+                </div>
+              </div>
+            </Card>
           </div>
         )}
       </div>

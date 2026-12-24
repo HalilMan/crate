@@ -1012,6 +1012,9 @@ function Shell() {
                     )
                   }
                   onOpenLocalAlbum={(id) => pushView({ tab: 'album_local', id })}
+                  onOpenCatalogAlbum={(provider, id, localAlbumId) =>
+                    pushView({ tab: 'album_catalog', provider, id, localAlbumId })
+                  }
                   onOpenLocalArtist={(id) => pushView({ tab: 'artist_local', id })}
                 />
               )}

@@ -777,6 +777,7 @@ export function DownloadsPage() {
       )}
 
       {/* Main Downloads List */}
+      <div key={filter} className="pd-view-enter">
       {visibleJobs.length === 0 ? (
         <Card radius="xl" padding="lg">
           <EmptyState
@@ -796,21 +797,21 @@ export function DownloadsPage() {
             const pct = Math.round(grp.avgProgress * 100);
             return (
               <Card key={key} radius="xl" padding="none" className="overflow-hidden">
-                <div
-                  style={{ borderBottom: isCollapsed ? undefined : '1px solid var(--pd-hairline)' }}
-                  className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5"
-                >
+                <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
                   <button
                     type="button"
+                    aria-expanded={!isCollapsed}
                     onClick={() =>
                       setCollapsedAlbums((prev) => ({ ...prev, [key]: !prev[key] }))
                     }
                     className="flex min-w-0 flex-1 items-center gap-3 text-left cursor-pointer"
                   >
                     <Icon
-                      name={isCollapsed ? 'chevron_right' : 'expand_more'}
+                      name="expand_more"
                       size={20}
-                      className="shrink-0 text-[var(--pd-ink-3)]"
+                      className={`shrink-0 text-[var(--pd-ink-3)] transition-transform duration-200 ${
+                        isCollapsed ? '-rotate-90' : 'rotate-0'
+                      }`}
                     />
                     <CoverImage
                       src={grp.coverUrl}
@@ -897,11 +898,21 @@ export function DownloadsPage() {
                       ))}
                   </div>
                 </div>
-                {!isCollapsed && (
-                  <div className="divide-y divide-[var(--pd-hairline)]">
-                    {grp.items.map(renderJobRow)}
+                <div
+                  style={{
+                    transition: 'grid-template-rows var(--pd-dur-decel) var(--pd-ease-decel)',
+                  }}
+                  className={`grid ${isCollapsed ? 'grid-rows-[0fr]' : 'grid-rows-[1fr]'}`}
+                >
+                  <div className="overflow-hidden">
+                    <div
+                      style={{ borderTop: '1px solid var(--pd-hairline)' }}
+                      className="divide-y divide-[var(--pd-hairline)]"
+                    >
+                      {grp.items.map(renderJobRow)}
+                    </div>
                   </div>
-                )}
+                </div>
               </Card>
             );
           })}
@@ -913,6 +924,7 @@ export function DownloadsPage() {
           </div>
         </Card>
       )}
+      </div>
 
       <ConfirmModal
         open={confirmAction !== null}

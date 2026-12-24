@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes } from 'react';
+import { useRef, type ButtonHTMLAttributes } from 'react';
 import { Icon } from './Icon';
 
 export interface CheckboxProps
@@ -26,6 +26,10 @@ export function Checkbox({
   ...rest
 }: CheckboxProps) {
   const isActive = checked || indeterminate;
+  const lastIconRef = useRef<'check' | 'remove'>('check');
+  if (isActive) {
+    lastIconRef.current = indeterminate ? 'remove' : 'check';
+  }
 
   return (
     <button
@@ -64,9 +68,17 @@ export function Checkbox({
         }}
         className="flex shrink-0 items-center justify-center"
       >
-        {isActive && (
-          <Icon name={indeterminate ? 'remove' : 'check'} size={14} filled />
-        )}
+        <Icon
+          name={lastIconRef.current}
+          size={14}
+          filled
+          style={{
+            opacity: isActive ? 1 : 0,
+            transform: isActive ? 'scale(1)' : 'scale(0.5)',
+            transition:
+              'opacity 140ms var(--pd-ease-decel), transform 180ms var(--pd-ease-spring)',
+          }}
+        />
       </span>
       {label && (
         <span className="pd-body-sm font-medium text-[var(--pd-ink-1)] whitespace-nowrap">

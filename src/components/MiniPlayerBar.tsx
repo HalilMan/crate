@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { useAmbientArtworkColor } from '../lib/artworkColor';
 import { mediaUrl } from '../state/connection';
 import { useUiPrefsStore } from '../state/uiPrefs';
-import { CoverImage, Icon, Slider, copyTextWithToast, openCrateContextMenu } from '../ui';
+import { CoverImage, Icon, Slider, copyTextWithToast, openCrateContextMenu, usePresence } from '../ui';
 
 const VOLUME_STORAGE_KEY = 'crate.player.volume.v1';
 
@@ -176,6 +176,7 @@ export function MiniPlayerBar({
 } = {}) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const volumeZoneRef = useRef<HTMLDivElement | null>(null);
+  const lastTrackRef = useRef<PlayerTrack | null>(null);
   const {
     current,
     queue,
@@ -195,18 +196,24 @@ export function MiniPlayerBar({
     stop,
   } = usePlayerStore();
 
-  const resolvedCover = mediaUrl(current?.coverUrl);
-  const ambientRgb = useAmbientArtworkColor(resolvedCover);
+  if (current) {
+    lastTrackRef.current = current;
+  }
+  const { mounted, closing } = usePresence(Boolean(current), 180);
+  const displayTrack = current ?? lastTrackRef.current;
+
+  const resolvedCover = mediaUrl(displayTrack?.coverUrl);
+  const ambientRgb = useAmbientArtworkColor(mediaUrl(current?.coverUrl));
 
   // Feed Dynamic Color seed from active playing artwork
   useEffect(() => {
     const setSeed = useUiPrefsStore.getState().setDynamicColorSeed;
     if (!current) {
-      setSeed(null);
+      setSeed(null, 'playing');
       return;
     }
     const hex = rgbTripletToHex(ambientRgb);
-    if (hex) setSeed(hex);
+    if (hex) setSeed(hex, 'playing');
   }, [current, ambientRgb]);
 
   useEffect(() => {
@@ -218,7 +225,11 @@ export function MiniPlayerBar({
 
   useEffect(() => {
     const audio = audioRef.current;
-    if (!audio || !current) return;
+    if (!audio) return;
+    if (!current) {
+      audio.pause();
+      return;
+    }
     const resolved = mediaUrl(current.srcUrl) ?? current.srcUrl;
     if (audio.src !== new URL(resolved, window.location.origin).href) {
       audio.src = resolved;
@@ -245,10 +256,22 @@ export function MiniPlayerBar({
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
-  }, [current]);
+  }, [mounted]);
 
-  if (!current) {
-    return <audio ref={audioRef} className="hidden" />;
+  const audioEl = (
+    <audio
+      ref={audioRef}
+      className="hidden"
+      onTimeUpdate={(e) => setProgress(e.currentTarget.currentTime, e.currentTarget.duration || 0)}
+      onEnded={() => {
+        if (queue.length > 1 && queueIndex >= 0 && queueIndex < queue.length - 1) nextTrack();
+        else setPlaying(false);
+      }}
+    />
+  );
+
+  if (!mounted || !displayTrack) {
+    return audioEl;
   }
 
   const effectiveVol = muted ? 0 : volume;
@@ -277,21 +300,16 @@ export function MiniPlayerBar({
   if (compact) {
     return (
       <div className="pointer-events-none fixed inset-x-3 bottom-[calc(64px+env(safe-area-inset-bottom,0px))] z-30 flex justify-center">
-        <audio
-          ref={audioRef}
-          onTimeUpdate={(e) => setProgress(e.currentTarget.currentTime, e.currentTarget.duration || 0)}
-          onEnded={() => {
-            if (hasNext) nextTrack();
-            else setPlaying(false);
-          }}
-        />
+        {audioEl}
         <div
           style={{
             height: '56px',
             borderRadius: 'var(--r-pill)',
             padding: '0 10px 0 9px',
           }}
-          className="pd-glass pd-pop-in pointer-events-auto relative flex w-full max-w-lg items-center gap-2.5 overflow-hidden"
+          className={`pd-glass ${
+            closing ? 'pd-mini-out pointer-events-none' : 'pd-pop-in pointer-events-auto'
+          } relative flex w-full max-w-lg items-center gap-2.5 overflow-hidden`}
         >
           <div
             style={{
@@ -304,7 +322,7 @@ export function MiniPlayerBar({
           >
             <CoverImage
               src={resolvedCover}
-              alt={current.title}
+              alt={displayTrack.title}
               radius="pill"
               loading="eager"
               fallbackIconName="album"
@@ -315,10 +333,10 @@ export function MiniPlayerBar({
 
           <div className="min-w-0 flex-1">
             <p className="pd-body-sm font-semibold truncate leading-tight text-[var(--pd-ink-1)]">
-              {current.title}
+              {displayTrack.title}
             </p>
             <p className="pd-micro truncate leading-tight text-[var(--pd-ink-2)] mt-0.5">
-              {current.artist}
+              {displayTrack.artist}
             </p>
           </div>
 
@@ -361,7 +379,7 @@ export function MiniPlayerBar({
           <div className="pointer-events-none absolute inset-x-5 bottom-0 h-[2px] overflow-hidden rounded-full bg-[var(--pd-hairline)]">
             <div
               style={{ width: `${progressPct}%`, backgroundColor: 'var(--pd-accent)' }}
-              className="h-full transition-[width] duration-150"
+              className="h-full transition-[width] duration-200"
             />
           </div>
         </div>
@@ -371,14 +389,7 @@ export function MiniPlayerBar({
 
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-5 z-30 flex justify-center">
-      <audio
-        ref={audioRef}
-        onTimeUpdate={(e) => setProgress(e.currentTarget.currentTime, e.currentTarget.duration || 0)}
-        onEnded={() => {
-          if (hasNext) nextTrack();
-          else setPlaying(false);
-        }}
-      />
+      {audioEl}
 
       <div
         style={{
@@ -388,13 +399,18 @@ export function MiniPlayerBar({
           borderRadius: 'var(--r-pill)',
           padding: '0 10px 0 9px',
         }}
-        className="pd-glass pd-pop-in pointer-events-auto flex items-center gap-3"
+        className={`pd-glass ${
+          closing ? 'pd-mini-out pointer-events-none' : 'pd-pop-in pointer-events-auto'
+        } flex items-center gap-3`}
       >
         {/* 38x38 Cover Art (rounded-8px --r-sm) + Clickable Title/Artist */}
         <div
           onClick={() => {
-            if (onOpenAlbum && (current.localAlbumId || (current.catalogProvider && current.catalogId))) {
-              onOpenAlbum(current);
+            if (
+              onOpenAlbum &&
+              (displayTrack.localAlbumId || (displayTrack.catalogProvider && displayTrack.catalogId))
+            ) {
+              onOpenAlbum(displayTrack);
             }
           }}
           onContextMenu={(e) =>
@@ -402,12 +418,12 @@ export function MiniPlayerBar({
               e,
               [
                 ...(onOpenAlbum &&
-                (current.localAlbumId || (current.catalogProvider && current.catalogId))
+                (displayTrack.localAlbumId || (displayTrack.catalogProvider && displayTrack.catalogId))
                   ? [
                       {
                         label: 'Open Album',
                         icon: 'album',
-                        onSelect: () => onOpenAlbum(current),
+                        onSelect: () => onOpenAlbum(displayTrack),
                       },
                       { type: 'separator' as const },
                     ]
@@ -416,28 +432,33 @@ export function MiniPlayerBar({
                   label: 'Copy Track & Artist',
                   icon: 'content_copy',
                   onSelect: () =>
-                    void copyTextWithToast(`${current.artist} — ${current.title}`, 'Copied track'),
+                    void copyTextWithToast(
+                      `${displayTrack.artist} — ${displayTrack.title}`,
+                      'Copied track',
+                    ),
                 },
-                ...(current.album
+                ...(displayTrack.album
                   ? [
                       {
                         label: 'Copy Album Title',
                         icon: 'album',
-                        onSelect: () => void copyTextWithToast(current.album!, 'Copied album'),
+                        onSelect: () => void copyTextWithToast(displayTrack.album!, 'Copied album'),
                       },
                     ]
                   : []),
               ],
-              current.title,
+              displayTrack.title,
             )
           }
           data-pd-tooltip={
-            onOpenAlbum && (current.localAlbumId || (current.catalogProvider && current.catalogId))
-              ? `Open ${current.album || 'album'}`
+            onOpenAlbum &&
+            (displayTrack.localAlbumId || (displayTrack.catalogProvider && displayTrack.catalogId))
+              ? `Open ${displayTrack.album || 'album'}`
               : undefined
           }
           className={`flex min-w-0 w-[186px] shrink-0 items-center gap-2.5 ${
-            onOpenAlbum && (current.localAlbumId || (current.catalogProvider && current.catalogId))
+            onOpenAlbum &&
+            (displayTrack.localAlbumId || (displayTrack.catalogProvider && displayTrack.catalogId))
               ? 'group/track cursor-pointer'
               : ''
           }`}
@@ -453,7 +474,7 @@ export function MiniPlayerBar({
           >
             <CoverImage
               src={resolvedCover}
-              alt={current.title}
+              alt={displayTrack.title}
               radius="pill"
               loading="eager"
               fallbackIconName="album"
@@ -465,9 +486,9 @@ export function MiniPlayerBar({
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
               <p className="selectable pd-body-sm font-semibold truncate leading-tight text-[var(--pd-ink-1)] group-hover/track:underline">
-                {current.title}
+                {displayTrack.title}
               </p>
-              {current.isPreview && (
+              {displayTrack.isPreview && (
                 <span
                   style={{
                     borderRadius: 'var(--r-pill)',
@@ -481,7 +502,7 @@ export function MiniPlayerBar({
               )}
             </div>
             <p className="pd-micro truncate leading-tight text-[var(--pd-ink-2)] mt-0.5">
-              {current.artist}
+              {displayTrack.artist}
             </p>
           </div>
         </div>

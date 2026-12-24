@@ -2,6 +2,15 @@ import { useEffect, useState } from 'react';
 
 const colorCache = new Map<string, string>();
 
+/** Convert an `"r, g, b"` triplet from `useAmbientArtworkColor` to `#RRGGBB`. */
+export function rgbTripletToHex(rgb: string | null): string | null {
+  if (!rgb) return null;
+  const parts = rgb.split(',').map((p) => Number.parseInt(p.trim(), 10));
+  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return null;
+  const toHex = (n: number) => Math.max(0, Math.min(255, n)).toString(16).padStart(2, '0');
+  return `#${toHex(parts[0])}${toHex(parts[1])}${toHex(parts[2])}`.toUpperCase();
+}
+
 /**
  * Extracts a muted, warm-hi-fi dominant accent "r, g, b" from cover art via a tiny offscreen canvas.
  * Falls back safely to null when cross-origin or unsupported.

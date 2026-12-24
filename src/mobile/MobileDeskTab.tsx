@@ -318,7 +318,7 @@ export function MobileDeskTab({
           </p>
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--pd-surface-3)]">
             <div
-              className="h-full rounded-full bg-[var(--pd-accent)] transition-all duration-150"
+              className="h-full rounded-full bg-[var(--pd-accent)] transition-[width] duration-200"
               style={{ width: `${Math.max(8, Math.round(activeJobs[0].progress * 100))}%` }}
             />
           </div>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { IconButton } from '../ui';
+import { IconButton, usePresence } from '../ui';
 
 export function MobileSheet({
   open,
@@ -14,6 +14,7 @@ export function MobileSheet({
   subtitle?: string;
   children: ReactNode;
 }) {
+  const { mounted, closing } = usePresence(open, 180);
   const [dragY, setDragY] = useState(0);
   const [dragging, setDragging] = useState(false);
   const touchRef = useRef<{ startY: number; startTime: number } | null>(null);
@@ -32,7 +33,7 @@ export function MobileSheet({
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!mounted) return null;
 
   const handleTouchStart = (e: React.TouchEvent) => {
     const y = e.touches[0]?.clientY ?? 0;
@@ -71,7 +72,9 @@ export function MobileSheet({
       aria-label={title}
       onClick={onClose}
       style={{ backgroundColor: `rgba(0, 0, 0, ${backdropAlpha.toFixed(2)})` }}
-      className="fixed inset-0 z-[80] flex items-end justify-center backdrop-blur-sm"
+      className={`fixed inset-0 z-[80] flex items-end justify-center backdrop-blur-sm ${
+        closing ? 'pd-backdrop-out pointer-events-none' : 'pd-backdrop-in'
+      }`}
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -81,7 +84,9 @@ export function MobileSheet({
           transform: dragY !== 0 ? `translateY(${dragY.toFixed(1)}px)` : undefined,
           transition: dragging ? 'none' : 'transform 220ms cubic-bezier(0.2, 0.9, 0.2, 1)',
         }}
-        className="pd-glass flex max-h-[88dvh] w-full max-w-lg flex-col overflow-hidden safe-bottom"
+        className={`pd-glass ${
+          closing ? 'pd-sheet-out-bottom' : dragY === 0 && !dragging ? 'pd-sheet-in-bottom' : ''
+        } flex max-h-[88dvh] w-full max-w-lg flex-col overflow-hidden safe-bottom`}
       >
         <div
           onTouchStart={handleTouchStart}

@@ -1,10 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
 import { InlineAlbumAction, InlineTrackAction } from '../components/InlineDownloadControl';
 import { useCertificateModalStore } from '../components/MasteringCertificateModal';
 import { usePlayerStore, type PlayerTrack } from '../components/MiniPlayerBar';
-import { useAmbientArtworkColor } from '../lib/artworkColor';
+import { rgbTripletToHex, useAmbientArtworkColor } from '../lib/artworkColor';
 import { isNativeMobile, mediaUrl } from '../state/connection';
 import {
   albumOptimisticKey,
@@ -200,6 +200,16 @@ export function AlbumDetailPage({
   const ambientRgb = useAmbientArtworkColor(coverSrc);
   const needsCoverFix =
     !!effectiveLocalAlbumId && (!localQuery.data?.album.cover_path || coverBroken);
+
+  // Feed Dynamic Color seed while viewing this album (falls back to playing track on unmount)
+  useEffect(() => {
+    const setSeed = useUiPrefsStore.getState().setDynamicColorSeed;
+    const hex = rgbTripletToHex(ambientRgb);
+    if (hex) setSeed(hex, 'view');
+    return () => {
+      useUiPrefsStore.getState().setDynamicColorSeed(null, 'view');
+    };
+  }, [ambientRgb]);
 
   const totalCount =
     catAlbum?.track_count ?? (catTracks.length > 0 ? catTracks.length : localTracks.length);

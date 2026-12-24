@@ -344,6 +344,16 @@ export function MobileShell() {
             </span>
           </button>
         )}
+        <div
+          key={
+            currentView.tab === 'shelf'
+              ? `shelf-${currentView.sub ?? 'albums'}`
+              : 'id' in currentView
+                ? `${currentView.tab}-${currentView.id}`
+                : currentView.tab
+          }
+          className="pd-view-enter"
+        >
         {currentView.tab === 'desk' && (
           <MobileDeskTab
             onSwitchTab={switchRootTab}
@@ -431,6 +441,7 @@ export function MobileShell() {
             }
           />
         )}
+        </div>
       </main>
 
       <MiniPlayerBar compact />

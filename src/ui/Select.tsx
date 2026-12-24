@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { CONTROL_SIZE_MAP, type ControlSize } from './Button';
 import { Icon } from './Icon';
+import { usePresence } from './usePresence';
 
 export interface SelectOption<T extends string = string> {
   value: T;
@@ -34,6 +35,7 @@ export function Select<T extends string = string>({
   'aria-label': ariaLabel,
 }: SelectProps<T>) {
   const [open, setOpen] = useState(false);
+  const { mounted, closing } = usePresence(open, 150);
   const [activeIdx, setActiveIdx] = useState(-1);
   const activeIdxRef = useRef(-1);
   activeIdxRef.current = activeIdx;
@@ -138,7 +140,7 @@ export function Select<T extends string = string>({
         />
       </button>
 
-      {open && (
+      {mounted && (
         <div
           role="listbox"
           onMouseLeave={() => setActiveIdx(-1)}
@@ -146,7 +148,9 @@ export function Select<T extends string = string>({
             borderRadius: 'var(--r-lg)',
             padding: '8px',
           }}
-          className={`pd-glass pd-pop-in absolute top-[calc(100%+6px)] z-50 flex max-h-72 min-w-full w-max max-w-[280px] flex-col gap-0.5 overflow-y-auto ${
+          className={`pd-glass ${
+            closing ? 'pd-pop-out pointer-events-none' : 'pd-pop-in'
+          } absolute top-[calc(100%+6px)] z-50 flex max-h-72 min-w-full w-max max-w-[280px] flex-col gap-0.5 overflow-y-auto ${
             align === 'right' ? 'right-0' : 'left-0'
           }`}
         >

@@ -423,9 +423,17 @@ export function DigPage({
               variant={proFiltersOpen || activeProFilterCount > 0 ? 'secondary' : 'ghost'}
               size="lg"
               icon="tune"
+              aria-expanded={proFiltersOpen}
               onClick={() => setProFiltersOpen((v) => !v)}
             >
-              Filters{activeProFilterCount > 0 ? ` (${activeProFilterCount})` : ''}
+              <span>Filters{activeProFilterCount > 0 ? ` (${activeProFilterCount})` : ''}</span>
+              <Icon
+                name="expand_more"
+                size={18}
+                className={`ml-0.5 transition-transform duration-200 ${
+                  proFiltersOpen ? 'rotate-180' : 'rotate-0'
+                }`}
+              />
             </Button>
           )}
           <Button
@@ -444,78 +452,89 @@ export function DigPage({
         )}
       </div>
 
-      {/* Soulseek Pro Filters Panel (cleanly toggleable so casual users stay calm) */}
-      {sourceMode === 'peers' && proFiltersOpen && (
-        <Card radius="xl" padding="md" className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Icon name="tune" size={18} style={{ color: 'var(--pd-accent)' }} />
-              <span className="pd-body-sm font-semibold text-[var(--pd-ink-1)]">
-                Soulseek Pro Filters
-              </span>
-            </div>
-            {activeProFilterCount > 0 && (
-              <Button size="sm" variant="ghost" icon="restart_alt" onClick={resetProFilters}>
-                Reset
-              </Button>
-            )}
-          </div>
+      {/* Soulseek Pro Filters Panel (smooth Grid Row Accordion) */}
+      {sourceMode === 'peers' && (
+        <div
+          style={{
+            transition: 'grid-template-rows var(--pd-dur-decel) var(--pd-ease-decel)',
+          }}
+          className={`grid ${proFiltersOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}
+        >
+          <div className="overflow-hidden">
+            <Card radius="xl" padding="md" className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Icon name="tune" size={18} style={{ color: 'var(--pd-accent)' }} />
+                  <span className="pd-body-sm font-semibold text-[var(--pd-ink-1)]">
+                    Soulseek Pro Filters
+                  </span>
+                </div>
+                {activeProFilterCount > 0 && (
+                  <Button size="sm" variant="ghost" icon="restart_alt" onClick={resetProFilters}>
+                    Reset
+                  </Button>
+                )}
+              </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <Select<CodecFilter>
-              size="sm"
-              value={codecFilter}
-              onChange={setCodecFilter}
-              options={[
-                { value: 'all', label: 'Any Codec' },
-                { value: 'lossless', label: 'Lossless (FLAC / WAV)' },
-                { value: 'flac', label: 'FLAC only' },
-                { value: 'wav', label: 'WAV only' },
-                { value: 'lossy', label: 'Lossy (MP3 / AAC)' },
-              ]}
-            />
-            <Select<BitDepthFilter>
-              size="sm"
-              value={bitDepthFilter}
-              onChange={setBitDepthFilter}
-              options={[
-                { value: 'any', label: 'Any Bit Depth' },
-                { value: '24', label: '24-bit Hi-Res' },
-                { value: '16', label: '16-bit CD' },
-              ]}
-            />
-            <Select<MinSpeedFilter>
-              size="sm"
-              value={minSpeedFilter}
-              onChange={setMinSpeedFilter}
-              options={[
-                { value: '0', label: 'Any Speed' },
-                { value: '100', label: '100+ KB/s' },
-                { value: '500', label: '500+ KB/s' },
-                { value: '1024', label: '1+ MB/s' },
-                { value: '2048', label: '2+ MB/s' },
-              ]}
-            />
-            <div className="min-w-[180px] flex-1">
-              <Input
-                size="sm"
-                icon="folder"
-                value={folderMatch}
-                onChange={(e) => setFolderMatch(e.target.value)}
-                placeholder="Match folder or filename…"
+              <div className="flex flex-wrap items-center gap-2.5">
+                <Select<CodecFilter>
+                  size="sm"
+                  value={codecFilter}
+                  onChange={setCodecFilter}
+                  options={[
+                    { value: 'all', label: 'Any Codec' },
+                    { value: 'lossless', label: 'Lossless (FLAC / WAV)' },
+                    { value: 'flac', label: 'FLAC only' },
+                    { value: 'wav', label: 'WAV only' },
+                    { value: 'lossy', label: 'Lossy (MP3 / AAC)' },
+                  ]}
+                />
+                <Select<BitDepthFilter>
+                  size="sm"
+                  value={bitDepthFilter}
+                  onChange={setBitDepthFilter}
+                  options={[
+                    { value: 'any', label: 'Any Bit Depth' },
+                    { value: '24', label: '24-bit Hi-Res' },
+                    { value: '16', label: '16-bit CD' },
+                  ]}
+                />
+                <Select<MinSpeedFilter>
+                  size="sm"
+                  value={minSpeedFilter}
+                  onChange={setMinSpeedFilter}
+                  options={[
+                    { value: '0', label: 'Any Speed' },
+                    { value: '100', label: '100+ KB/s' },
+                    { value: '500', label: '500+ KB/s' },
+                    { value: '1024', label: '1+ MB/s' },
+                    { value: '2048', label: '2+ MB/s' },
+                  ]}
+                />
+                <div className="min-w-[180px] flex-1">
+                  <Input
+                    size="sm"
+                    icon="folder"
+                    value={folderMatch}
+                    onChange={(e) => setFolderMatch(e.target.value)}
+                    placeholder="Match folder or filename…"
+                  />
+                </div>
+              </div>
+
+              <ToggleRow
+                title="Free slots only"
+                description="Hide peers with full upload queues so downloads start immediately."
+                checked={freeSlotsOnly}
+                onChange={setFreeSlotsOnly}
               />
-            </div>
+            </Card>
           </div>
-
-          <ToggleRow
-            title="Free slots only"
-            description="Hide peers with full upload queues so downloads start immediately."
-            checked={freeSlotsOnly}
-            onChange={setFreeSlotsOnly}
-          />
-        </Card>
+        </div>
       )}
 
+      {/* Mode Content (Catalog / Soulseek Peers) */}
+      <div key={sourceMode} className="pd-view-enter space-y-6">
       {/* Catalog Mode */}
       {sourceMode === 'catalog' && (
         <>
@@ -1305,6 +1324,7 @@ export function DigPage({
           )}
         </>
       )}
+      </div>
 
       <PlaylistImportModal open={playlistOpen} onClose={() => setPlaylistOpen(false)} />
     </div>

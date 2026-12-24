@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from 'react';
 import { Button } from './Button';
 import { IconButton } from './IconButton';
+import { usePresence } from './usePresence';
 
 export interface ModalProps {
   open: boolean;
@@ -30,6 +31,8 @@ export function Modal({
   children,
   footer,
 }: ModalProps) {
+  const { mounted, closing } = usePresence(open, 150);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -43,12 +46,14 @@ export function Modal({
     return () => window.removeEventListener('keydown', onKey, true);
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!mounted) return null;
 
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-[80] flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+      className={`fixed inset-0 z-[80] flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs ${
+        closing ? 'pd-backdrop-out pointer-events-none' : 'pd-backdrop-in'
+      }`}
     >
       <div
         role="dialog"
@@ -65,7 +70,9 @@ export function Modal({
                 boxShadow: 'var(--pd-glass-shadow)',
               }),
         }}
-        className={`${glass ? 'pd-glass' : ''} pd-pop-in flex max-h-[88vh] w-full flex-col overflow-hidden ${WIDTH_MAP[maxWidth]}`}
+        className={`${glass ? 'pd-glass' : ''} ${
+          closing ? 'pd-pop-out' : 'pd-pop-in'
+        } flex max-h-[88vh] w-full flex-col overflow-hidden ${WIDTH_MAP[maxWidth]}`}
       >
         {(title || subtitle) && (
           <div

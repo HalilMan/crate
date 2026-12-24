@@ -8,6 +8,7 @@ interface ActiveTooltip {
 }
 
 const SHOW_DELAY_MS = 180;
+const EXIT_DURATION_MS = 100;
 const VIEWPORT_PAD = 8;
 const CURSOR_OFFSET_PX = 12;
 const ELEMENT_OFFSET_PX = 8;
@@ -68,30 +69,61 @@ function computeElementPosition(
  */
 export function TooltipHost() {
   const [tip, setTip] = useState<ActiveTooltip | null>(null);
-  const [pos, setPos] = useState<{ left: number; top: number; ready: boolean }>({
+  const [visible, setVisible] = useState(false);
+  const [pos, setPos] = useState<{ left: number; top: number }>({
     left: -9999,
     top: -9999,
-    ready: false,
   });
   const tipRef = useRef<HTMLDivElement | null>(null);
   const activeAnchorRef = useRef<HTMLElement | null>(null);
   const activeAnchorModeRef = useRef<'cursor' | 'element'>('cursor');
   const pointerRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
-  const timerRef = useRef<number | null>(null);
+  const showTimerRef = useRef<number | null>(null);
+  const hideTimerRef = useRef<number | null>(null);
+  const rafRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (isNativeMobile()) return;
 
-    const clearTimer = () => {
-      if (timerRef.current !== null) {
-        window.clearTimeout(timerRef.current);
-        timerRef.current = null;
+    const clearTimers = () => {
+      if (showTimerRef.current !== null) {
+        window.clearTimeout(showTimerRef.current);
+        showTimerRef.current = null;
+      }
+      if (hideTimerRef.current !== null) {
+        window.clearTimeout(hideTimerRef.current);
+        hideTimerRef.current = null;
+      }
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
       }
     };
 
-    const hideImmediate = () => {
-      clearTimer();
+    const hideSmooth = () => {
+      if (showTimerRef.current !== null) {
+        window.clearTimeout(showTimerRef.current);
+        showTimerRef.current = null;
+      }
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
       activeAnchorRef.current = null;
+      setVisible(false);
+      if (hideTimerRef.current !== null) {
+        window.clearTimeout(hideTimerRef.current);
+      }
+      hideTimerRef.current = window.setTimeout(() => {
+        hideTimerRef.current = null;
+        setTip(null);
+      }, EXIT_DURATION_MS);
+    };
+
+    const hideImmediate = () => {
+      clearTimers();
+      activeAnchorRef.current = null;
+      setVisible(false);
       setTip(null);
     };
 
@@ -116,6 +148,31 @@ export function TooltipHost() {
       return null;
     };
 
+    const scheduleShow = (match: { el: HTMLElement; text: string }, anchorMode: 'cursor' | 'element') => {
+      clearTimers();
+      activeAnchorRef.current = match.el;
+      activeAnchorModeRef.current = anchorMode;
+      setVisible(false);
+
+      showTimerRef.current = window.setTimeout(() => {
+        showTimerRef.current = null;
+        if (activeAnchorRef.current === match.el && match.el.isConnected) {
+          const latest =
+            match.el.getAttribute('title')?.trim() ||
+            match.el.getAttribute('data-pd-tooltip')?.trim() ||
+            '';
+          if (match.el.hasAttribute('title')) {
+            if (latest) match.el.setAttribute('data-pd-tooltip', latest);
+            match.el.removeAttribute('title');
+          }
+          if (latest) {
+            setVisible(false);
+            setTip({ text: latest, anchor: match.el, anchorMode });
+          }
+        }
+      }, SHOW_DELAY_MS);
+    };
+
     const onPointerMove = (e: PointerEvent) => {
       if (e.pointerType === 'touch') return;
       pointerRef.current = { x: e.clientX, y: e.clientY };
@@ -138,7 +195,7 @@ export function TooltipHost() {
       const match = resolveTooltipAnchor(e.target);
       if (!match) {
         if (activeAnchorRef.current) {
-          hideImmediate();
+          hideSmooth();
         }
         return;
       }
@@ -147,29 +204,9 @@ export function TooltipHost() {
         return;
       }
 
-      clearTimer();
-      activeAnchorRef.current = match.el;
       const anchorMode: 'cursor' | 'element' =
         match.el.getAttribute('data-pd-tooltip-anchor') === 'element' ? 'element' : 'cursor';
-      activeAnchorModeRef.current = anchorMode;
-      setTip(null);
-
-      timerRef.current = window.setTimeout(() => {
-        if (activeAnchorRef.current === match.el && match.el.isConnected) {
-          const latest =
-            match.el.getAttribute('title')?.trim() ||
-            match.el.getAttribute('data-pd-tooltip')?.trim() ||
-            '';
-          if (match.el.hasAttribute('title')) {
-            if (latest) match.el.setAttribute('data-pd-tooltip', latest);
-            match.el.removeAttribute('title');
-          }
-          if (latest) {
-            setPos((prev) => ({ ...prev, ready: false }));
-            setTip({ text: latest, anchor: match.el, anchorMode });
-          }
-        }
-      }, SHOW_DELAY_MS);
+      scheduleShow(match, anchorMode);
     };
 
     const onPointerOut = (e: PointerEvent) => {
@@ -177,14 +214,32 @@ export function TooltipHost() {
       if (!current) return;
       const related = e.relatedTarget as Node | null;
       if (related && current.contains(related)) return;
-      hideImmediate();
+      hideSmooth();
     };
 
-    const onMouseLeaveDoc = () => hideImmediate();
+    const onFocusIn = (e: FocusEvent) => {
+      const target = e.target instanceof HTMLElement ? e.target : null;
+      if (!target || !target.matches(':focus-visible')) return;
+      const match = resolveTooltipAnchor(target);
+      if (!match) return;
+      scheduleShow(match, 'element');
+    };
+
+    const onFocusOut = (e: FocusEvent) => {
+      const current = activeAnchorRef.current;
+      if (!current) return;
+      const related = e.relatedTarget as Node | null;
+      if (related && current.contains(related)) return;
+      hideSmooth();
+    };
+
+    const onMouseLeaveDoc = () => hideSmooth();
 
     document.addEventListener('pointerover', onPointerOver, true);
     document.addEventListener('pointermove', onPointerMove, { capture: true, passive: true });
     document.addEventListener('pointerout', onPointerOut, true);
+    document.addEventListener('focusin', onFocusIn, true);
+    document.addEventListener('focusout', onFocusOut, true);
     document.addEventListener('pointerdown', hideImmediate, true);
     document.addEventListener('click', hideImmediate, true);
     document.addEventListener('contextmenu', hideImmediate, true);
@@ -196,10 +251,12 @@ export function TooltipHost() {
     window.addEventListener('resize', hideImmediate);
 
     return () => {
-      clearTimer();
+      clearTimers();
       document.removeEventListener('pointerover', onPointerOver, true);
       document.removeEventListener('pointermove', onPointerMove, true);
       document.removeEventListener('pointerout', onPointerOut, true);
+      document.removeEventListener('focusin', onFocusIn, true);
+      document.removeEventListener('focusout', onFocusOut, true);
       document.removeEventListener('pointerdown', hideImmediate, true);
       document.removeEventListener('click', hideImmediate, true);
       document.removeEventListener('contextmenu', hideImmediate, true);
@@ -215,6 +272,7 @@ export function TooltipHost() {
   useLayoutEffect(() => {
     if (!tip || !tipRef.current) return;
     if (!tip.anchor.isConnected) {
+      setVisible(false);
       setTip(null);
       return;
     }
@@ -234,7 +292,14 @@ export function TooltipHost() {
             tipRect.height,
           );
 
-    setPos({ left: next.left, top: next.top, ready: true });
+    setPos({ left: next.left, top: next.top });
+    if (rafRef.current !== null) {
+      window.cancelAnimationFrame(rafRef.current);
+    }
+    rafRef.current = window.requestAnimationFrame(() => {
+      rafRef.current = null;
+      setVisible(true);
+    });
   }, [tip]);
 
   if (!tip) return null;
@@ -248,8 +313,11 @@ export function TooltipHost() {
         top: `${pos.top}px`,
         borderRadius: 'var(--r-sm)',
         color: 'var(--pd-ink-1)',
-        opacity: pos.ready ? 1 : 0,
-        transition: 'opacity 110ms var(--pd-ease-decel)',
+        opacity: visible ? 1 : 0,
+        transform: visible ? 'translateY(0) scale(1)' : 'translateY(3px) scale(0.97)',
+        transition: visible
+          ? 'opacity 160ms var(--pd-ease-decel), transform 160ms var(--pd-ease-spring)'
+          : `opacity ${EXIT_DURATION_MS}ms var(--pd-ease-decel), transform ${EXIT_DURATION_MS}ms var(--pd-ease-decel)`,
       }}
       className="pd-glass pd-caption pointer-events-none fixed z-[120] max-w-[260px] px-2.5 py-1.5 leading-snug select-none"
     >

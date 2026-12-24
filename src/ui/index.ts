@@ -25,3 +25,4 @@ export { Toggle, type ToggleProps } from './Toggle';
 export { ToggleRow, type ToggleRowProps } from './ToggleRow';
 export { TooltipHost } from './TooltipHost';
 export { TrackRow, type TrackRowProps } from './TrackRow';
+export { usePresence } from './usePresence';

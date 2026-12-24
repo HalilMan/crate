@@ -93,6 +93,7 @@ export function ShelfPage({
   onChangeCollectionView,
   onPatchCollectionState,
   onOpenLocalAlbum,
+  onOpenCatalogAlbum,
   onOpenLocalArtist,
 }: {
   subTab: 'collection' | 'wanted' | 'lab';
@@ -108,6 +109,7 @@ export function ShelfPage({
     searchText?: string;
   }) => void;
   onOpenLocalAlbum: (id: number) => void;
+  onOpenCatalogAlbum?: (provider: string, id: string, localAlbumId?: number | null) => void;
   onOpenLocalArtist: (id: number) => void;
 }) {
   const qc = useQueryClient();
@@ -560,6 +562,7 @@ export function ShelfPage({
             </Button>
           </div>
 
+          <div key={collectionView} className="pd-view-enter">
           {collectionView === 'albums' ? (
             albumsLoading ? (
               <div className={`grid gap-4 ${gridClass}`}>
@@ -1023,6 +1026,7 @@ export function ShelfPage({
               ))}
             </div>
           )}
+          </div>
         </div>
       )}
 
@@ -1079,6 +1083,27 @@ export function ShelfPage({
                     ...prev,
                     [group.catalog_album_id]: !prev[group.catalog_album_id],
                   }));
+                const openWantedAlbum = () => {
+                  if (group.local_album_id) {
+                    onOpenLocalAlbum(group.local_album_id);
+                  } else if (onOpenCatalogAlbum) {
+                    onOpenCatalogAlbum('deezer', group.catalog_album_id, group.local_album_id);
+                  }
+                };
+                const matchedLocalArtist = artists.find(
+                  (ar) =>
+                    ar.display_name.trim().toLowerCase() ===
+                    group.artist_name.trim().toLowerCase(),
+                );
+                const grabGroupMissing = () => {
+                  const targets = checkedGroup.length ? checkedGroup : group.tracks;
+                  enqueueMut.mutate({
+                    items: targets.map((t) => toMissingInput(t)),
+                    albumKey: albKey,
+                    toastTitle: `Hunting ${targets.length}-track pack`,
+                    toastSubtitle: `${group.artist_name} · ${group.album_title}`,
+                  });
+                };
 
                 return (
                   <Card
@@ -1088,10 +1113,42 @@ export function ShelfPage({
                     className="overflow-hidden"
                   >
                     <div
-                      style={
-                        isCollapsed
-                          ? undefined
-                          : { borderBottom: '1px solid var(--pd-hairline)' }
+                      onContextMenu={(e) =>
+                        pdOpenCrateContextMenu(
+                          e,
+                          [
+                            {
+                              label: 'Open Album',
+                              icon: 'album',
+                              onSelect: openWantedAlbum,
+                            },
+                            ...(matchedLocalArtist
+                              ? [
+                                  {
+                                    label: 'Open Artist',
+                                    icon: 'person',
+                                    onSelect: () => onOpenLocalArtist(matchedLocalArtist.id),
+                                  },
+                                ]
+                              : []),
+                            {
+                              label: `Grab Missing (${checkedGroup.length || group.tracks.length})`,
+                              icon: 'download',
+                              onSelect: grabGroupMissing,
+                            },
+                            { type: 'separator' },
+                            {
+                              label: 'Copy Album Title',
+                              icon: 'content_copy',
+                              onSelect: () =>
+                                void pdCopyTextWithToast(
+                                  `${group.artist_name} — ${group.album_title}`,
+                                  'Copied album title',
+                                ),
+                            },
+                          ],
+                          group.album_title,
+                        )
                       }
                       className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5"
                     >
@@ -1104,17 +1161,18 @@ export function ShelfPage({
                         />
                         <button
                           type="button"
-                          onClick={toggleCollapse}
-                          className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left"
+                          onClick={openWantedAlbum}
+                          data-pd-tooltip={`Open ${group.album_title}`}
+                          className="group/wanted flex min-w-0 items-center gap-3 text-left cursor-pointer"
                         >
                           <PdCoverImage
                             src={group.cover_url}
                             alt={group.album_title}
                             radius="sm"
-                            className="h-11 w-11 shrink-0"
+                            className="h-11 w-11 shrink-0 transition-transform duration-200 group-hover/wanted:scale-[1.03]"
                           />
                           <div className="min-w-0">
-                            <p className="pd-body-md truncate font-semibold text-[var(--pd-ink-1)]">
+                            <p className="pd-body-md truncate font-semibold text-[var(--pd-ink-1)] group-hover/wanted:underline">
                               {group.album_title}
                             </p>
                             <p className="pd-caption pd-tabular truncate text-[var(--pd-ink-2)]">
@@ -1123,6 +1181,13 @@ export function ShelfPage({
                             </p>
                           </div>
                         </button>
+                        <button
+                          type="button"
+                          aria-expanded={!isCollapsed}
+                          aria-label={isCollapsed ? 'Expand album tracks' : 'Collapse album tracks'}
+                          onClick={toggleCollapse}
+                          className="h-9 min-w-[24px] flex-1 cursor-pointer"
+                        />
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
                         <div className="[&>div]:mt-0 [&>button]:mt-0">
@@ -1135,97 +1200,112 @@ export function ShelfPage({
                             optimisticQueued={!!optimisticKeys[albKey]}
                             variant="header"
                             tone="secondary"
-                            onGrabMissing={() => {
-                              const targets = checkedGroup.length ? checkedGroup : group.tracks;
-                              enqueueMut.mutate({
-                                items: targets.map((t) => toMissingInput(t)),
-                                albumKey: albKey,
-                                toastTitle: `Hunting ${targets.length}-track pack`,
-                                toastSubtitle: `${group.artist_name} · ${group.album_title}`,
-                              });
-                            }}
+                            onGrabMissing={grabGroupMissing}
                           />
                         </div>
-                        <IconButton
-                          size="sm"
-                          variant="ghost"
-                          pill
-                          icon={isCollapsed ? 'expand_more' : 'expand_less'}
-                          label={isCollapsed ? 'Expand album tracks' : 'Collapse album tracks'}
+                        <button
+                          type="button"
+                          aria-expanded={!isCollapsed}
+                          aria-label={isCollapsed ? 'Expand album tracks' : 'Collapse album tracks'}
+                          data-pd-tooltip={isCollapsed ? 'Expand tracks' : 'Collapse tracks'}
                           onClick={toggleCollapse}
-                        />
+                          style={{
+                            width: 'var(--pd-h-sm)',
+                            height: 'var(--pd-h-sm)',
+                            borderRadius: 'var(--r-pill)',
+                          }}
+                          className="pd-press inline-flex shrink-0 cursor-pointer items-center justify-center text-[var(--pd-ink-2)] transition-colors hover:bg-[var(--pd-surface-3)] hover:text-[var(--pd-ink-1)]"
+                        >
+                          <Icon
+                            name="expand_more"
+                            size={18}
+                            className={`transition-transform duration-200 ${
+                              isCollapsed ? '-rotate-90' : 'rotate-0'
+                            }`}
+                          />
+                        </button>
                       </div>
                     </div>
 
-                    {!isCollapsed && (
-                      <div className="divide-y divide-[var(--pd-hairline)]">
-                        {group.tracks.map((tr) => {
-                          const checked = selectedMissing[tr.catalog_track_id] ?? true;
-                          const job = findJobForTrack(jobs, {
-                            catalogTrackId: tr.catalog_track_id,
-                            artist: tr.artist_name,
-                            track: tr.title,
-                          });
-                          const tKey = trackOptimisticKey({
-                            catalogTrackId: tr.catalog_track_id,
-                            artist: tr.artist_name,
-                            track: tr.title,
-                          });
+                    <div
+                      style={{
+                        transition: 'grid-template-rows var(--pd-dur-decel) var(--pd-ease-decel)',
+                      }}
+                      className={`grid ${isCollapsed ? 'grid-rows-[0fr]' : 'grid-rows-[1fr]'}`}
+                    >
+                      <div className="overflow-hidden">
+                        <div
+                          style={{ borderTop: '1px solid var(--pd-hairline)' }}
+                          className="divide-y divide-[var(--pd-hairline)]"
+                        >
+                          {group.tracks.map((tr) => {
+                            const checked = selectedMissing[tr.catalog_track_id] ?? true;
+                            const job = findJobForTrack(jobs, {
+                              catalogTrackId: tr.catalog_track_id,
+                              artist: tr.artist_name,
+                              track: tr.title,
+                            });
+                            const tKey = trackOptimisticKey({
+                              catalogTrackId: tr.catalog_track_id,
+                              artist: tr.artist_name,
+                              track: tr.title,
+                            });
 
-                          return (
-                            <div
-                              key={tr.catalog_track_id}
-                              className="flex min-h-[48px] items-center gap-3 px-5 py-2 transition-colors hover:bg-[var(--pd-surface-3)]/50"
-                            >
-                              <Checkbox
-                                checked={checked}
-                                aria-label={`Select ${tr.title}`}
-                                onChange={(next) =>
-                                  setSelectedMissing((p) => ({
-                                    ...p,
-                                    [tr.catalog_track_id]: next,
-                                  }))
-                                }
-                              />
-                              <span className="pd-caption pd-tabular w-11 shrink-0 text-center text-[var(--pd-ink-3)]">
-                                {tr.track_number}
-                              </span>
-                              <span className="pd-body-md min-w-0 flex-1 truncate font-medium text-[var(--pd-ink-1)]">
-                                {tr.title}
-                              </span>
-                              <span className="pd-caption pd-tabular w-12 shrink-0 text-right text-[var(--pd-ink-3)]">
-                                {Math.floor(tr.duration_ms / 60000)}:
-                                {Math.floor((tr.duration_ms % 60000) / 1000)
-                                  .toString()
-                                  .padStart(2, '0')}
-                              </span>
-                              <InlineTrackAction
-                                job={job}
-                                optimisticQueued={!!optimisticKeys[tKey]}
-                                idleLabel="Grab"
-                                onDownload={() =>
-                                  enqueueMut.mutate({
-                                    items: [
-                                      toMissingInput(
-                                        tr,
-                                        settings?.manual_source_selection ?? false,
-                                      ),
-                                    ],
-                                    openPickerIfManual: true,
-                                  })
-                                }
-                                onChooseSource={() =>
-                                  enqueueMut.mutate({
-                                    items: [toMissingInput(tr, true)],
-                                    openPickerIfManual: true,
-                                  })
-                                }
-                              />
-                            </div>
-                          );
-                        })}
+                            return (
+                              <div
+                                key={tr.catalog_track_id}
+                                className="flex min-h-[48px] items-center gap-3 px-5 py-2 transition-colors hover:bg-[var(--pd-surface-3)]/50"
+                              >
+                                <Checkbox
+                                  checked={checked}
+                                  aria-label={`Select ${tr.title}`}
+                                  onChange={(next) =>
+                                    setSelectedMissing((p) => ({
+                                      ...p,
+                                      [tr.catalog_track_id]: next,
+                                    }))
+                                  }
+                                />
+                                <span className="pd-caption pd-tabular w-11 shrink-0 text-center text-[var(--pd-ink-3)]">
+                                  {tr.track_number}
+                                </span>
+                                <span className="pd-body-md min-w-0 flex-1 truncate font-medium text-[var(--pd-ink-1)]">
+                                  {tr.title}
+                                </span>
+                                <span className="pd-caption pd-tabular w-12 shrink-0 text-right text-[var(--pd-ink-3)]">
+                                  {Math.floor(tr.duration_ms / 60000)}:
+                                  {Math.floor((tr.duration_ms % 60000) / 1000)
+                                    .toString()
+                                    .padStart(2, '0')}
+                                </span>
+                                <InlineTrackAction
+                                  job={job}
+                                  optimisticQueued={!!optimisticKeys[tKey]}
+                                  idleLabel="Grab"
+                                  onDownload={() =>
+                                    enqueueMut.mutate({
+                                      items: [
+                                        toMissingInput(
+                                          tr,
+                                          settings?.manual_source_selection ?? false,
+                                        ),
+                                      ],
+                                      openPickerIfManual: true,
+                                    })
+                                  }
+                                  onChooseSource={() =>
+                                    enqueueMut.mutate({
+                                      items: [toMissingInput(tr, true)],
+                                      openPickerIfManual: true,
+                                    })
+                                  }
+                                />
+                              </div>
+                            );
+                          })}
+                        </div>
                       </div>
-                    )}
+                    </div>
                   </Card>
                 );
               })}
@@ -1247,30 +1327,65 @@ export function ShelfPage({
           ) : (
             <>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <Card radius="xl" padding="md">
-                  <p className="pd-caption text-[var(--pd-ink-2)]">24-Bit Hi-Res Masters</p>
-                  <p className="pd-display-md pd-tabular mt-1 text-[var(--pd-hires)]">
-                    {auditData.verified_hires_count}
-                  </p>
-                </Card>
-                <Card radius="xl" padding="md">
-                  <p className="pd-caption text-[var(--pd-ink-2)]">Verified 16-Bit CD</p>
-                  <p className="pd-display-md pd-tabular mt-1 text-[var(--pd-ok)]">
-                    {auditData.verified_cd_count}
-                  </p>
-                </Card>
-                <Card radius="xl" padding="md">
-                  <p className="pd-caption text-[var(--pd-ink-2)]">Upgradeable Lossy</p>
-                  <p className="pd-display-md pd-tabular mt-1 text-[var(--pd-warn)]">
-                    {lossyTracks.length}
-                  </p>
-                </Card>
-                <Card radius="xl" padding="md">
-                  <p className="pd-caption text-[var(--pd-ink-2)]">Suspect / Upsampled</p>
-                  <p className="pd-display-md pd-tabular mt-1 text-[var(--pd-err)]">
-                    {auditData.suspect_tracks.length}
-                  </p>
-                </Card>
+                {(
+                  [
+                    {
+                      label: '24-Bit Hi-Res Masters',
+                      count: auditData.verified_hires_count,
+                      color: 'var(--pd-hires)',
+                      target: 'all' as MasteringFilter,
+                      active: effectiveLabFilter === 'all',
+                      tip: 'Show all audited items',
+                    },
+                    {
+                      label: 'Verified 16-Bit CD',
+                      count: auditData.verified_cd_count,
+                      color: 'var(--pd-ok)',
+                      target: 'all' as MasteringFilter,
+                      active: effectiveLabFilter === 'all',
+                      tip: 'Show all audited items',
+                    },
+                    {
+                      label: 'Upgradeable Lossy',
+                      count: lossyTracks.length,
+                      color: 'var(--pd-warn)',
+                      target: 'lossy' as MasteringFilter,
+                      active: effectiveLabFilter === 'lossy',
+                      tip: 'Filter to Lossy Upgrades',
+                    },
+                    {
+                      label: 'Suspect / Upsampled',
+                      count: auditData.suspect_tracks.length,
+                      color: 'var(--pd-err)',
+                      target: 'suspect' as MasteringFilter,
+                      active: effectiveLabFilter === 'suspect',
+                      tip: 'Filter to Suspect files',
+                    },
+                  ] as const
+                ).map((kpi) => (
+                  <button
+                    key={kpi.label}
+                    type="button"
+                    onClick={() => setLabFilter(kpi.target)}
+                    data-pd-tooltip={kpi.tip}
+                    style={{
+                      borderRadius: 'var(--r-xl)',
+                      backgroundColor: 'var(--pd-surface-2)',
+                      boxShadow: kpi.active
+                        ? `inset 0 0 0 1.5px ${kpi.color}`
+                        : 'inset 0 0 0 1px var(--pd-hairline)',
+                    }}
+                    className="pd-press cursor-pointer p-4 text-left transition-colors hover:bg-[var(--pd-surface-3)]/70"
+                  >
+                    <p className="pd-caption text-[var(--pd-ink-2)]">{kpi.label}</p>
+                    <p
+                      style={{ color: kpi.color }}
+                      className="pd-display-md pd-tabular mt-1"
+                    >
+                      {kpi.count}
+                    </p>
+                  </button>
+                ))}
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1309,6 +1424,7 @@ export function ShelfPage({
                 )}
               </div>
 
+              <div key={effectiveLabFilter} className="pd-view-enter space-y-6">
               {(effectiveLabFilter === 'suspect' || effectiveLabFilter === 'all') && (
                 <section className="space-y-3">
                   {effectiveLabFilter === 'all' && (
@@ -1348,14 +1464,40 @@ export function ShelfPage({
                               key={tr.id}
                               className="flex min-h-[60px] flex-wrap items-center gap-3 px-5 py-2.5 transition-colors hover:bg-[var(--pd-surface-3)]/50"
                             >
-                              <div className="min-w-[180px] flex-1">
-                                <p className="pd-body-md truncate font-medium text-[var(--pd-ink-1)]">
+                              <button
+                                type="button"
+                                onClick={() => onOpenLocalAlbum(tr.album_id)}
+                                data-pd-tooltip={`Open ${tr.album_title}`}
+                                className="pd-press h-9 w-9 shrink-0 cursor-pointer overflow-hidden rounded-[var(--r-sm)] bg-[var(--pd-surface-3)]"
+                              >
+                                <PdCoverImage
+                                  src={mediaUrl(`/api/v1/artwork/album/${tr.album_id}?size=160`)}
+                                  alt={tr.album_title}
+                                  radius="sm"
+                                  className="h-9 w-9 object-cover"
+                                />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  openForLocalTrack({
+                                    localTrackId: tr.id,
+                                    title: tr.title,
+                                    artist: tr.artist_name,
+                                    album: tr.album_title,
+                                    existingAuditJson: tr.audit_json,
+                                  })
+                                }
+                                data-pd-tooltip="Open Mastering Certificate"
+                                className="min-w-[180px] flex-1 cursor-pointer text-left"
+                              >
+                                <p className="pd-body-md truncate font-medium text-[var(--pd-ink-1)] hover:underline">
                                   {tr.title}
                                 </p>
                                 <p className="pd-caption mt-0.5 truncate text-[var(--pd-ink-2)]">
                                   {tr.artist_name} · {tr.album_title}
                                 </p>
-                              </div>
+                              </button>
                               <div className="flex shrink-0 items-center justify-end gap-2">
                                 <Badge tone="warn" icon="warning">
                                   Suspect{specSuffix}
@@ -1445,14 +1587,32 @@ export function ShelfPage({
                               key={tr.id}
                               className="flex min-h-[60px] flex-wrap items-center gap-3 px-5 py-2.5 transition-colors hover:bg-[var(--pd-surface-3)]/50"
                             >
-                              <div className="min-w-[180px] flex-1">
-                                <p className="pd-body-md truncate font-medium text-[var(--pd-ink-1)]">
+                              <button
+                                type="button"
+                                onClick={() => onOpenLocalAlbum(tr.album_id)}
+                                data-pd-tooltip={`Open ${tr.album_title}`}
+                                className="pd-press h-9 w-9 shrink-0 cursor-pointer overflow-hidden rounded-[var(--r-sm)] bg-[var(--pd-surface-3)]"
+                              >
+                                <PdCoverImage
+                                  src={mediaUrl(`/api/v1/artwork/album/${tr.album_id}?size=160`)}
+                                  alt={tr.album_title}
+                                  radius="sm"
+                                  className="h-9 w-9 object-cover"
+                                />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onOpenLocalAlbum(tr.album_id)}
+                                data-pd-tooltip={`Open ${tr.album_title}`}
+                                className="min-w-[180px] flex-1 cursor-pointer text-left"
+                              >
+                                <p className="pd-body-md truncate font-medium text-[var(--pd-ink-1)] hover:underline">
                                   {tr.title}
                                 </p>
                                 <p className="pd-caption mt-0.5 truncate text-[var(--pd-ink-2)]">
                                   {tr.artist_name} · {tr.album_title}
                                 </p>
-                              </div>
+                              </button>
                               <div className="flex shrink-0 items-center gap-2">
                                 {codecLabel && <Badge tone="warn">{codecLabel}</Badge>}
                                 <InlineTrackAction
@@ -1483,6 +1643,7 @@ export function ShelfPage({
                   )}
                 </section>
               )}
+              </div>
             </>
           )}
         </div>

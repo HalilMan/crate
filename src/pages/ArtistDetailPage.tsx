@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
 import type { CatalogAlbumResult, LocalAlbum, LocalTrack } from '../api/types';
 import { InlineAlbumAction } from '../components/InlineDownloadControl';
 import { useCertificateModalStore } from '../components/MasteringCertificateModal';
 import { usePlayerStore, type PlayerTrack } from '../components/MiniPlayerBar';
+import { rgbTripletToHex, useAmbientArtworkColor } from '../lib/artworkColor';
 import { isNativeMobile, mediaUrl } from '../state/connection';
 import {
   albumOptimisticKey,
@@ -446,6 +447,17 @@ export function ArtistDetailPage({
   const headerArtFallback = effectiveLocalId
     ? (catalogQuery.data?.artist.image_url ?? localData?.artist.image_url ?? null)
     : null;
+  const ambientRgb = useAmbientArtworkColor(headerArtPrimary ?? headerArtFallback);
+
+  // Feed Dynamic Color seed while viewing this artist (falls back to playing track on unmount)
+  useEffect(() => {
+    const setSeed = useUiPrefsStore.getState().setDynamicColorSeed;
+    const hex = rgbTripletToHex(ambientRgb);
+    if (hex) setSeed(hex, 'view');
+    return () => {
+      useUiPrefsStore.getState().setDynamicColorSeed(null, 'view');
+    };
+  }, [ambientRgb]);
 
   const gridClass = gridColsForCardSize(cardSize);
   const isInitialLoading =
@@ -725,10 +737,16 @@ export function ArtistDetailPage({
 
   return (
     <div className="space-y-6">
-      {/* Artist Hero Header */}
+      {/* Artist Hero Header with matching subtle ambient artwork wash */}
       <Card
         radius="xl"
         padding="lg"
+        style={{
+          backgroundImage: ambientRgb
+            ? `radial-gradient(ellipse 80% 110% at 14% 0%, rgba(${ambientRgb}, 0.28), transparent 68%), linear-gradient(180deg, rgba(${ambientRgb}, 0.11) 0%, transparent 100%)`
+            : `radial-gradient(ellipse 80% 110% at 14% 0%, var(--pd-accent-soft), transparent 68%)`,
+        }}
+        className="relative overflow-hidden"
         onContextMenu={(e) =>
           openCrateContextMenu(
             e,
@@ -851,8 +869,10 @@ export function ArtistDetailPage({
         )}
       </div>
 
-      {/* TAB 1: OVERVIEW */}
-      {tab === 'overview' && (
+      {/* Active Discography Tab Content */}
+      <div key={tab} className="pd-view-enter">
+        {/* TAB 1: OVERVIEW */}
+        {tab === 'overview' && (
         <div className="space-y-8">
           {inLibraryReleases.length > 0 && (
             <section className="space-y-3">
@@ -1063,6 +1083,7 @@ export function ArtistDetailPage({
           'Everything is in your library',
           `All known catalog releases for ${artistName} are already owned.`,
         )}
+      </div>
     </div>
   );
 }

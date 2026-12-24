@@ -210,7 +210,7 @@ export function InlineTrackAction({
                 width: `${Math.max(4, pct)}%`,
                 backgroundColor: 'var(--pd-accent)',
               }}
-              className="h-full rounded-full transition-all duration-150"
+              className="h-full rounded-full transition-[width] duration-200"
             />
           </div>
         </button>
@@ -464,7 +464,7 @@ export function InlineAlbumAction({
               width: `${Math.max(5, avgPct)}%`,
               backgroundColor: 'var(--pd-accent)',
             }}
-            className="h-full rounded-full transition-all duration-150"
+            className="h-full rounded-full transition-[width] duration-200"
           />
         </div>
       </button>

@@ -38,6 +38,28 @@ export type SidebarNavId = (typeof DEFAULT_SIDEBAR_ORDER)[number];
 
 export type { PdDynamicColorMode };
 
+export interface CuratedAccentSwatch {
+  id: string;
+  label: string;
+  hex: string;
+}
+
+/**
+ * Curated PD1-calibrated accent swatches shown in Appearance when Dynamic Color is Off.
+ * Non-default swatches pass through `buildPd1DynamicPalette(..., 'accent')` so they are
+ * OKLCH contrast-clamped (>= 4.5:1 WCAG AA) across both Obsidian and Paper themes.
+ */
+export const CURATED_ACCENT_SWATCHES: readonly CuratedAccentSwatch[] = [
+  { id: 'crimson', label: 'Crimson', hex: '#E84855' },
+  { id: 'cobalt', label: 'Cobalt', hex: '#4F7DF3' },
+  { id: 'violet', label: 'Violet', hex: '#8B5CF6' },
+  { id: 'emerald', label: 'Emerald', hex: '#22B07D' },
+  { id: 'amber', label: 'Amber', hex: '#E69B35' },
+  { id: 'orchid', label: 'Orchid', hex: '#E05297' },
+] as const;
+
+export type AccentSwatchId = (typeof CURATED_ACCENT_SWATCHES)[number]['id'];
+
 export const SURFACE_THEMES: Array<{
   id: SurfaceTheme;
   label: string;
@@ -80,6 +102,7 @@ interface PersistedUiPrefs {
   cardSize: CardSize;
   reduceMotion: boolean;
   dynamicColorMode: PdDynamicColorMode;
+  accentSwatch: AccentSwatchId;
   studioTelemetry: boolean;
   sidebarCollapsed: boolean;
   sidebarWidth: number;
@@ -107,6 +130,7 @@ const DEFAULT_PREFS: PersistedUiPrefs = {
   cardSize: 'comfortable',
   reduceMotion: false,
   dynamicColorMode: 'accent',
+  accentSwatch: 'crimson',
   studioTelemetry: false,
   sidebarCollapsed: false,
   sidebarWidth: 232,
@@ -200,6 +224,11 @@ function readStoredPrefs(): PersistedUiPrefs {
       parsed.dynamicColorMode === 'full-tint'
         ? parsed.dynamicColorMode
         : DEFAULT_PREFS.dynamicColorMode;
+    const validSwatches = new Set(CURATED_ACCENT_SWATCHES.map((s) => s.id));
+    const accentSwatch: AccentSwatchId =
+      typeof parsed.accentSwatch === 'string' && validSwatches.has(parsed.accentSwatch)
+        ? parsed.accentSwatch
+        : DEFAULT_PREFS.accentSwatch;
     const studioTelemetry =
       typeof parsed.studioTelemetry === 'boolean'
         ? parsed.studioTelemetry
@@ -231,6 +260,7 @@ function readStoredPrefs(): PersistedUiPrefs {
       cardSize,
       reduceMotion,
       dynamicColorMode,
+      accentSwatch,
       studioTelemetry,
       sidebarCollapsed,
       sidebarWidth,
@@ -278,7 +308,12 @@ function writeStoredPrefs(prefs: PersistedUiPrefs) {
 
 let lastAppliedZoom: number | null = null;
 let lastNativeTheme: SurfaceTheme | null = null;
-let activeDynamicSeed: string | null = null;
+let playingDynamicSeed: string | null = null;
+let viewDynamicSeed: string | null = null;
+
+function effectiveDynamicSeed(): string | null {
+  return viewDynamicSeed ?? playingDynamicSeed;
+}
 
 const DYNAMIC_VAR_KEYS = [
   '--pd-accent',
@@ -293,20 +328,36 @@ export function applyDynamicColorToRoot(
   seedHex: string | null,
   theme: SurfaceTheme,
   mode: PdDynamicColorMode,
+  accentSwatch: AccentSwatchId = 'crimson',
 ) {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
   for (const key of DYNAMIC_VAR_KEYS) {
     root.style.removeProperty(key);
   }
-  if (mode === 'off' || !seedHex || !/^#?[0-9a-f]{3}([0-9a-f]{3})?$/i.test(seedHex.trim())) {
+  const pdTheme: PdThemeMode = theme === 'linen' ? 'light' : 'dark';
+  const hasValidSeed = Boolean(seedHex && /^#?[0-9a-f]{3}([0-9a-f]{3})?$/i.test(seedHex.trim()));
+
+  if (mode !== 'off' && hasValidSeed && seedHex) {
+    const palette = buildPd1DynamicPalette(seedHex.trim(), pdTheme, mode);
+    for (const [k, v] of Object.entries(palette.cssVars)) {
+      if (typeof v === 'string') {
+        root.style.setProperty(k, v);
+      }
+    }
     return;
   }
-  const pdTheme: PdThemeMode = theme === 'linen' ? 'light' : 'dark';
-  const palette = buildPd1DynamicPalette(seedHex.trim(), pdTheme, mode);
-  for (const [k, v] of Object.entries(palette.cssVars)) {
-    if (typeof v === 'string') {
-      root.style.setProperty(k, v);
+
+  // Fallback to curated static accent swatch (contrast-clamped) when Dynamic Color is Off or idle
+  if (accentSwatch && accentSwatch !== 'crimson') {
+    const swatch = CURATED_ACCENT_SWATCHES.find((s) => s.id === accentSwatch);
+    if (swatch) {
+      const palette = buildPd1DynamicPalette(swatch.hex, pdTheme, 'accent');
+      for (const [k, v] of Object.entries(palette.cssVars)) {
+        if (typeof v === 'string') {
+          root.style.setProperty(k, v);
+        }
+      }
     }
   }
 }
@@ -319,7 +370,7 @@ export function applyPrefsToRoot(prefs: PersistedUiPrefs) {
   root.dataset.theme = prefs.theme;
   root.dataset.pdTheme = pdTheme;
   root.dataset.density = prefs.uiDensity;
-  root.dataset.reduceMotion = String(prefs.reduceMotion);
+  delete root.dataset.reduceMotion;
   root.dataset.pdReduceMotion = String(prefs.reduceMotion);
   root.dataset.studioTelemetry = String(prefs.studioTelemetry);
 
@@ -328,7 +379,12 @@ export function applyPrefsToRoot(prefs: PersistedUiPrefs) {
   root.style.removeProperty('--crate-accent-ink');
   root.style.removeProperty('--crate-vermilion');
 
-  applyDynamicColorToRoot(activeDynamicSeed, prefs.theme, prefs.dynamicColorMode);
+  applyDynamicColorToRoot(
+    effectiveDynamicSeed(),
+    prefs.theme,
+    prefs.dynamicColorMode,
+    prefs.accentSwatch,
+  );
 
   if (lastNativeTheme !== prefs.theme) {
     lastNativeTheme = prefs.theme;
@@ -386,7 +442,8 @@ interface UiPrefsStore extends PersistedUiPrefs {
   setCardSize: (size: CardSize) => void;
   setReduceMotion: (val: boolean) => void;
   setDynamicColorMode: (mode: PdDynamicColorMode) => void;
-  setDynamicColorSeed: (seedHex: string | null) => void;
+  setAccentSwatch: (swatch: AccentSwatchId) => void;
+  setDynamicColorSeed: (seedHex: string | null, source?: 'playing' | 'view') => void;
   setStudioTelemetry: (val: boolean) => void;
   toggleStudioTelemetry: () => void;
   setSidebarCollapsed: (val: boolean) => void;
@@ -435,6 +492,7 @@ function persistUpdate(
     cardSize: patch.cardSize ?? cur.cardSize,
     reduceMotion: patch.reduceMotion ?? cur.reduceMotion,
     dynamicColorMode: patch.dynamicColorMode ?? cur.dynamicColorMode,
+    accentSwatch: patch.accentSwatch ?? cur.accentSwatch,
     studioTelemetry: patch.studioTelemetry ?? cur.studioTelemetry,
     sidebarCollapsed: patch.sidebarCollapsed ?? cur.sidebarCollapsed,
     sidebarWidth: patch.sidebarWidth ?? cur.sidebarWidth,
@@ -490,11 +548,17 @@ export const useUiPrefsStore = create<UiPrefsStore>((set, get) => ({
   setCardSize: (cardSize) => persistUpdate(set, get, { cardSize }),
   setReduceMotion: (reduceMotion) => persistUpdate(set, get, { reduceMotion }),
   setDynamicColorMode: (dynamicColorMode) => persistUpdate(set, get, { dynamicColorMode }),
-  setDynamicColorSeed: (seedHex) => {
-    activeDynamicSeed = seedHex;
-    const { theme, dynamicColorMode } = get();
-    applyDynamicColorToRoot(seedHex, theme, dynamicColorMode);
-    set({ dynamicColorSeed: seedHex });
+  setAccentSwatch: (accentSwatch) => persistUpdate(set, get, { accentSwatch }),
+  setDynamicColorSeed: (seedHex, source = 'playing') => {
+    if (source === 'view') {
+      viewDynamicSeed = seedHex;
+    } else {
+      playingDynamicSeed = seedHex;
+    }
+    const effective = effectiveDynamicSeed();
+    const { theme, dynamicColorMode, accentSwatch } = get();
+    applyDynamicColorToRoot(effective, theme, dynamicColorMode, accentSwatch);
+    set({ dynamicColorSeed: effective });
   },
   setStudioTelemetry: (studioTelemetry) => persistUpdate(set, get, { studioTelemetry }),
   toggleStudioTelemetry: () =>

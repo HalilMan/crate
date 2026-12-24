@@ -1,3 +1,4 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { CONTROL_SIZE_MAP, type ControlSize } from './Button';
 import { Icon } from './Icon';
 
@@ -35,9 +36,52 @@ export function Segmented<T extends string>({
   'aria-label': ariaLabel,
 }: SegmentedProps<T>) {
   const spec = CONTROL_SIZE_MAP[size];
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const btnRefs = useRef<Map<T, HTMLButtonElement | null>>(new Map());
+  const hasMeasuredRef = useRef(false);
+  const [thumb, setThumb] = useState<{ left: number; width: number; ready: boolean; animate: boolean }>({
+    left: 0,
+    width: 0,
+    ready: false,
+    animate: false,
+  });
+
+  const measure = useCallback(
+    (allowAnimate: boolean) => {
+      const btn = btnRefs.current.get(value);
+      if (!btn) {
+        setThumb((prev) => (prev.ready ? { ...prev, ready: false } : prev));
+        return;
+      }
+      const left = btn.offsetLeft;
+      const width = btn.offsetWidth;
+      if (width <= 0) return;
+      const shouldAnimate = allowAnimate && hasMeasuredRef.current;
+      hasMeasuredRef.current = true;
+      setThumb((prev) =>
+        prev.ready && prev.left === left && prev.width === width && prev.animate === shouldAnimate
+          ? prev
+          : { left, width, ready: true, animate: shouldAnimate },
+      );
+    },
+    [value],
+  );
+
+  useLayoutEffect(() => {
+    measure(true);
+  }, [measure, options, size, fullWidth]);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => measure(false));
+    ro.observe(container);
+    return () => ro.disconnect();
+  }, [measure]);
 
   return (
     <div
+      ref={containerRef}
       role="tablist"
       aria-label={ariaLabel}
       style={{
@@ -47,14 +91,38 @@ export function Segmented<T extends string>({
         border: '1px solid var(--pd-hairline)',
         padding: '4px',
       }}
-      className={`inline-flex shrink-0 items-center gap-0.5 ${fullWidth ? 'w-full' : ''} ${className}`}
+      className={`relative inline-flex shrink-0 items-center gap-0.5 ${fullWidth ? 'w-full' : ''} ${className}`}
     >
+      {thumb.ready && (
+        <span
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            top: '4px',
+            bottom: '4px',
+            left: '0px',
+            width: `${thumb.width}px`,
+            transform: `translateX(${thumb.left}px)`,
+            borderRadius: 'var(--r-pill)',
+            backgroundColor: 'var(--pd-surface-3)',
+            boxShadow: '0 1px 3px rgba(0, 0, 0, 0.18)',
+            transition: thumb.animate
+              ? 'transform var(--pd-dur-spring) var(--pd-ease-spring), width var(--pd-dur-spring) var(--pd-ease-spring)'
+              : 'none',
+          }}
+          className="pointer-events-none z-0"
+        />
+      )}
       {options.map((opt) => {
         const active = opt.value === value;
         const iconOnly = !opt.label && Boolean(opt.icon);
         return (
           <button
             key={opt.value}
+            ref={(el) => {
+              if (el) btnRefs.current.set(opt.value, el);
+              else btnRefs.current.delete(opt.value);
+            }}
             type="button"
             role="tab"
             aria-selected={active}
@@ -66,11 +134,10 @@ export function Segmented<T extends string>({
               width: iconOnly && !fullWidth ? `calc(${spec.height} - 8px)` : undefined,
               borderRadius: 'var(--r-pill)',
               fontSize: spec.fontSize,
-              backgroundColor: active ? 'var(--pd-surface-3)' : 'transparent',
+              backgroundColor: 'transparent',
               color: active ? 'var(--pd-ink-1)' : 'var(--pd-ink-2)',
-              boxShadow: active ? '0 1px 3px rgba(0, 0, 0, 0.18)' : 'none',
             }}
-            className={`pd-press inline-flex items-center justify-center gap-1.5 font-medium whitespace-nowrap cursor-pointer transition-[background-color,color,box-shadow] ${
+            className={`pd-press relative z-[1] inline-flex items-center justify-center gap-1.5 font-medium whitespace-nowrap cursor-pointer transition-colors ${
               iconOnly ? 'px-0' : 'px-3'
             } ${fullWidth ? 'flex-1' : ''} ${!active ? 'hover:text-[var(--pd-ink-1)]' : ''}`}
           >

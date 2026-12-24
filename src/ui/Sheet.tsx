@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from 'react';
 import { IconButton } from './IconButton';
+import { usePresence } from './usePresence';
 
 export interface SheetProps {
   open: boolean;
@@ -22,6 +23,8 @@ export function Sheet({
   children,
   footer,
 }: SheetProps) {
+  const { mounted, closing } = usePresence(open, 180);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -35,16 +38,23 @@ export function Sheet({
     return () => window.removeEventListener('keydown', onKey, true);
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!mounted) return null;
 
   const isBottom = side === 'bottom';
+  const sheetMotionClass = isBottom
+    ? closing
+      ? 'pd-sheet-out-bottom'
+      : 'pd-sheet-in-bottom'
+    : closing
+      ? 'pd-sheet-out-right'
+      : 'pd-sheet-in-right';
 
   return (
     <div
       onClick={onClose}
       className={`fixed inset-0 z-[80] flex bg-black/50 backdrop-blur-xs ${
         isBottom ? 'items-end justify-center p-3' : 'items-stretch justify-end p-3'
-      }`}
+      } ${closing ? 'pd-backdrop-out pointer-events-none' : 'pd-backdrop-in'}`}
     >
       <div
         role="dialog"
@@ -52,7 +62,7 @@ export function Sheet({
         aria-label={title}
         onClick={(e) => e.stopPropagation()}
         style={{ borderRadius: 'var(--r-xl)' }}
-        className={`pd-glass pd-pop-in flex flex-col overflow-hidden ${
+        className={`pd-glass ${sheetMotionClass} flex flex-col overflow-hidden ${
           isBottom ? 'max-h-[84vh] w-full max-w-2xl' : `h-full ${widthClass}`
         }`}
       >

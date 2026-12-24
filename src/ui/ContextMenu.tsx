@@ -10,6 +10,7 @@ import { create } from 'zustand';
 import { isNativeMobile } from '../state/connection';
 import { useDownloadsUiStore } from '../state/downloadsUi';
 import { Icon } from './Icon';
+import { usePresence } from './usePresence';
 
 export type ContextMenuEntry =
   | {
@@ -26,6 +27,7 @@ export type ContextMenuEntry =
 
 interface ContextMenuState {
   open: boolean;
+  openSeq: number;
   x: number;
   y: number;
   subject?: string;
@@ -36,12 +38,14 @@ interface ContextMenuState {
 
 export const useContextMenuStore = create<ContextMenuState>((set) => ({
   open: false,
+  openSeq: 0,
   x: 0,
   y: 0,
   subject: undefined,
   items: [],
-  openMenu: (x, y, items, subject) => set({ open: true, x, y, items, subject }),
-  closeMenu: () => set((s) => (s.open ? { open: false, items: [], subject: undefined } : s)),
+  openMenu: (x, y, items, subject) =>
+    set((s) => ({ open: true, openSeq: s.openSeq + 1, x, y, items, subject })),
+  closeMenu: () => set((s) => (s.open ? { open: false } : s)),
 }));
 
 function normalizeEntries(raw: ContextMenuEntry[]): ContextMenuEntry[] {
@@ -139,7 +143,8 @@ function isEditableTextElement(
  * First-Class PD1 Frosted Dynamic Context Menu (`.pd-glass`, `--r-lg` 16px / `8px` pad / `--r-sm` 8px)
  */
 export function ContextMenuHost() {
-  const { open, x, y, subject, items, openMenu, closeMenu } = useContextMenuStore();
+  const { open, openSeq, x, y, subject, items, openMenu, closeMenu } = useContextMenuStore();
+  const { mounted, closing } = usePresence(open, 150);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const [pos, setPos] = useState<{ left: number; top: number }>({ left: x, top: y });
   const [activeIndex, setActiveIndex] = useState<number>(-1);
@@ -337,10 +342,11 @@ export function ContextMenuHost() {
     };
   }, [open, items, activeIndex, closeMenu]);
 
-  if (!open || items.length === 0) return null;
+  if (!mounted || items.length === 0) return null;
 
   return (
     <div
+      key={openSeq}
       ref={menuRef}
       role="menu"
       onMouseLeave={() => setActiveIndex(-1)}
@@ -354,7 +360,9 @@ export function ContextMenuHost() {
         borderRadius: 'var(--r-lg)',
         padding: '8px',
       }}
-      className="pd-glass pd-pop-in fixed z-[100] flex min-w-[216px] max-w-[276px] flex-col gap-0.5"
+      className={`pd-glass ${
+        closing ? 'pd-pop-out pointer-events-none' : 'pd-pop-in'
+      } fixed z-[100] flex min-w-[216px] max-w-[276px] flex-col gap-0.5`}
     >
       {subject && (
         <div className="pd-micro truncate px-2.5 py-1 text-[var(--pd-ink-3)]">{subject}</div>

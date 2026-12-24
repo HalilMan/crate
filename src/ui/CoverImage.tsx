@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Icon } from './Icon';
 
 export type CoverRadius = 'none' | 'sm' | 'md' | 'lg' | 'pill';
@@ -54,6 +54,8 @@ export function CoverImage({
 
   const [stage, setStage] = useState<0 | 1 | 2 | 3>(primary ? 0 : secondary ? 2 : 3);
   const [retryTick, setRetryTick] = useState(0);
+  const [loaded, setLoaded] = useState(false);
+  const imgRef = useRef<HTMLImageElement | null>(null);
   const onPrimaryErrorRef = useRef(onPrimaryErrorChange);
   onPrimaryErrorRef.current = onPrimaryErrorChange;
   const retryTimerRef = useRef<number | null>(null);
@@ -89,6 +91,20 @@ export function CoverImage({
         : stage === 2
           ? secondary
           : null;
+
+  // Reset opacity fade when activeUrl changes, skipping fade if already cached/complete
+  useLayoutEffect(() => {
+    if (!activeUrl) {
+      setLoaded(false);
+      return;
+    }
+    const img = imgRef.current;
+    if (img && img.complete && img.naturalWidth > 0) {
+      setLoaded(true);
+    } else {
+      setLoaded(false);
+    }
+  }, [activeUrl]);
 
   const handleError = () => {
     if (stage === 0 && primary) {
@@ -131,12 +147,18 @@ export function CoverImage({
   return (
     <img
       key={activeUrl}
+      ref={imgRef}
       src={activeUrl}
       alt={alt}
       loading={loading}
       decoding="async"
-      style={radiusStyle}
+      style={{
+        ...radiusStyle,
+        opacity: loaded ? 1 : 0,
+        transition: 'opacity 200ms var(--pd-ease-decel)',
+      }}
       onLoad={() => {
+        setLoaded(true);
         if (stage === 0 || stage === 1) {
           onPrimaryErrorRef.current?.(false);
         }

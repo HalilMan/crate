@@ -235,15 +235,22 @@ export function Sidebar({
         }}
         style={{
           width: `${visualWidth}px`,
-          backgroundColor: isOverlayExpanded ? undefined : 'var(--pd-surface-1)',
-          borderRight: isOverlayExpanded ? undefined : '1px solid var(--pd-hairline)',
+          backgroundColor: isOverlayExpanded
+            ? 'color-mix(in srgb, var(--pd-surface-2) 78%, transparent)'
+            : 'var(--pd-surface-1)',
+          backdropFilter: isOverlayExpanded ? 'blur(22px) saturate(165%)' : 'blur(0px) saturate(100%)',
+          WebkitBackdropFilter: isOverlayExpanded
+            ? 'blur(22px) saturate(165%)'
+            : 'blur(0px) saturate(100%)',
+          borderRightWidth: '1px',
+          borderRightStyle: 'solid',
+          borderRightColor: isOverlayExpanded ? 'var(--pd-glass-border)' : 'var(--pd-hairline)',
+          boxShadow: isOverlayExpanded ? 'var(--pd-glass-shadow)' : 'none',
           transition: isResizing
             ? 'none'
-            : 'width var(--pd-dur-decel) var(--pd-ease-decel), box-shadow var(--pd-dur-decel) var(--pd-ease-decel)',
+            : 'width var(--pd-dur-decel) var(--pd-ease-decel), background-color var(--pd-dur-decel) var(--pd-ease-decel), backdrop-filter var(--pd-dur-decel) var(--pd-ease-decel), border-color var(--pd-dur-decel) var(--pd-ease-decel), box-shadow var(--pd-dur-decel) var(--pd-ease-decel)',
         }}
-        className={`absolute inset-y-0 left-0 flex h-full flex-col select-none overflow-hidden ${
-          isOverlayExpanded ? 'pd-glass' : ''
-        }`}
+        className="absolute inset-y-0 left-0 flex h-full flex-col select-none overflow-hidden"
       >
         {/* Main Customizable Navigation List — symmetric 12px padding (top/left/right) */}
         <nav

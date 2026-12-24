@@ -14,6 +14,37 @@
   font-display: swap;
 }
 
+/* Registered color custom properties so Dynamic Color & theme switches crossfade smoothly */
+@property --pd-accent {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #e84855;
+}
+
+@property --pd-surface-0 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #09090b;
+}
+
+@property --pd-surface-1 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #111114;
+}
+
+@property --pd-surface-2 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #18181d;
+}
+
+@property --pd-surface-3 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #22222a;
+}
+
 /* --------------------------------------------------------------------------
    1. Theme Roots — Dark (Obsidian) Default + Light (Crisp Paper)
    Promoted globally on :root / html and kept compatible with .pd1-root sandbox.
@@ -97,6 +128,11 @@ html[data-pd-theme="dark"],
   user-select: none;
   -webkit-user-select: none;
   transition:
+    --pd-accent 320ms var(--pd-ease-decel),
+    --pd-surface-0 320ms var(--pd-ease-decel),
+    --pd-surface-1 320ms var(--pd-ease-decel),
+    --pd-surface-2 320ms var(--pd-ease-decel),
+    --pd-surface-3 320ms var(--pd-ease-decel),
     background-color var(--pd-dur-decel) var(--pd-ease-decel),
     color var(--pd-dur-decel) var(--pd-ease-decel);
 }
@@ -284,7 +320,9 @@ pre,
     background-color 150ms var(--pd-ease-decel),
     border-color 150ms var(--pd-ease-decel),
     color 150ms var(--pd-ease-decel),
-    box-shadow 150ms var(--pd-ease-decel);
+    box-shadow 150ms var(--pd-ease-decel),
+    opacity 150ms var(--pd-ease-decel),
+    filter 150ms var(--pd-ease-decel);
 }
 
 .pd-press:active:not(:disabled) {
@@ -316,10 +354,126 @@ pre,
   animation: pd-spring-pop var(--pd-dur-spring) var(--pd-ease-spring) both;
 }
 
+@keyframes pd-pop-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(4px) scale(0.96);
+  }
+}
+
+.pd-pop-out {
+  animation: pd-pop-out 150ms var(--pd-ease-decel) both;
+}
+
+@keyframes pd-fade-only {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes pd-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+.pd-backdrop-in {
+  animation: pd-fade-only 160ms var(--pd-ease-decel) both;
+}
+
+.pd-backdrop-out {
+  animation: pd-fade-out 150ms var(--pd-ease-decel) both;
+}
+
+@keyframes pd-sheet-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes pd-sheet-out-right {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(100%);
+  }
+}
+
+@keyframes pd-sheet-in-bottom {
+  from {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pd-sheet-out-bottom {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+}
+
+.pd-sheet-in-right {
+  animation: pd-sheet-in-right var(--pd-dur-decel) var(--pd-ease-decel) both;
+}
+
+.pd-sheet-out-right {
+  animation: pd-sheet-out-right 180ms var(--pd-ease-decel) both;
+}
+
+.pd-sheet-in-bottom {
+  animation: pd-sheet-in-bottom var(--pd-dur-decel) var(--pd-ease-decel) both;
+}
+
+.pd-sheet-out-bottom {
+  animation: pd-sheet-out-bottom 180ms var(--pd-ease-decel) both;
+}
+
+@keyframes pd-mini-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(16px) scale(0.97);
+  }
+}
+
+.pd-mini-out {
+  animation: pd-mini-out 180ms var(--pd-ease-decel) both;
+}
+
 @keyframes pd-view-enter {
   from {
     opacity: 0;
-    transform: translateY(4px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
@@ -328,7 +482,7 @@ pre,
 }
 
 .pd-view-enter {
-  animation: pd-view-enter 160ms var(--pd-ease-decel) both;
+  animation: pd-view-enter var(--pd-dur-decel) var(--pd-ease-decel) both;
 }
 
 @keyframes pd-skeleton-pulse {
@@ -343,15 +497,6 @@ pre,
 
 .pd-skeleton {
   animation: pd-skeleton-pulse 1.5s ease-in-out infinite;
-}
-
-@keyframes pd-fade-only {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
 }
 
 /* Focus ring — outer rounded ring on input shells, zero inner browser box */
@@ -489,8 +634,12 @@ pre,
   transform: scale(1.15);
 }
 
-/* Reduce Motion (OS preference OR manual PD1 toggle) */
+/* Reduce Motion (OS preference OR manual PD1 toggle via data-pd-reduce-motion="true") */
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
+  }
+
   *,
   *::before,
   *::after {
@@ -498,8 +647,19 @@ pre,
     transition-timing-function: ease-out !important;
   }
 
-  .pd-pop-in {
+  .pd-pop-in,
+  .pd-backdrop-in,
+  .pd-sheet-in-right,
+  .pd-sheet-in-bottom {
     animation: pd-fade-only 100ms ease-out both !important;
+  }
+
+  .pd-pop-out,
+  .pd-backdrop-out,
+  .pd-sheet-out-right,
+  .pd-sheet-out-bottom,
+  .pd-mini-out {
+    animation: pd-fade-out 100ms ease-out both !important;
   }
 
   .pd-view-enter,
@@ -507,11 +667,20 @@ pre,
     animation: none !important;
   }
 
+  .animate-spin {
+    animation-duration: 2.8s !important;
+  }
+
   .pd-press:active:not(:disabled),
   .pd-highlight-card:hover,
-  .pd-range:hover::-webkit-slider-thumb {
+  .pd-range:hover::-webkit-slider-thumb,
+  .pd-range:hover::-moz-range-thumb {
     transform: none !important;
   }
+}
+
+html[data-pd-reduce-motion="true"] {
+  scroll-behavior: auto !important;
 }
 
 html[data-pd-reduce-motion="true"] *,
@@ -525,8 +694,27 @@ html[data-pd-reduce-motion="true"] *::after,
 }
 
 html[data-pd-reduce-motion="true"] .pd-pop-in,
-.pd1-root[data-pd-reduce-motion="true"] .pd-pop-in {
+html[data-pd-reduce-motion="true"] .pd-backdrop-in,
+html[data-pd-reduce-motion="true"] .pd-sheet-in-right,
+html[data-pd-reduce-motion="true"] .pd-sheet-in-bottom,
+.pd1-root[data-pd-reduce-motion="true"] .pd-pop-in,
+.pd1-root[data-pd-reduce-motion="true"] .pd-backdrop-in,
+.pd1-root[data-pd-reduce-motion="true"] .pd-sheet-in-right,
+.pd1-root[data-pd-reduce-motion="true"] .pd-sheet-in-bottom {
   animation: pd-fade-only 100ms ease-out both !important;
+}
+
+html[data-pd-reduce-motion="true"] .pd-pop-out,
+html[data-pd-reduce-motion="true"] .pd-backdrop-out,
+html[data-pd-reduce-motion="true"] .pd-sheet-out-right,
+html[data-pd-reduce-motion="true"] .pd-sheet-out-bottom,
+html[data-pd-reduce-motion="true"] .pd-mini-out,
+.pd1-root[data-pd-reduce-motion="true"] .pd-pop-out,
+.pd1-root[data-pd-reduce-motion="true"] .pd-backdrop-out,
+.pd1-root[data-pd-reduce-motion="true"] .pd-sheet-out-right,
+.pd1-root[data-pd-reduce-motion="true"] .pd-sheet-out-bottom,
+.pd1-root[data-pd-reduce-motion="true"] .pd-mini-out {
+  animation: pd-fade-out 100ms ease-out both !important;
 }
 
 html[data-pd-reduce-motion="true"] .pd-view-enter,
@@ -536,11 +724,18 @@ html[data-pd-reduce-motion="true"] .pd-skeleton,
   animation: none !important;
 }
 
+html[data-pd-reduce-motion="true"] .animate-spin,
+.pd1-root[data-pd-reduce-motion="true"] .animate-spin {
+  animation-duration: 2.8s !important;
+}
+
 html[data-pd-reduce-motion="true"] .pd-press:active:not(:disabled),
 html[data-pd-reduce-motion="true"] .pd-highlight-card:hover,
 html[data-pd-reduce-motion="true"] .pd-range:hover::-webkit-slider-thumb,
+html[data-pd-reduce-motion="true"] .pd-range:hover::-moz-range-thumb,
 .pd1-root[data-pd-reduce-motion="true"] .pd-press:active:not(:disabled),
 .pd1-root[data-pd-reduce-motion="true"] .pd-highlight-card:hover,
-.pd1-root[data-pd-reduce-motion="true"] .pd-range:hover::-webkit-slider-thumb {
+.pd1-root[data-pd-reduce-motion="true"] .pd-range:hover::-webkit-slider-thumb,
+.pd1-root[data-pd-reduce-motion="true"] .pd-range:hover::-moz-range-thumb {
   transform: none !important;
 }
