@@ -183,14 +183,17 @@ export function DigPage({
   const { data: radar } = useQuery({
     queryKey: ['radar', 'new-drops'],
     queryFn: api.getRadarDrops,
+    staleTime: 1000 * 60 * 5,
   });
   const { data: localArtists = [] } = useQuery({
     queryKey: ['library', 'artists', ''],
     queryFn: () => api.getArtists(),
+    staleTime: 1000 * 60 * 2,
   });
   const { data: recentLocalAlbums = [] } = useQuery({
     queryKey: ['library', 'albums', 'recent', 8],
     queryFn: () => api.getAlbums({ sort: 'recent', limit: 8 }),
+    staleTime: 1000 * 60 * 2,
   });
 
   const radarReleases = radar?.releases ?? [];
@@ -211,6 +214,7 @@ export function DigPage({
     queryKey: ['catalog', 'search', catalogQuery],
     queryFn: () => api.searchCatalog(catalogQuery),
     enabled: sourceMode === 'catalog' && catalogQuery.trim().length >= 2,
+    staleTime: 1000 * 60 * 5,
   });
 
   const peerSearchMut = useMutation({

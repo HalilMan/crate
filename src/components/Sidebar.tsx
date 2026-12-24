@@ -252,7 +252,7 @@ export function Sidebar({
         }}
         className="absolute inset-y-0 left-0 flex h-full flex-col select-none overflow-hidden"
       >
-        {/* Main Customizable Navigation List — symmetric 12px padding (top/left/right) */}
+        {/* Main Customizable Navigation List — fixed 14px left / 15px right inset gives an exact 38px circle inside the 68px rail (68 - 1px border - 29 = 38px) */}
         <nav
           {...dragProps}
           onMouseDown={(e) => {
@@ -261,7 +261,8 @@ export function Sidebar({
           onDoubleClick={(e) => {
             if (e.target === e.currentTarget) onDragDoubleClick?.(e);
           }}
-          className="flex flex-1 flex-col gap-1 overflow-y-auto overflow-x-hidden px-3 pt-3 pb-2"
+          style={{ paddingLeft: '14px', paddingRight: '15px' }}
+          className="flex flex-1 flex-col gap-1 overflow-y-auto overflow-x-hidden pt-3 pb-2"
         >
           {visibleItems.map((id, idx) => {
             const meta = SIDEBAR_NAV_META[id];
@@ -319,33 +320,46 @@ export function Sidebar({
                 }
                 style={{
                   height: 'var(--pd-h-md)',
-                  width: visuallyCollapsed ? 'var(--pd-h-md)' : '100%',
+                  width: '100%',
                   borderRadius: 'var(--r-pill)',
-                  paddingLeft: visuallyCollapsed ? '0px' : '12px',
-                  paddingRight: visuallyCollapsed ? '0px' : '12px',
+                  paddingLeft: '9px',
+                  paddingRight: '9px',
                 }}
-                className={`pd-press pd-sidebar-item group relative flex shrink-0 cursor-pointer items-center overflow-hidden text-[13px] font-medium transition-colors ${
-                  visuallyCollapsed ? 'mx-auto justify-center' : 'justify-between gap-2'
-                }`}
+                className="pd-press pd-sidebar-item group relative flex shrink-0 cursor-pointer items-center justify-start overflow-hidden text-[13px] font-medium transition-colors"
               >
-                <span className={`flex min-w-0 items-center ${visuallyCollapsed ? 'justify-center' : 'gap-3'}`}>
-                  <span className="inline-flex w-5 shrink-0 items-center justify-center">
-                    {hasActiveDownloads ? (
-                      <QuietProgressRing pct={aggregateDownloadPct} />
-                    ) : (
-                      <Icon name={meta.icon} size={20} filled={active} />
-                    )}
-                  </span>
-                  {!visuallyCollapsed && (
-                    <span className="truncate whitespace-nowrap">
-                      {meta.label}
-                    </span>
+                <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center">
+                  {hasActiveDownloads ? (
+                    <QuietProgressRing pct={aggregateDownloadPct} />
+                  ) : (
+                    <Icon name={meta.icon} size={20} filled={active} />
                   )}
+                </span>
+                <span
+                  aria-hidden={visuallyCollapsed}
+                  style={{
+                    opacity: visuallyCollapsed ? 0 : 1,
+                    maxWidth: visuallyCollapsed ? '0px' : '180px',
+                    marginLeft: visuallyCollapsed ? '0px' : '12px',
+                    transition:
+                      'opacity 150ms var(--pd-ease-decel), max-width var(--pd-dur-decel) var(--pd-ease-decel), margin-left var(--pd-dur-decel) var(--pd-ease-decel)',
+                  }}
+                  className="min-w-0 flex-1 overflow-hidden truncate whitespace-nowrap text-left"
+                >
+                  {meta.label}
                 </span>
 
                 {/* Downloads quiet count pill + Studio Telemetry speed */}
-                {!visuallyCollapsed && hasActiveDownloads && (
-                  <span className="flex shrink-0 items-center gap-1.5">
+                {hasActiveDownloads && (
+                  <span
+                    style={{
+                      opacity: visuallyCollapsed ? 0 : 1,
+                      maxWidth: visuallyCollapsed ? '0px' : '120px',
+                      marginLeft: visuallyCollapsed ? '0px' : '8px',
+                      transition:
+                        'opacity 150ms var(--pd-ease-decel), max-width var(--pd-dur-decel) var(--pd-ease-decel), margin-left var(--pd-dur-decel) var(--pd-ease-decel)',
+                    }}
+                    className="flex shrink-0 items-center gap-1.5 overflow-hidden"
+                  >
                     {studioTelemetry && totalLiveSpeedBps > 0 && (
                       <span className="pd-micro pd-tabular text-[var(--pd-ok)]">
                         {formatSpeed(totalLiveSpeedBps)}
@@ -365,14 +379,16 @@ export function Sidebar({
                 )}
 
                 {/* Collapsed icon-rail quiet count badge */}
-                {visuallyCollapsed && hasActiveDownloads && (
+                {hasActiveDownloads && (
                   <span
                     style={{
                       borderRadius: 'var(--r-pill)',
                       backgroundColor: 'var(--pd-accent)',
                       color: 'var(--pd-accent-ink)',
+                      opacity: visuallyCollapsed ? 1 : 0,
+                      transition: 'opacity 150ms var(--pd-ease-decel)',
                     }}
-                    className="pd-micro pd-tabular pointer-events-none absolute right-1.5 top-1 flex h-4 min-w-[16px] items-center justify-center px-1 text-[10px]"
+                    className="pd-micro pd-tabular pointer-events-none absolute right-0.5 top-0.5 flex h-4 min-w-[16px] items-center justify-center px-1 text-[10px]"
                   >
                     {activeDownloadCount}
                   </span>
@@ -382,10 +398,14 @@ export function Sidebar({
           })}
         </nav>
 
-        {/* Pinned Bottom: Settings + Collapse/Expand */}
+        {/* Pinned Bottom: Settings + Collapse/Expand (exact same fixed icon X offset as main nav) */}
         <div
-          style={{ borderTop: '1px solid var(--pd-hairline)' }}
-          className="flex shrink-0 flex-col gap-1 px-3 py-3"
+          style={{
+            borderTop: '1px solid var(--pd-hairline)',
+            paddingLeft: '14px',
+            paddingRight: '15px',
+          }}
+          className="flex shrink-0 flex-col gap-1 py-3"
         >
           <button
             type="button"
@@ -396,23 +416,29 @@ export function Sidebar({
             onClick={() => onSelectNav('settings')}
             style={{
               height: 'var(--pd-h-md)',
-              width: visuallyCollapsed ? 'var(--pd-h-md)' : '100%',
+              width: '100%',
               borderRadius: 'var(--r-pill)',
-              paddingLeft: visuallyCollapsed ? '0px' : '12px',
-              paddingRight: visuallyCollapsed ? '0px' : '12px',
+              paddingLeft: '9px',
+              paddingRight: '9px',
             }}
-            className={`pd-press pd-sidebar-item flex shrink-0 cursor-pointer items-center overflow-hidden text-[13px] font-medium transition-colors ${
-              visuallyCollapsed ? 'mx-auto justify-center' : 'gap-3'
-            }`}
+            className="pd-press pd-sidebar-item flex shrink-0 cursor-pointer items-center justify-start overflow-hidden text-[13px] font-medium transition-colors"
           >
-            <span className="inline-flex w-5 shrink-0 items-center justify-center">
+            <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center">
               <Icon name="settings" size={20} filled={activeNav === 'settings'} />
             </span>
-            {!visuallyCollapsed && (
-              <span className="truncate whitespace-nowrap">
-                Settings
-              </span>
-            )}
+            <span
+              aria-hidden={visuallyCollapsed}
+              style={{
+                opacity: visuallyCollapsed ? 0 : 1,
+                maxWidth: visuallyCollapsed ? '0px' : '180px',
+                marginLeft: visuallyCollapsed ? '0px' : '12px',
+                transition:
+                  'opacity 150ms var(--pd-ease-decel), max-width var(--pd-dur-decel) var(--pd-ease-decel), margin-left var(--pd-dur-decel) var(--pd-ease-decel)',
+              }}
+              className="min-w-0 flex-1 overflow-hidden truncate whitespace-nowrap text-left"
+            >
+              Settings
+            </span>
           </button>
 
           {!autoNarrow && (
@@ -428,23 +454,29 @@ export function Sidebar({
               }}
               style={{
                 height: 'var(--pd-h-md)',
-                width: visuallyCollapsed ? 'var(--pd-h-md)' : '100%',
+                width: '100%',
                 borderRadius: 'var(--r-pill)',
-                paddingLeft: visuallyCollapsed ? '0px' : '12px',
-                paddingRight: visuallyCollapsed ? '0px' : '12px',
+                paddingLeft: '9px',
+                paddingRight: '9px',
               }}
-              className={`pd-press pd-sidebar-item flex shrink-0 cursor-pointer items-center overflow-hidden text-[13px] font-medium transition-colors ${
-                visuallyCollapsed ? 'mx-auto justify-center' : 'gap-3'
-              }`}
+              className="pd-press pd-sidebar-item flex shrink-0 cursor-pointer items-center justify-start overflow-hidden text-[13px] font-medium transition-colors"
             >
-              <span className="inline-flex w-5 shrink-0 items-center justify-center">
+              <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center">
                 <Icon name={baseCollapsed ? 'left_panel_open' : 'left_panel_close'} size={20} />
               </span>
-              {!visuallyCollapsed && (
-                <span className="truncate whitespace-nowrap">
-                  {baseCollapsed ? 'Pin open' : 'Collapse'}
-                </span>
-              )}
+              <span
+                aria-hidden={visuallyCollapsed}
+                style={{
+                  opacity: visuallyCollapsed ? 0 : 1,
+                  maxWidth: visuallyCollapsed ? '0px' : '180px',
+                  marginLeft: visuallyCollapsed ? '0px' : '12px',
+                  transition:
+                    'opacity 150ms var(--pd-ease-decel), max-width var(--pd-dur-decel) var(--pd-ease-decel), margin-left var(--pd-dur-decel) var(--pd-ease-decel)',
+                }}
+                className="min-w-0 flex-1 overflow-hidden truncate whitespace-nowrap text-left"
+              >
+                {baseCollapsed ? 'Pin open' : 'Collapse'}
+              </span>
             </button>
           )}
         </div>

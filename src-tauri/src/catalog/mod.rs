@@ -19,7 +19,17 @@ use regex::Regex;
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
+use std::future::Future;
 use std::sync::OnceLock;
+use std::time::Duration;
+
+const CATALOG_HTTP_TIMEOUT: Duration = Duration::from_secs(5);
+const CATALOG_HTTP_CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
+const CATALOG_REQ_TIMEOUT: Duration = Duration::from_secs(4);
+
+async fn fetch_with_timeout<T>(dur: Duration, fut: impl Future<Output = Result<T>>) -> Option<T> {
+    tokio::time::timeout(dur, fut).await.ok()?.ok()
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CatalogArtistResult {
@@ -161,7 +171,8 @@ pub struct CatalogService {
 impl CatalogService {
     pub fn new(db: Database) -> Self {
         let http = reqwest::Client::builder()
-            .timeout(std::time::Duration::from_secs(12))
+            .connect_timeout(CATALOG_HTTP_CONNECT_TIMEOUT)
+            .timeout(CATALOG_HTTP_TIMEOUT)
             .build()
             .unwrap_or_default();
         Self {
@@ -211,9 +222,9 @@ impl CatalogService {
     pub async fn search(&self, raw_query: &str) -> Result<CatalogSearchResponse> {
         let q = raw_query.trim().to_string();
         let (dz_artists_res, dz_albums_res, dz_tracks_res) = tokio::join!(
-            self.deezer.search_artists(&q),
-            self.deezer.search_albums(&q),
-            self.deezer.search_tracks(&q)
+            fetch_with_timeout(CATALOG_REQ_TIMEOUT, self.deezer.search_artists(&q)),
+            fetch_with_timeout(CATALOG_REQ_TIMEOUT, self.deezer.search_albums(&q)),
+            fetch_with_timeout(CATALOG_REQ_TIMEOUT, self.deezer.search_tracks(&q))
         );
 
         let mut artists_raw = dz_artists_res.unwrap_or_default();
@@ -223,7 +234,9 @@ impl CatalogService {
         // Fallback to iTunes if Deezer returned empty (e.g. underground or very fresh drop)
         let mut fallback_albums: Vec<CatalogAlbumResult> = Vec::new();
         if artists_raw.is_empty() && albums_raw.is_empty() && tracks_raw.is_empty() {
-            if let Ok(it) = self.itunes.search_albums(&q).await {
+            if let Some(it) =
+                fetch_with_timeout(CATALOG_REQ_TIMEOUT, self.itunes.search_albums(&q)).await
+            {
                 for item in it {
                     if let (Some(cid), Some(title), Some(artist)) =
                         (item.collection_id, item.collection_name, item.artist_name)
@@ -368,18 +381,25 @@ impl CatalogService {
             }
         }
 
-        let info = self.deezer.artist_info(id).await?;
-        let raw_albums = self.deezer.artist_albums(id).await?;
+        let (info_res, albums_res) = tokio::join!(
+            self.deezer.artist_info(id),
+            self.deezer.artist_albums(id),
+        );
+        let info = info_res?;
+        let raw_albums = albums_res?;
 
-        // Fetch MusicBrainz release groups to refine Album vs EP vs Compilation/Live/Remix
+        // Fetch MusicBrainz release groups with a tight timeout so a slow/rate-limited
+        // MusicBrainz never stalls fast Deezer metadata.
         let mut mb_types: HashMap<String, (String, Vec<String>)> = HashMap::new();
-        if let Ok(Some(mb_art)) = self.mb.search_artist(&info.name).await {
-            if let Ok(rgs) = self.mb.release_groups(&mb_art.id).await {
-                for rg in rgs {
-                    let norm = normalize_title(&rg.title);
-                    if let Some(pt) = rg.primary_type {
-                        mb_types.insert(norm, (pt.to_ascii_lowercase(), rg.secondary_types));
-                    }
+        let mb_fut = async {
+            let mb_art = self.mb.search_artist(&info.name).await.ok().flatten()?;
+            self.mb.release_groups(&mb_art.id).await.ok()
+        };
+        if let Ok(Some(rgs)) = tokio::time::timeout(CATALOG_REQ_TIMEOUT, mb_fut).await {
+            for rg in rgs {
+                let norm = normalize_title(&rg.title);
+                if let Some(pt) = rg.primary_type {
+                    mb_types.insert(norm, (pt.to_ascii_lowercase(), rg.secondary_types));
                 }
             }
         }
@@ -476,15 +496,21 @@ impl CatalogService {
             .map(|(i, m)| (i, m.album.provider.clone(), m.album.id.clone()))
             .collect();
 
-        for chunk in target_ids.chunks(5) {
+        for chunk in target_ids.chunks(8) {
             let futs = chunk.iter().map(|(_, prov, aid)| {
                 let p = prov.clone();
                 let id_s = aid.clone();
-                async move { self.get_or_fetch_album_detail_cached(&p, &id_s).await }
+                async move {
+                    fetch_with_timeout(
+                        CATALOG_REQ_TIMEOUT,
+                        self.get_or_fetch_album_detail_cached(&p, &id_s),
+                    )
+                    .await
+                }
             });
             let results = join_all(futs).await;
             for ((idx, _, _), res) in chunk.iter().zip(results) {
-                if let Ok(full) = res {
+                if let Some(full) = res {
                     let meta = &mut all_metas[*idx];
                     let tc = full
                         .album
@@ -945,7 +971,7 @@ impl CatalogService {
             }
         }
 
-        // Pick up to 6 seed artists: followed artists first, then most-collected artists
+        // Pick up to 4 seed artists: followed artists first, then most-collected artists
         let seeds: Vec<(i64, String, Option<String>)> = self
             .db
             .run(|conn| {
@@ -959,7 +985,7 @@ impl CatalogService {
                      ) tc ON tc.artist_id = ar.id
                      WHERE ar.is_local_only = 0
                      ORDER BY ar.track_discography DESC, COALESCE(tc.track_cnt, 0) DESC, ar.display_name COLLATE NOCASE ASC
-                     LIMIT 6",
+                     LIMIT 4",
                 )?;
                 let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
                 Ok(rows.flatten().collect::<Vec<_>>())
@@ -974,48 +1000,125 @@ impl CatalogService {
             });
         }
 
-        let mut resolved_seeds: Vec<(i64, String, String)> = Vec::new();
-        let mut seed_deezer_ids: HashSet<String> = HashSet::new();
-        let mut seed_norm_names: HashSet<String> = HashSet::new();
-
-        for (local_id, name, mut deezer_id) in seeds {
-            seed_norm_names.insert(normalize_title(&name));
-            if deezer_id.is_none() {
-                if let Ok(hits) = self.deezer.search_artists(&name).await {
-                    if let Some(best) = hits.first() {
+        // Resolve any missing deezer_ids concurrently with a tight per-request timeout.
+        let seed_futs = seeds.into_iter().map(|(local_id, name, deezer_id)| async move {
+            let resolved_id = match deezer_id {
+                Some(did) if !did.is_empty() => Some(did),
+                _ => {
+                    let hits = fetch_with_timeout(
+                        CATALOG_REQ_TIMEOUT,
+                        self.deezer.search_artists(&name),
+                    )
+                    .await;
+                    if let Some(best) = hits.and_then(|v| v.into_iter().next()) {
                         let did = best.id.to_string();
-                        deezer_id = Some(did.clone());
+                        let did_save = did.clone();
                         let _ = self
                             .db
                             .run(move |conn| {
                                 conn.execute(
                                     "UPDATE local_artists SET deezer_id = ?1 WHERE id = ?2",
-                                    params![did, local_id],
+                                    params![did_save, local_id],
                                 )?;
                                 Ok(())
                             })
                             .await;
+                        Some(did)
+                    } else {
+                        None
                     }
                 }
-            }
-            if let Some(did) = deezer_id {
+            };
+            (local_id, name, resolved_id)
+        });
+
+        let mut resolved_seeds: Vec<(i64, String, String)> = Vec::new();
+        let mut seed_deezer_ids: HashSet<String> = HashSet::new();
+        let mut seed_norm_names: HashSet<String> = HashSet::new();
+        for (local_id, name, maybe_did) in join_all(seed_futs).await {
+            seed_norm_names.insert(normalize_title(&name));
+            if let Some(did) = maybe_did {
                 seed_deezer_ids.insert(did.clone());
                 resolved_seeds.push((local_id, name, did));
             }
         }
 
-        // 1. Discography Gaps: missing official albums & EPs from top library artists
-        let mut raw_gaps: Vec<HomeRecommendationItem> = Vec::new();
-        for (_local_id, seed_name, did) in resolved_seeds.iter().take(5) {
-            let Ok(detail) = self.artist_detail("deezer", did).await else {
-                continue;
-            };
-            let mut candidates: Vec<CatalogAlbumResult> = Vec::new();
-            candidates.extend(detail.albums);
-            candidates.extend(detail.eps);
-            candidates.retain(|a| a.local_album_id.is_none() && a.owned_tracks == 0);
-            candidates.sort_by(|a, b| b.release_date.cmp(&a.release_date));
+        if resolved_seeds.is_empty() {
+            return Ok(HomeRecommendationsResponse {
+                generated_at: now,
+                recommended: Vec::new(),
+                discography_gaps: Vec::new(),
+            });
+        }
 
+        // Run Discography Gaps + Related Artists discovery concurrently.
+        // Avoid calling heavy artist_detail() (MusicBrainz + 60-album hydration) on uncached seeds;
+        // reuse cached artist_detail_v2 when present, otherwise hit Deezer artist_albums directly.
+        let gap_futs = resolved_seeds.iter().take(4).map(|(_, seed_name, did)| {
+            let seed_name = seed_name.clone();
+            let did = did.clone();
+            async move {
+                let cache_key = format!("artist_detail_v2:deezer:{}", did);
+                if let Some(cached) = self.get_cached(&cache_key).await {
+                    if let Ok(detail) = serde_json::from_str::<CatalogArtistDetail>(&cached) {
+                        let mut cands = Vec::new();
+                        cands.extend(detail.albums);
+                        cands.extend(detail.eps);
+                        cands.sort_by(|a, b| b.release_date.cmp(&a.release_date));
+                        return (seed_name, did, cands);
+                    }
+                }
+                let raw = fetch_with_timeout(CATALOG_REQ_TIMEOUT, self.deezer.artist_albums(&did))
+                    .await
+                    .unwrap_or_default();
+                let mut cands: Vec<CatalogAlbumResult> = raw
+                    .into_iter()
+                    .filter(|a| !is_extra_release_title(&a.title))
+                    .filter_map(|alb| {
+                        let rt = normalize_record_type(alb.record_type.as_deref(), alb.nb_tracks);
+                        if rt != "album" && rt != "ep" {
+                            return None;
+                        }
+                        Some(CatalogAlbumResult {
+                            provider: "deezer".to_string(),
+                            id: alb.id.to_string(),
+                            title: alb.title,
+                            artist_id: did.clone(),
+                            artist_name: alb
+                                .artist
+                                .map(|ar| ar.name)
+                                .unwrap_or_else(|| seed_name.clone()),
+                            cover_url: alb.cover_xl.or(alb.cover_big).or(alb.cover_medium),
+                            release_type: rt,
+                            release_date: alb.release_date,
+                            track_count: alb.nb_tracks.filter(|&n| n > 0),
+                            explicit: alb.explicit_lyrics.unwrap_or(false),
+                            local_album_id: None,
+                            owned_tracks: 0,
+                        })
+                    })
+                    .collect();
+                cands.sort_by(|a, b| b.release_date.cmp(&a.release_date));
+                (seed_name, did, cands)
+            }
+        });
+
+        let related_futs = resolved_seeds.iter().take(3).map(|(_, seed_name, did)| {
+            let seed_name = seed_name.clone();
+            let did = did.clone();
+            async move {
+                let list =
+                    fetch_with_timeout(CATALOG_REQ_TIMEOUT, self.deezer.artist_related(&did))
+                        .await
+                        .unwrap_or_default();
+                (seed_name, list)
+            }
+        });
+
+        let (gap_results, related_results) = tokio::join!(join_all(gap_futs), join_all(related_futs));
+
+        let mut raw_gaps: Vec<HomeRecommendationItem> = Vec::new();
+        for (seed_name, _did, candidates) in gap_results {
             let mut added_for_artist = 0usize;
             for alb in candidates {
                 let key = format!(
@@ -1050,35 +1153,41 @@ impl CatalogService {
             }
         }
 
-        // 2. Recommended For You: related artists' official albums inspired by top seeds
-        let mut related_queue: Vec<(String, String, String)> = Vec::new(); // (rel_id, rel_name, seed_name)
+        let mut related_queue: Vec<(String, String, String)> = Vec::new();
         let mut seen_rel_ids: HashSet<String> = HashSet::new();
-        for (_local_id, seed_name, did) in resolved_seeds.iter().take(3) {
-            if let Ok(rel_list) = self.deezer.artist_related(did).await {
-                let mut picked = 0usize;
-                for rel in rel_list {
-                    let rel_id = rel.id.to_string();
-                    let rel_norm = normalize_title(&rel.name);
-                    if seed_deezer_ids.contains(&rel_id)
-                        || seed_norm_names.contains(&rel_norm)
-                        || !seen_rel_ids.insert(rel_id.clone())
-                    {
-                        continue;
-                    }
-                    related_queue.push((rel_id, rel.name, seed_name.clone()));
-                    picked += 1;
-                    if picked >= 2 {
-                        break;
-                    }
+        for (seed_name, rel_list) in related_results {
+            let mut picked = 0usize;
+            for rel in rel_list {
+                let rel_id = rel.id.to_string();
+                let rel_norm = normalize_title(&rel.name);
+                if seed_deezer_ids.contains(&rel_id)
+                    || seed_norm_names.contains(&rel_norm)
+                    || !seen_rel_ids.insert(rel_id.clone())
+                {
+                    continue;
+                }
+                related_queue.push((rel_id, rel.name, seed_name.clone()));
+                picked += 1;
+                if picked >= 2 {
+                    break;
                 }
             }
         }
 
+        // Fetch related artists' albums concurrently with tight per-request timeouts.
+        let rel_album_futs = related_queue
+            .into_iter()
+            .take(6)
+            .map(|(rel_id, rel_name, seed_name)| async move {
+                let albums =
+                    fetch_with_timeout(CATALOG_REQ_TIMEOUT, self.deezer.artist_albums(&rel_id))
+                        .await
+                        .unwrap_or_default();
+                (rel_id, rel_name, seed_name, albums)
+            });
+
         let mut raw_recs: Vec<HomeRecommendationItem> = Vec::new();
-        for (rel_id, rel_name, seed_name) in related_queue.into_iter().take(6) {
-            let Ok(mut albums) = self.deezer.artist_albums(&rel_id).await else {
-                continue;
-            };
+        for (rel_id, rel_name, seed_name, mut albums) in join_all(rel_album_futs).await {
             albums.retain(|a| {
                 let rt = normalize_record_type(a.record_type.as_deref(), a.nb_tracks);
                 rt == "album" || rt == "ep"
@@ -1088,7 +1197,11 @@ impl CatalogService {
             let mut added = 0usize;
             for alb in albums {
                 let alb_id = alb.id.to_string();
-                let key = format!("{}::{}", normalize_title(&rel_name), normalize_title(&alb.title));
+                let key = format!(
+                    "{}::{}",
+                    normalize_title(&rel_name),
+                    normalize_title(&alb.title)
+                );
                 if owned_album_keys.contains(&key) || owned_catalog_ids.contains(&alb_id) {
                     continue;
                 }
@@ -2059,5 +2172,21 @@ mod tests {
         assert_eq!(filtered.len(), 2);
         assert_eq!(filtered[0].id, "201");
         assert_eq!(filtered[1].id, "203");
+    }
+
+    #[tokio::test]
+    async fn test_fetch_with_timeout_returns_none_on_slow_future() {
+        let slow = fetch_with_timeout(Duration::from_millis(25), async {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            Ok::<_, anyhow::Error>(42)
+        })
+        .await;
+        assert_eq!(slow, None);
+
+        let fast = fetch_with_timeout(Duration::from_millis(200), async {
+            Ok::<_, anyhow::Error>(7)
+        })
+        .await;
+        assert_eq!(fast, Some(7));
     }
 }

@@ -162,30 +162,46 @@ export function DeskPage({
   const { data: stats, isLoading: statsLoading } = useQuery({
     queryKey: ['library', 'stats'],
     queryFn: api.getLibraryStats,
+    staleTime: 1000 * 60 * 2,
   });
   const { data: recentAlbums = [], isLoading: albumsLoading } = useQuery({
     queryKey: ['library', 'albums', 'recent', 12],
     queryFn: () => api.getAlbums({ sort: 'recent', limit: 12 }),
+    staleTime: 1000 * 60 * 2,
   });
   const { data: audit } = useQuery({
     queryKey: ['audit', 'summary'],
     queryFn: api.getAuditSummary,
+    staleTime: 1000 * 60 * 2,
   });
   const { data: missing } = useQuery({
     queryKey: ['missing', 'summary'],
     queryFn: api.getMissingSummary,
+    staleTime: 1000 * 60 * 5,
   });
   const { data: settings } = useQuery({
     queryKey: ['settings'],
     queryFn: api.getSettings,
+    staleTime: 1000 * 60 * 5,
   });
   const { data: radar } = useQuery({
     queryKey: ['radar', 'new-drops'],
     queryFn: api.getRadarDrops,
+    staleTime: 1000 * 60 * 5,
   });
-  const { data: recommendations, isLoading: recsLoading } = useQuery({
+  const {
+    data: recommendations,
+    isLoading: recsLoading,
+    isError: recsError,
+  } = useQuery({
     queryKey: ['catalog', 'recommendations'],
-    queryFn: () => api.getHomeRecommendations(false),
+    queryFn: async () => {
+      const timeout = new Promise<null>((resolve) => {
+        window.setTimeout(() => resolve(null), 10000);
+      });
+      const res = await Promise.race([api.getHomeRecommendations(false), timeout]);
+      return res ?? { generated_at: Date.now(), recommended: [], discography_gaps: [] };
+    },
     staleTime: 1000 * 60 * 15,
     retry: false,
   });
@@ -952,7 +968,7 @@ export function DeskPage({
       </section>
 
       {/* Section 3: Recommended For You (Horizontal Rail with frosted arrows + edge fade) */}
-      {(recommendedAlbums.length > 0 || (recsLoading && recentAlbums.length > 0)) && (
+      {(recommendedAlbums.length > 0 || (recsLoading && !recsError && recentAlbums.length > 0)) && (
         <section className="space-y-4">
           <div className="flex items-center justify-between gap-3">
             <div>
