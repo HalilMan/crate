@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import QRCode from 'qrcode';
 import { api } from '../api/client';
@@ -134,6 +134,34 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
 
   const isOpen = inline || settingsOpen;
   const activeSection = canonicalizeTab(settingsTab);
+
+  const navScrollRef = useRef<HTMLElement | null>(null);
+  const [navScrollState, setNavScrollState] = useState({ left: false, right: false });
+
+  useEffect(() => {
+    const el = navScrollRef.current;
+    if (!el || !isOpen) return;
+
+    const update = () => {
+      const left = el.scrollLeft > 4;
+      const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
+      setNavScrollState((prev) =>
+        prev.left === left && prev.right === right ? prev : { left, right },
+      );
+    };
+
+    update();
+    el.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(update) : null;
+    ro?.observe(el);
+
+    return () => {
+      el.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
+      ro?.disconnect();
+    };
+  }, [isOpen]);
 
   const { data: settings } = useQuery({
     queryKey: ['settings'],
@@ -421,33 +449,68 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
 
       {/* Left Category Rail + Spacious 20px-Rounded Section Cards */}
       <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
-        <nav
-          aria-label="Settings categories"
-          className="pd-scrollbar-none flex shrink-0 gap-1 overflow-x-auto pb-1 lg:w-[228px] lg:flex-col lg:overflow-visible lg:pb-0"
-        >
-          {SETTINGS_CATEGORIES.map((cat) => {
-            const active = activeSection === cat.id;
-            return (
-              <button
-                key={cat.id}
-                type="button"
-                onClick={() => setSettingsTab(cat.id)}
-                style={{
-                  height: 'var(--pd-h-md)',
-                  borderRadius: 'var(--r-pill)',
-                  backgroundColor: active
-                    ? 'color-mix(in srgb, var(--pd-accent) 14%, transparent)'
-                    : 'transparent',
-                  color: active ? 'var(--pd-accent)' : 'var(--pd-ink-2)',
-                }}
-                className="pd-press pd-body-sm flex shrink-0 items-center gap-3 px-4 font-medium transition-colors cursor-pointer hover:bg-[var(--pd-surface-2)] hover:text-[var(--pd-ink-1)]"
-              >
-                <Icon name={cat.icon} size={20} filled={active} />
-                <span className="truncate">{cat.label}</span>
-              </button>
-            );
-          })}
-        </nav>
+        <div className="relative flex shrink-0 items-center lg:w-[228px]">
+          {navScrollState.left && (
+            <div className="absolute left-0 z-10 flex items-center lg:hidden">
+              <IconButton
+                size="sm"
+                variant="secondary"
+                pill
+                icon="chevron_left"
+                label="Scroll categories left"
+                onClick={() => navScrollRef.current?.scrollBy({ left: -180, behavior: 'smooth' })}
+              />
+            </div>
+          )}
+          <nav
+            ref={navScrollRef}
+            aria-label="Settings categories"
+            style={
+              navScrollState.left || navScrollState.right
+                ? {
+                    WebkitMaskImage: `linear-gradient(to right, ${navScrollState.left ? 'transparent 0px, black 36px' : 'black 0px'}, ${navScrollState.right ? 'black calc(100% - 36px), transparent 100%' : 'black 100%'})`,
+                    maskImage: `linear-gradient(to right, ${navScrollState.left ? 'transparent 0px, black 36px' : 'black 0px'}, ${navScrollState.right ? 'black calc(100% - 36px), transparent 100%' : 'black 100%'})`,
+                  }
+                : undefined
+            }
+            className="pd-scrollbar-none flex min-w-0 flex-1 shrink-0 gap-1 overflow-x-auto pb-1 lg:w-[228px] lg:flex-col lg:overflow-visible lg:pb-0 lg:[mask-image:none] lg:[-webkit-mask-image:none]"
+          >
+            {SETTINGS_CATEGORIES.map((cat) => {
+              const active = activeSection === cat.id;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setSettingsTab(cat.id)}
+                  style={{
+                    height: 'var(--pd-h-md)',
+                    borderRadius: 'var(--r-pill)',
+                    backgroundColor: active
+                      ? 'color-mix(in srgb, var(--pd-accent) 14%, transparent)'
+                      : 'transparent',
+                    color: active ? 'var(--pd-accent)' : 'var(--pd-ink-2)',
+                  }}
+                  className="pd-press pd-body-sm flex shrink-0 items-center gap-3 px-4 font-medium transition-colors cursor-pointer hover:bg-[var(--pd-surface-2)] hover:text-[var(--pd-ink-1)]"
+                >
+                  <Icon name={cat.icon} size={20} filled={active} />
+                  <span className="whitespace-nowrap lg:truncate">{cat.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+          {navScrollState.right && (
+            <div className="absolute right-0 z-10 flex items-center lg:hidden">
+              <IconButton
+                size="sm"
+                variant="secondary"
+                pill
+                icon="chevron_right"
+                label="Scroll categories right"
+                onClick={() => navScrollRef.current?.scrollBy({ left: 180, behavior: 'smooth' })}
+              />
+            </div>
+          )}
+        </div>
 
         <div key={activeSection} className="pd-view-enter min-w-0 flex-1 space-y-5">
           {/* 1. APPEARANCE */}

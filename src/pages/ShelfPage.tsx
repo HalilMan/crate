@@ -394,27 +394,15 @@ export function ShelfPage({
         </div>
 
         {subTab === 'wanted' && (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             {missingGroups.length > 1 && (
-              <Button
+              <IconButton
                 size="md"
                 variant="secondary"
                 icon={allWantedCollapsed ? 'unfold_more' : 'unfold_less'}
+                label={allWantedCollapsed ? 'Expand all' : 'Collapse all'}
                 onClick={toggleAllWantedCollapsed}
-              >
-                {allWantedCollapsed ? 'Expand All' : 'Collapse All'}
-              </Button>
-            )}
-            {suspectJobCount > 0 && (
-              <Button
-                size="md"
-                variant="secondary"
-                icon="check_circle"
-                loading={approveAllSuspectMut.isPending}
-                onClick={() => setConfirmApproveSuspectOpen(true)}
-              >
-                Approve Suspect ({suspectJobCount})
-              </Button>
+              />
             )}
             <Button
               size="md"
@@ -456,6 +444,17 @@ export function ShelfPage({
                     clientY: rect.bottom + 6,
                   } as unknown as MouseEvent,
                   [
+                    ...(suspectJobCount > 0
+                      ? [
+                          {
+                            label: `Approve Suspect (${suspectJobCount})`,
+                            icon: 'check_circle',
+                            disabled: approveAllSuspectMut.isPending,
+                            onSelect: () => setConfirmApproveSuspectOpen(true),
+                          },
+                          { type: 'separator' as const },
+                        ]
+                      : []),
                     {
                       label: diagCopied ? 'Copied Diagnostics' : 'Copy Diagnostics',
                       icon: diagCopied ? 'check' : 'content_paste',
@@ -528,7 +527,7 @@ export function ShelfPage({
               />
             )}
 
-            <div className="min-w-[160px] flex-1">
+            <div className="min-w-0 flex-1">
               <SearchInput
                 size="md"
                 data-crate-search="true"
@@ -551,15 +550,15 @@ export function ShelfPage({
               ]}
             />
 
-            <Button
+            <IconButton
               size="md"
               variant="secondary"
               icon="refresh"
-              loading={scanning || scanLibMut.isPending}
+              label={scanning ? `Scanning library (${scanProgress?.scanned ?? 0})` : 'Rescan library'}
+              disabled={scanning || scanLibMut.isPending}
+              iconClassName={scanning || scanLibMut.isPending ? 'animate-spin' : undefined}
               onClick={() => scanLibMut.mutate()}
-            >
-              {scanning ? `Scanning (${scanProgress?.scanned ?? 0})` : 'Rescan'}
-            </Button>
+            />
           </div>
 
           <div key={collectionView} className="pd-view-enter">
@@ -1001,23 +1000,33 @@ export function ShelfPage({
                       fallbackIconName="person"
                       className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                     />
-                    {artist.track_discography ? (
-                      <span className="absolute right-2 top-2">
-                        <Badge tone="accent" icon="favorite">
-                          Following
-                        </Badge>
-                      </span>
-                    ) : artist.is_local_only ? (
+                    {artist.is_local_only && (
                       <span className="absolute right-2 top-2">
                         <Badge tone="neutral" icon="visibility_off">
                           Ignored
                         </Badge>
                       </span>
-                    ) : null}
+                    )}
                   </div>
-                  <p className="pd-body-md mt-2.5 truncate font-medium text-[var(--pd-ink-1)]">
-                    {artist.display_name}
-                  </p>
+                  <div className="mt-2.5 flex min-w-0 items-center gap-1.5">
+                    <p className="pd-body-md min-w-0 truncate font-medium text-[var(--pd-ink-1)]">
+                      {artist.display_name}
+                    </p>
+                    {artist.track_discography && (
+                      <span
+                        data-pd-tooltip="Following"
+                        aria-label="Following"
+                        className="inline-flex shrink-0 items-center"
+                      >
+                        <Icon
+                          name="favorite"
+                          size={14}
+                          filled
+                          className="text-[var(--pd-accent)]"
+                        />
+                      </span>
+                    )}
+                  </div>
                   <p className="pd-caption pd-tabular truncate text-[var(--pd-ink-2)]">
                     {artist.album_count} {artist.album_count === 1 ? 'album' : 'albums'} ·{' '}
                     {artist.track_count} tracks
@@ -1375,14 +1384,14 @@ export function ShelfPage({
                         ? `inset 0 0 0 1.5px ${kpi.color}`
                         : 'inset 0 0 0 1px var(--pd-hairline)',
                     }}
-                    className="pd-press cursor-pointer p-4 text-left transition-colors hover:bg-[var(--pd-surface-3)]/70"
+                    className="pd-press flex min-h-[96px] cursor-pointer flex-col justify-between p-4 text-left transition-colors hover:bg-[var(--pd-surface-3)]/70"
                   >
-                    <p className="pd-caption text-[var(--pd-ink-2)]">{kpi.label}</p>
+                    <p className="pd-caption leading-snug text-[var(--pd-ink-2)]">{kpi.label}</p>
                     <p
                       style={{ color: kpi.color }}
-                      className="pd-display-md pd-tabular mt-1"
+                      className="pd-display-md pd-tabular mt-2"
                     >
-                      {kpi.count}
+                      {kpi.count.toLocaleString()}
                     </p>
                   </button>
                 ))}

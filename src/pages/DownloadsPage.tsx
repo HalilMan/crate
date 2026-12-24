@@ -88,6 +88,82 @@ function parseReport(job: DownloadJob): ForensicsReport | null {
   }
 }
 
+function humanizeJobError(
+  raw: string,
+  status: DownloadJob['status'],
+): { summary: string; raw: string; showDetails: boolean } {
+  const cleaned = raw.trim();
+  const cutoffMatch = cleaned.match(/SUSPECT[_\s-](\d+)(?:[_\.](\d+))?KHZ[_\s-]?CUTOFF/i);
+  if (cutoffMatch) {
+    const khz = cutoffMatch[2] ? `${cutoffMatch[1]}.${cutoffMatch[2]}` : cutoffMatch[1];
+    return {
+      summary: `Possible 320k transcode (~${khz} kHz cutoff)`,
+      raw: cleaned,
+      showDetails: true,
+    };
+  }
+
+  const lower = cleaned.toLowerCase();
+  let summary: string | null = null;
+
+  if (lower.includes('only one concurrent operation') || lower.includes('concurrent operation')) {
+    summary = 'Peer busy, try again shortly';
+  } else if (lower.includes('timed out') || lower.includes('timeout')) {
+    summary = 'Connection timed out — try again or pick another peer';
+  } else if (
+    lower.includes('no matching') ||
+    lower.includes('no candidates') ||
+    lower.includes('no results') ||
+    lower.includes('not found on soulseek')
+  ) {
+    summary = 'No matching lossless source found';
+  } else if (lower.includes('queue') && (lower.includes('full') || lower.includes('limit'))) {
+    summary = 'Peer queue is full';
+  } else if (lower.includes('transfer rejected') || lower.includes('rejected') || lower.includes('aborted')) {
+    summary = 'Peer declined the transfer';
+  } else if (
+    lower.includes('offline') ||
+    lower.includes('disconnected') ||
+    lower.includes('connection refused') ||
+    lower.includes('connection reset') ||
+    lower.includes('unreachable')
+  ) {
+    summary = 'Peer went offline';
+  } else if (lower.includes('upsamp') || lower.includes('fake lossless') || lower.includes('transcod')) {
+    summary = 'Possible lossy transcode detected';
+  } else if (lower.includes('clipping')) {
+    summary = 'Audio clipping detected during check';
+  } else if (lower.includes('corrupt') || lower.includes('decode error') || lower.includes('invalid flac')) {
+    summary = 'File appears corrupted or unreadable';
+  } else if (lower.includes('permission denied') || lower.includes('access denied') || lower.includes('read-only')) {
+    summary = 'Could not write file to library folder';
+  } else if (lower.includes('no space') || lower.includes('disk full')) {
+    summary = 'Not enough disk space';
+  } else if (lower.includes('suspect_')) {
+    summary =
+      status === 'needs_review'
+        ? 'Flagged for spectral review'
+        : 'Verification flagged this file';
+  } else if (lower.includes('slskd') && (lower.includes('500') || lower.includes('502') || lower.includes('503') || lower.includes('exception'))) {
+    summary = 'Soulseek service returned an error';
+  }
+
+  if (summary) {
+    return { summary, raw: cleaned, showDetails: cleaned !== summary };
+  }
+
+  // Strip common verbose exception prefixes for a calmer 1-line display
+  const firstLine = cleaned.split(/\r?\n/)[0] ?? cleaned;
+  const withoutPrefix = firstLine.replace(/^[A-Za-z0-9_.]*Exception:\s*/i, '').trim();
+  const isLong = withoutPrefix.length > 84 || cleaned.includes('\n');
+  const shortened = isLong ? `${withoutPrefix.slice(0, 81).trimEnd()}…` : withoutPrefix;
+  return {
+    summary: shortened,
+    raw: cleaned,
+    showDetails: isLong || withoutPrefix !== cleaned,
+  };
+}
+
 export function DownloadsPage() {
   const qc = useQueryClient();
   const openPicker = useCandidatePickerStore((s) => s.openPicker);
@@ -101,6 +177,7 @@ export function DownloadsPage() {
   const [search, setSearch] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
   const [collapsedAlbums, setCollapsedAlbums] = useState<Record<string, boolean>>({});
+  const [expandedErrors, setExpandedErrors] = useState<Record<string, boolean>>({});
   const [confirmAction, setConfirmAction] = useState<
     null | 'clear_done' | 'clear_failed' | 'approve_suspect'
   >(null);
@@ -395,7 +472,7 @@ export function DownloadsPage() {
       if (job.status === 'needs_review') {
         entries.push({
           type: 'item',
-          label: 'Import anyway',
+          label: 'Approve',
           icon: 'check_circle',
           onSelect: () => approveMut.mutate(job.id),
         });
@@ -450,6 +527,9 @@ export function DownloadsPage() {
     const showProgress =
       (job.status === 'downloading' || job.progress > 0) && job.status !== 'completed';
     const pct = Math.min(100, Math.max(0, Math.round(job.progress || 0)));
+    const isSuspect = job.status === 'needs_review';
+    const errInfo = job.error_msg ? humanizeJobError(job.error_msg, job.status) : null;
+    const isErrExpanded = !!expandedErrors[job.id];
 
     return (
       <div
@@ -509,7 +589,7 @@ export function DownloadsPage() {
                 <div
                   style={{
                     width: `${Math.max(3, pct)}%`,
-                    backgroundColor: 'var(--pd-accent)',
+                    backgroundColor: isSuspect ? 'var(--pd-warn)' : 'var(--pd-accent)',
                   }}
                   className="h-full rounded-full transition-[width] duration-200"
                 />
@@ -521,8 +601,44 @@ export function DownloadsPage() {
             </div>
           )}
 
-          {job.error_msg && (
-            <p className="selectable pd-caption mt-1 text-[var(--pd-err)]">{job.error_msg}</p>
+          {errInfo && (
+            <div className="mt-1.5 space-y-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Icon
+                  name={isSuspect ? 'warning' : 'error'}
+                  size={14}
+                  className={
+                    isSuspect
+                      ? 'shrink-0 text-[var(--pd-warn)]'
+                      : 'shrink-0 text-[var(--pd-err)]'
+                  }
+                />
+                <span className="pd-caption text-[var(--pd-ink-2)]">{errInfo.summary}</span>
+                {errInfo.showDetails && (
+                  <button
+                    type="button"
+                    data-pd-tooltip={isErrExpanded ? 'Hide raw error' : 'Show raw error details'}
+                    onClick={() =>
+                      setExpandedErrors((prev) => ({ ...prev, [job.id]: !prev[job.id] }))
+                    }
+                    className="pd-caption cursor-pointer font-medium text-[var(--pd-ink-3)] underline decoration-[var(--pd-hairline-strong)] underline-offset-2 transition-colors hover:text-[var(--pd-ink-1)]"
+                  >
+                    {isErrExpanded ? 'Hide details' : 'Details'}
+                  </button>
+                )}
+              </div>
+              {errInfo.showDetails && isErrExpanded && (
+                <p
+                  style={{
+                    backgroundColor: 'var(--pd-surface-3)',
+                    borderRadius: 'var(--r-sm)',
+                  }}
+                  className="selectable break-all px-2.5 py-1.5 font-mono text-[11px] leading-snug text-[var(--pd-ink-2)]"
+                >
+                  {errInfo.raw}
+                </p>
+              )}
+            </div>
           )}
         </div>
 
@@ -536,7 +652,7 @@ export function DownloadsPage() {
               loading={approveMut.isPending}
               onClick={() => approveMut.mutate(job.id)}
             >
-              Import anyway
+              Approve
             </Button>
           ) : job.status === 'failed' ? (
             <Button
@@ -622,11 +738,11 @@ export function DownloadsPage() {
 
   return (
     <div className="space-y-6">
-      {/* Page Summary Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
+      {/* Row 1: Page Summary Header */}
+      <div className="flex items-center justify-between gap-4">
+        <div className="min-w-0">
           <h1 className="pd-display-md text-[var(--pd-ink-1)]">Downloads</h1>
-          <p className="pd-body-sm pd-tabular mt-1 text-[var(--pd-ink-2)]">
+          <p className="pd-body-sm pd-tabular mt-0.5 truncate text-[var(--pd-ink-2)]">
             {counts.active > 0
               ? `${counts.active} active${
                   counts.totalSpeedBps > 0 ? ` · ${formatSpeed(counts.totalSpeedBps)}` : ''
@@ -637,7 +753,7 @@ export function DownloadsPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           {counts.suspect > 0 && (
             <Button
               size="md"
@@ -646,7 +762,7 @@ export function DownloadsPage() {
               loading={approveAllSuspectMut.isPending}
               onClick={() => setConfirmAction('approve_suspect')}
             >
-              Approve Suspect ({counts.suspect})
+              Approve ({counts.suspect})
             </Button>
           )}
           {counts.needs > 0 && (
@@ -657,29 +773,47 @@ export function DownloadsPage() {
               loading={retryFailedMut.isPending}
               onClick={() => retryFailedMut.mutate()}
             >
-              Retry Failed
+              Retry
             </Button>
           )}
-          {counts.done > 0 && (
-            <Button
+          {(counts.done > 0 || counts.failed > 0) && (
+            <IconButton
               size="md"
               variant="secondary"
-              icon="clear_all"
-              loading={clearDoneMut.isPending}
-              onClick={() => setConfirmAction('clear_done')}
-            >
-              Clear Done
-            </Button>
-          )}
-          {counts.failed > 0 && (
-            <Button
-              size="md"
-              variant="ghost"
-              loading={clearFailedMut.isPending}
-              onClick={() => setConfirmAction('clear_failed')}
-            >
-              Clear Failed
-            </Button>
+              icon="more_horiz"
+              label="Queue actions"
+              onClick={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                const menuEntries: ContextMenuEntry[] = [];
+                if (counts.done > 0) {
+                  menuEntries.push({
+                    type: 'item',
+                    label: `Clear Done (${counts.done})`,
+                    icon: 'clear_all',
+                    onSelect: () => setConfirmAction('clear_done'),
+                  });
+                }
+                if (counts.failed > 0) {
+                  menuEntries.push({
+                    type: 'item',
+                    label: `Clear Failed (${counts.failed})`,
+                    icon: 'delete',
+                    danger: true,
+                    onSelect: () => setConfirmAction('clear_failed'),
+                  });
+                }
+                openCrateContextMenu(
+                  {
+                    preventDefault: () => {},
+                    stopPropagation: () => {},
+                    clientX: rect.left,
+                    clientY: rect.bottom + 6,
+                  } as unknown as React.MouseEvent,
+                  menuEntries,
+                  'Downloads',
+                );
+              }}
+            />
           )}
         </div>
       </div>
@@ -715,12 +849,13 @@ export function DownloadsPage() {
         </Card>
       )}
 
-      {/* Uniform Filter & Search Toolbar (all md = 38px) */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* Row 2: Uniform Filter, Search & Group Controls (all md = 38px on one row) */}
+      <div className="flex items-center gap-2">
         <Segmented<StatusFilter>
           size="md"
           value={filter}
           onChange={setFilter}
+          className="shrink-0"
           options={[
             { value: 'all', label: 'All', badge: counts.all },
             { value: 'active', label: 'Active', badge: counts.active },
@@ -729,33 +864,24 @@ export function DownloadsPage() {
           ]}
         />
 
-        <div className="flex flex-wrap items-center gap-2">
-          <SearchInput
-            size="md"
-            value={search}
-            onValueChange={setSearch}
-            placeholder="Filter tracks, artists, peers…"
-            className="w-64"
-          />
-          <Button
-            size="md"
-            variant={groupByAlbum ? 'secondary' : 'ghost'}
-            icon="layers"
-            iconFilled={groupByAlbum}
-            aria-pressed={groupByAlbum}
-            style={
-              groupByAlbum
-                ? {
-                    backgroundColor: 'var(--pd-accent-soft)',
-                    color: 'var(--pd-accent)',
-                  }
-                : undefined
-            }
-            onClick={() => setGroupByAlbum(!groupByAlbum)}
-          >
-            Group by Album
-          </Button>
-        </div>
+        <SearchInput
+          size="md"
+          value={search}
+          onValueChange={setSearch}
+          placeholder="Filter tracks, artists, peers…"
+          wrapperClassName="min-w-0 flex-1"
+        />
+
+        <IconButton
+          size="md"
+          variant={groupByAlbum ? 'secondary' : 'ghost'}
+          icon="layers"
+          active={groupByAlbum}
+          filled={groupByAlbum}
+          aria-pressed={groupByAlbum}
+          label={groupByAlbum ? 'Ungroup albums' : 'Group by album'}
+          onClick={() => setGroupByAlbum(!groupByAlbum)}
+        />
       </div>
 
       {actionError && (
@@ -941,21 +1067,21 @@ export function DownloadsPage() {
             ? `Clear ${counts.done} completed ${counts.done === 1 ? 'download' : 'downloads'}?`
             : confirmAction === 'clear_failed'
               ? `Clear ${counts.failed} failed ${counts.failed === 1 ? 'download' : 'downloads'}?`
-              : `Import ${counts.suspect} suspect ${counts.suspect === 1 ? 'file' : 'files'} anyway?`
+              : `Approve ${counts.suspect} suspect ${counts.suspect === 1 ? 'file' : 'files'}?`
         }
         description={
           confirmAction === 'clear_done'
             ? 'This removes completed entries from the Downloads list. Your imported audio files stay untouched in your library.'
             : confirmAction === 'clear_failed'
               ? 'This removes failed download entries from the queue so you can start fresh.'
-              : 'These files failed spectral verification and may be upsampled or transcoded. Importing them anyway will add them to your library.'
+              : 'These files failed spectral verification and may be upsampled or transcoded. Approving will import them into your library anyway.'
         }
         confirmLabel={
           confirmAction === 'clear_done'
             ? 'Clear Done'
             : confirmAction === 'clear_failed'
               ? 'Clear Failed'
-              : `Import ${counts.suspect} anyway`
+              : `Approve (${counts.suspect})`
         }
         danger={confirmAction === 'clear_failed'}
       />
