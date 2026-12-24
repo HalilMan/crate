@@ -1,7 +1,7 @@
 import { useCallback, useEffect } from 'react';
-import { Copy, Minus, Square, X } from '@phosphor-icons/react';
 import { api } from '../api/client';
 import { useRealtimeStore } from '../api/ws';
+import { Icon } from '../ui';
 
 export function isTauriDesktop(): boolean {
   return (
@@ -93,37 +93,33 @@ export function WindowControls() {
   if (!isTauriDesktop()) return null;
 
   return (
-    <div className="flex h-11 shrink-0 items-center">
+    <div className="flex h-12 shrink-0 items-center">
       <button
         type="button"
         onClick={handleMinimize}
         aria-label="Minimize"
         title="Minimize"
-        className="flex h-11 w-[46px] items-center justify-center text-ink-2 transition-colors duration-100 hover:bg-surface-3 hover:text-ink"
+        className="flex h-12 w-[46px] items-center justify-center text-[var(--pd-ink-2)] transition-colors duration-100 hover:bg-[var(--pd-surface-3)] hover:text-[var(--pd-ink-1)] cursor-pointer"
       >
-        <Minus size={14} weight="regular" />
+        <Icon name="remove" size={18} />
       </button>
       <button
         type="button"
         onClick={handleToggleMaximize}
         aria-label={maximized ? 'Restore' : 'Maximize'}
         title={maximized ? 'Restore' : 'Maximize'}
-        className="flex h-11 w-[46px] items-center justify-center text-ink-2 transition-colors duration-100 hover:bg-surface-3 hover:text-ink"
+        className="flex h-12 w-[46px] items-center justify-center text-[var(--pd-ink-2)] transition-colors duration-100 hover:bg-[var(--pd-surface-3)] hover:text-[var(--pd-ink-1)] cursor-pointer"
       >
-        {maximized ? (
-          <Copy size={12} weight="regular" className="-scale-x-100" />
-        ) : (
-          <Square size={12} weight="regular" />
-        )}
+        <Icon name={maximized ? 'filter_none' : 'crop_square'} size={15} />
       </button>
       <button
         type="button"
         onClick={handleClose}
         aria-label="Close"
         title="Close"
-        className="flex h-11 w-[46px] items-center justify-center text-ink-2 transition-colors duration-100 hover:bg-err hover:text-white"
+        className="flex h-12 w-[46px] items-center justify-center text-[var(--pd-ink-2)] transition-colors duration-100 hover:bg-[var(--pd-err)] hover:text-white cursor-pointer"
       >
-        <X size={14} weight="regular" />
+        <Icon name="close" size={18} />
       </button>
     </div>
   );

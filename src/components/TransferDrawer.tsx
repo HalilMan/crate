@@ -106,7 +106,15 @@ function parseReport(job: DownloadJob): ForensicsReport | null {
   }
 }
 
-export function TransferDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function TransferDrawer({
+  open,
+  onClose,
+  inline = false,
+}: {
+  open: boolean;
+  onClose: () => void;
+  inline?: boolean;
+}) {
   const qc = useQueryClient();
   const openPicker = useCandidatePickerStore((s) => s.openPicker);
   const openFromReport = useCertificateModalStore((s) => s.openFromReport);
@@ -376,7 +384,7 @@ export function TransferDrawer({ open, onClose }: { open: boolean; onClose: () =
     return Array.from(map.entries());
   }, [visibleJobs, tapeDeckGroupByAlbum]);
 
-  if (!open) return null;
+  if (!open && !inline) return null;
 
   const bottomOffsetCls = playerOpen ? 'bottom-14' : 'bottom-0';
   const heightCls = tapeDeckExpanded ? 'max-h-[70vh]' : 'max-h-[42vh]';
@@ -740,6 +748,100 @@ export function TransferDrawer({ open, onClose }: { open: boolean; onClose: () =
       </div>
     );
   };
+
+  if (inline) {
+    return (
+      <div
+        style={{
+          borderRadius: 'var(--r-xl)',
+          backgroundColor: 'var(--pd-surface-1)',
+          border: '1px solid var(--pd-hairline)',
+        }}
+        className="relative flex min-h-[calc(100vh-140px)] w-full flex-col overflow-hidden"
+      >
+        {counts.downloadingCount > 0 && (
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-hairline">
+            <div
+              className="h-full bg-accent transition-[width] duration-150"
+              style={{ width: `${Math.max(3, counts.aggregatePct)}%` }}
+            />
+          </div>
+        )}
+
+        {/* Single-Row Header */}
+        <div className="flex min-h-12 w-full shrink-0 flex-wrap items-center justify-between gap-2 border-b border-hairline px-5 py-2.5">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex shrink-0 items-center gap-2">
+              <TransferTapeIcon className="h-4 w-4 text-accent" />
+              <h1 className="pd-heading-sm text-ink">Downloads</h1>
+            </div>
+
+            <SegmentedControl<StatusFilter>
+              size="sm"
+              value={filter}
+              onChange={setFilter}
+              options={[
+                { value: 'all', label: 'All', badge: counts.all },
+                { value: 'active', label: 'Active', badge: counts.active },
+                { value: 'needs_action', label: 'Action', badge: counts.needs },
+                { value: 'done', label: 'Done', badge: counts.done },
+              ]}
+            />
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            <div className="relative hidden sm:block">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Filter downloads…"
+                className="h-8 w-44 rounded-[8px] border border-hairline bg-surface-2 pl-8 pr-3 text-[12.5px] text-ink placeholder:text-muted focus:border-accent focus:outline-none"
+              />
+            </div>
+
+            {counts.needs > 0 && (
+              <button
+                type="button"
+                onClick={() => retryFailedMut.mutate()}
+                className="crate-press inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-hairline bg-surface-2 px-3 text-[12px] font-medium text-ink hover:bg-hover"
+              >
+                <RotateCcw size={13} />
+                <span>Retry Failed</span>
+              </button>
+            )}
+
+            {counts.done > 0 && (
+              <button
+                type="button"
+                onClick={async () => {
+                  await api.clearCompletedJobs();
+                  qc.invalidateQueries({ queryKey: ['downloads'] });
+                }}
+                className="crate-press inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-hairline bg-surface-2 px-3 text-[12px] font-medium text-ink-2 hover:bg-hover hover:text-ink"
+              >
+                <span>Clear Done</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-5 py-3">
+          {visibleJobs.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-16 text-center">
+              <p className="pd-body-md font-medium text-ink-2">No downloads in this view</p>
+              <p className="pd-caption mt-1 text-muted">
+                Queued tracks and album grabs will appear here with live progress.
+              </p>
+            </div>
+          ) : (
+            <div className="divide-y divide-hairline">{visibleJobs.map(renderJobRow)}</div>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div

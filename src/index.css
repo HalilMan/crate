@@ -33,89 +33,67 @@
   --color-hairline: var(--crate-line-1);
   --color-hairline-strong: var(--crate-line-2);
 
-  /* Strict 3-step border radius scale */
-  --radius-xs: 4px;
-  --radius-sm: 6px;
-  --radius-md: 8px;
+  /* Strict Soft & Sculpted PD1 border radius scale */
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
 }
 
 @layer base {
-  /* 1. Obsidian Studio (Default Dark — Warm Anodized Aluminum) */
+  /* PD1 Global Bridge — maps legacy --crate-* tokens onto authoritative --pd-* tokens */
   :root,
-  html[data-theme="obsidian"] {
-    color-scheme: dark;
-    --crate-surface-0: #0c0c0b;
-    --crate-surface-1: #131311;
-    --crate-surface-2: #1a1917;
-    --crate-surface-3: #23221f;
-    --crate-line-1: rgba(244, 240, 232, 0.08);
-    --crate-line-2: rgba(244, 240, 232, 0.16);
-    --crate-ink-1: #f2efe9;
-    --crate-ink-2: #a6a096;
-    --crate-ink-3: #6c675f;
-    --crate-accent: #e05a3a;
-    --crate-accent-ink: #ffffff;
-    --crate-ok: #5ea67d;
-    --crate-hi: #c9a65c;
-    --crate-warn: #d48c46;
-    --crate-err: #d95b52;
+  html[data-theme="obsidian"],
+  html[data-theme="midnight"],
+  html[data-theme="linen"] {
+    --crate-surface-0: var(--pd-surface-0);
+    --crate-surface-1: var(--pd-surface-1);
+    --crate-surface-2: var(--pd-surface-2);
+    --crate-surface-3: var(--pd-surface-3);
+    --crate-line-1: var(--pd-hairline);
+    --crate-line-2: var(--pd-hairline-strong);
+    --crate-ink-1: var(--pd-ink-1);
+    --crate-ink-2: var(--pd-ink-2);
+    --crate-ink-3: var(--pd-ink-3);
+    --crate-accent: var(--pd-accent);
+    --crate-accent-ink: var(--pd-accent-ink);
+    --crate-ok: var(--pd-ok);
+    --crate-hi: var(--pd-hires);
+    --crate-warn: var(--pd-warn);
+    --crate-err: var(--pd-err);
 
     /* Legacy variable aliases for inline style callers */
-    --crate-canvas: var(--crate-surface-0);
-    --crate-rail: var(--crate-surface-1);
-    --crate-desk: var(--crate-surface-2);
-    --crate-hover: var(--crate-surface-3);
-    --crate-hairline: var(--crate-line-1);
-    --crate-hairline-strong: var(--crate-line-2);
-    --crate-ink: var(--crate-ink-1);
-    --crate-ink-secondary: var(--crate-ink-2);
-    --crate-muted: var(--crate-ink-3);
-    --crate-vermilion: var(--crate-accent);
+    --crate-canvas: var(--pd-surface-0);
+    --crate-rail: var(--pd-surface-1);
+    --crate-desk: var(--pd-surface-2);
+    --crate-hover: var(--pd-surface-3);
+    --crate-hairline: var(--pd-hairline);
+    --crate-hairline-strong: var(--pd-hairline-strong);
+    --crate-ink: var(--pd-ink-1);
+    --crate-ink-secondary: var(--pd-ink-2);
+    --crate-muted: var(--pd-ink-3);
+    --crate-vermilion: var(--pd-accent);
 
-    --crate-font-ui: "Instrument Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    --crate-font-spec: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    --crate-font-ui: var(--pd-font-ui);
+    --crate-font-display: var(--pd-font-display);
+    --crate-font-spec: var(--pd-font-ui);
     --crate-row-h: 2.75rem;
-    --ease-crate: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-crate: var(--pd-ease-decel);
   }
 
-  /* 2. Midnight Rack (Cool Dark — Tinted Slate-Navy) */
+  /* Midnight Rack tint variant (optional cool dark override) */
   html[data-theme="midnight"] {
     color-scheme: dark;
-    --crate-surface-0: #0b0e14;
-    --crate-surface-1: #11161f;
-    --crate-surface-2: #171e2a;
-    --crate-surface-3: #202938;
-    --crate-line-1: rgba(226, 234, 248, 0.08);
-    --crate-line-2: rgba(226, 234, 248, 0.17);
-    --crate-ink-1: #e9eef7;
-    --crate-ink-2: #98a5ba;
-    --crate-ink-3: #616e82;
-    --crate-accent: #4c9aff;
-    --crate-accent-ink: #08111f;
-    --crate-ok: #4db887;
-    --crate-hi: #d4b46a;
-    --crate-warn: #e09b4b;
-    --crate-err: #e06363;
-  }
-
-  /* 3. Archival Linen (Light — Daylight Sleeve Stock) */
-  html[data-theme="linen"] {
-    color-scheme: light;
-    --crate-surface-0: #f4f2ec;
-    --crate-surface-1: #eae6dc;
-    --crate-surface-2: #faf9f5;
-    --crate-surface-3: #e2ddd2;
-    --crate-line-1: rgba(24, 22, 18, 0.10);
-    --crate-line-2: rgba(24, 22, 18, 0.20);
-    --crate-ink-1: #181715;
-    --crate-ink-2: #57524a;
-    --crate-ink-3: #7a746a;
-    --crate-accent: #c93f22;
-    --crate-accent-ink: #ffffff;
-    --crate-ok: #1f6f47;
-    --crate-hi: #8a6414;
-    --crate-warn: #a65a12;
-    --crate-err: #b8352d;
+    --pd-surface-0: #0b0e14;
+    --pd-surface-1: #11161f;
+    --pd-surface-2: #171e2a;
+    --pd-surface-3: #202938;
+    --pd-ink-1: #e9eef7;
+    --pd-ink-2: #98a5ba;
+    --pd-ink-3: #616e82;
+    --pd-hairline: rgba(226, 234, 248, 0.08);
+    --pd-hairline-strong: rgba(226, 234, 248, 0.17);
   }
 
   html[data-density="compact"] {
@@ -126,6 +104,14 @@
     min-height: var(--crate-row-h);
   }
 
+  html,
+  body,
+  #root {
+    height: 100%;
+    width: 100%;
+    overflow: hidden;
+  }
+
   html {
     scroll-behavior: smooth;
     user-select: none;
@@ -133,18 +119,17 @@
   }
 
   body {
-    background-color: var(--crate-surface-0);
-    color: var(--crate-ink-1);
-    font-family: var(--crate-font-ui);
+    background-color: var(--pd-surface-0);
+    color: var(--pd-ink-1);
+    font-family: var(--pd-font-ui);
     font-size: 14px;
-    line-height: 1.5;
+    line-height: 1.45;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
-    overflow-x: hidden;
     user-select: none;
     -webkit-user-select: none;
-    transition: background-color 160ms var(--ease-crate), color 160ms var(--ease-crate);
+    transition: background-color var(--pd-dur-decel) var(--pd-ease-decel), color var(--pd-dur-decel) var(--pd-ease-decel);
   }
 
   input,
@@ -157,10 +142,16 @@
     -webkit-user-select: text;
   }
 
-  code,
-  pre,
+  /* Standard UI numeric specs use proportional Rethink Sans with tabular-nums (no monospace) */
   .font-mono-spec {
-    font-family: var(--crate-font-spec);
+    font-family: var(--pd-font-ui);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* System monospace escape hatch strictly for raw copyable paths & diagnostic logs */
+  code,
+  pre {
+    font-family: var(--pd-font-mono);
     font-variant-numeric: tabular-nums;
   }
 

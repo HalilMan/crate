@@ -77,7 +77,7 @@ function renderTemplatePreview(tpl: string): string {
   return `${safe}.flac`;
 }
 
-export function SettingsModal() {
+export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
   const qc = useQueryClient();
   const {
     settingsOpen,
@@ -102,20 +102,22 @@ export function SettingsModal() {
     openWhatsNew,
   } = useUiPrefsStore();
 
+  const isOpen = inline || settingsOpen;
+
   const { data: settings } = useQuery({
     queryKey: ['settings'],
     queryFn: api.getSettings,
-    enabled: settingsOpen,
+    enabled: isOpen,
   });
   const { data: slskd } = useQuery({
     queryKey: ['slskd'],
     queryFn: api.getSlskdStatus,
-    refetchInterval: settingsOpen ? 4000 : false,
+    refetchInterval: isOpen ? 4000 : false,
   });
   const { data: pairing } = useQuery({
     queryKey: ['remote-pairing'],
     queryFn: api.getRemotePairing,
-    enabled: settingsOpen && settingsTab === 'remote',
+    enabled: isOpen && settingsTab === 'remote',
   });
   const { data: peers = [], refetch: refetchPeers } = useQuery({
     queryKey: ['peer-reputations'],
@@ -400,7 +402,7 @@ export function SettingsModal() {
     window.setTimeout(() => setCopiedKey(null), 1800);
   };
 
-  if (!settingsOpen) return null;
+  if (!isOpen) return null;
 
   const caddyHost = (() => {
     if (!effectiveRemoteUrl) return 'crate.your-domain.example';
@@ -456,12 +458,21 @@ export function SettingsModal() {
 
   return (
     <div
-      onClick={closeSettings}
-      className="crate-backdrop-in fixed inset-0 z-[70] flex items-center justify-center overflow-hidden bg-black/65 p-3 sm:p-6"
+      onClick={inline ? undefined : closeSettings}
+      className={
+        inline
+          ? 'w-full'
+          : 'crate-backdrop-in fixed inset-0 z-[70] flex items-center justify-center overflow-hidden bg-black/65 p-3 sm:p-6'
+      }
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="crate-modal-in flex max-h-full min-h-0 w-full max-w-4xl flex-col overflow-hidden rounded-[8px] border border-hairline-strong bg-rail shadow-2xl"
+        style={inline ? { borderRadius: 'var(--r-xl)' } : undefined}
+        className={
+          inline
+            ? 'flex min-h-[calc(100vh-140px)] w-full flex-col overflow-hidden border border-hairline bg-rail'
+            : 'crate-modal-in flex max-h-full min-h-0 w-full max-w-4xl flex-col overflow-hidden rounded-[8px] border border-hairline-strong bg-rail shadow-2xl'
+        }
       >
         {/* Top bar */}
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-hairline px-5 py-3">
@@ -470,7 +481,7 @@ export function SettingsModal() {
               <RotaryDialIcon className="h-3.5 w-3.5" />
             </div>
             <div>
-              <h2 className="text-[16px] font-semibold tracking-[-0.015em] text-ink">
+              <h2 className="pd-heading-sm text-ink">
                 Crate Settings
               </h2>
               <p className="text-[12px] text-muted">
@@ -479,14 +490,16 @@ export function SettingsModal() {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={closeSettings}
-            className="crate-press flex h-7 w-7 items-center justify-center rounded-[6px] text-ink-2 hover:bg-hover hover:text-ink"
-            aria-label="Close settings"
-          >
-            <X size={16} weight="regular" />
-          </button>
+          {!inline && (
+            <button
+              type="button"
+              onClick={closeSettings}
+              className="crate-press flex h-7 w-7 items-center justify-center rounded-[6px] text-ink-2 hover:bg-hover hover:text-ink"
+              aria-label="Close settings"
+            >
+              <X size={16} weight="regular" />
+            </button>
+          )}
         </div>
 
         {/* Left Rail + Scrollable Panel */}

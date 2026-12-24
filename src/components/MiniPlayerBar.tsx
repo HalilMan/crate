@@ -1,9 +1,9 @@
 import { useEffect, useRef } from 'react';
 import { create } from 'zustand';
-import { Copy, Pause, Play, SpeakerHigh, SpeakerLow, SpeakerSlash, VinylRecord, X } from '@phosphor-icons/react';
+import { useAmbientArtworkColor } from '../lib/artworkColor';
 import { mediaUrl } from '../state/connection';
-import { copyTextWithToast, openCrateContextMenu } from './ContextMenu';
-import { CoverImage } from './CoverImage';
+import { useUiPrefsStore } from '../state/uiPrefs';
+import { CoverImage, Icon, Slider, copyTextWithToast, openCrateContextMenu } from '../ui';
 
 const VOLUME_STORAGE_KEY = 'crate.player.volume.v1';
 
@@ -31,6 +31,14 @@ function writeStoredVolume(volume: number, muted: boolean) {
   }
 }
 
+function rgbTripletToHex(rgb: string | null): string | null {
+  if (!rgb) return null;
+  const parts = rgb.split(',').map((p) => Number.parseInt(p.trim(), 10));
+  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return null;
+  const toHex = (n: number) => Math.max(0, Math.min(255, n)).toString(16).padStart(2, '0');
+  return `#${toHex(parts[0])}${toHex(parts[1])}${toHex(parts[2])}`.toUpperCase();
+}
+
 export interface PlayerTrack {
   title: string;
   artist: string;
@@ -42,12 +50,16 @@ export interface PlayerTrack {
 
 interface PlayerState {
   current: PlayerTrack | null;
+  queue: PlayerTrack[];
+  queueIndex: number;
   playing: boolean;
   progress: number;
   duration: number;
   volume: number;
   muted: boolean;
-  playTrack: (track: PlayerTrack) => void;
+  playTrack: (track: PlayerTrack, queue?: PlayerTrack[]) => void;
+  nextTrack: () => void;
+  prevTrack: () => void;
   togglePlay: () => void;
   setPlaying: (v: boolean) => void;
   setProgress: (progress: number, duration: number) => void;
@@ -60,24 +72,71 @@ const initialAudio = readStoredVolume();
 
 export const usePlayerStore = create<PlayerState>((set, get) => ({
   current: null,
+  queue: [],
+  queueIndex: -1,
   playing: false,
   progress: 0,
   duration: 0,
   volume: initialAudio.volume,
   muted: initialAudio.muted,
-  playTrack: (track) => {
+  playTrack: (track, queue) => {
     const cur = get().current;
     if (cur?.srcUrl === track.srcUrl) {
       set({ playing: !get().playing });
+      return;
+    }
+    if (queue && queue.length > 0) {
+      const idx = queue.findIndex((t) => t.srcUrl === track.srcUrl);
+      set({
+        current: track,
+        queue,
+        queueIndex: idx >= 0 ? idx : 0,
+        playing: true,
+        progress: 0,
+        duration: 0,
+      });
     } else {
-      set({ current: track, playing: true, progress: 0, duration: 0 });
+      set({
+        current: track,
+        queue: [track],
+        queueIndex: 0,
+        playing: true,
+        progress: 0,
+        duration: 0,
+      });
+    }
+  },
+  nextTrack: () => {
+    const { queue, queueIndex } = get();
+    if (queue.length > 1 && queueIndex >= 0 && queueIndex < queue.length - 1) {
+      const nextIdx = queueIndex + 1;
+      set({
+        current: queue[nextIdx],
+        queueIndex: nextIdx,
+        playing: true,
+        progress: 0,
+        duration: 0,
+      });
+    }
+  },
+  prevTrack: () => {
+    const { queue, queueIndex } = get();
+    if (queue.length > 1 && queueIndex > 0) {
+      const prevIdx = queueIndex - 1;
+      set({
+        current: queue[prevIdx],
+        queueIndex: prevIdx,
+        playing: true,
+        progress: 0,
+        duration: 0,
+      });
     }
   },
   togglePlay: () => set((s) => ({ playing: !s.playing })),
   setPlaying: (playing) => set({ playing }),
   setProgress: (progress, duration) => set({ progress, duration }),
   setVolume: (raw) => {
-    const volume = Math.min(1, Math.max(0, raw));
+    const volume = Math.min(1, Math.max(0, Number(raw.toFixed(3))));
     const muted = volume === 0;
     writeStoredVolume(volume, muted);
     set({ volume, muted });
@@ -99,22 +158,47 @@ function fmtSec(sec: number): string {
   return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
+/**
+ * PD1 Floating Frosted Mini Player Capsule
+ * - Wider Spotify-style (`max-w-[820px]`, `h-14`, `--r-pill`, `.pd-glass`)
+ * - Full transport cluster: Previous / Play-Pause / Next / Stop (square `stop`, no far-right `×`)
+ * - Wide `flex-1` PD1 Slider + wheel-scrollable (`±5%`) Mute + Volume zone
+ */
 export function MiniPlayerBar() {
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const volumeZoneRef = useRef<HTMLDivElement | null>(null);
   const {
     current,
+    queue,
+    queueIndex,
     playing,
     progress,
     duration,
     volume,
     muted,
     togglePlay,
+    nextTrack,
+    prevTrack,
     setPlaying,
     setProgress,
     setVolume,
     toggleMute,
     stop,
   } = usePlayerStore();
+
+  const resolvedCover = mediaUrl(current?.coverUrl);
+  const ambientRgb = useAmbientArtworkColor(resolvedCover);
+
+  // Feed Dynamic Color seed from active playing artwork
+  useEffect(() => {
+    const setSeed = useUiPrefsStore.getState().setDynamicColorSeed;
+    if (!current) {
+      setSeed(null);
+      return;
+    }
+    const hex = rgbTripletToHex(ambientRgb);
+    if (hex) setSeed(hex);
+  }, [current, ambientRgb]);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -139,154 +223,240 @@ export function MiniPlayerBar() {
     }
   }, [current, playing, setPlaying]);
 
+  // Wheel-scrollable volume zone (±5% steps anywhere over Mute + Slider)
+  useEffect(() => {
+    const el = volumeZoneRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const state = usePlayerStore.getState();
+      const base = state.muted ? 0 : state.volume;
+      const delta = e.deltaY < 0 ? 0.05 : -0.05;
+      state.setVolume(Math.min(1, Math.max(0, base + delta)));
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [current]);
+
   if (!current) {
     return <audio ref={audioRef} className="hidden" />;
   }
 
-  const resolvedCover = mediaUrl(current.coverUrl);
-  const pct = duration > 0 ? Math.min(100, (progress / duration) * 100) : 0;
   const effectiveVol = muted ? 0 : volume;
+  const volPct = Math.round(effectiveVol * 100);
+  const hasPrev = queue.length > 1 && queueIndex > 0;
+  const hasNext = queue.length > 1 && queueIndex >= 0 && queueIndex < queue.length - 1;
+  const volumeIconName =
+    effectiveVol === 0 ? 'volume_off' : effectiveVol < 0.5 ? 'volume_down' : 'volume_up';
 
-  const VolumeIcon = effectiveVol === 0 ? SpeakerSlash : effectiveVol < 0.5 ? SpeakerLow : SpeakerHigh;
+  const handlePrev = () => {
+    if (audioRef.current && audioRef.current.currentTime > 3) {
+      audioRef.current.currentTime = 0;
+      setProgress(0, duration);
+      return;
+    }
+    if (hasPrev) {
+      prevTrack();
+    } else if (audioRef.current) {
+      audioRef.current.currentTime = 0;
+      setProgress(0, duration);
+    }
+  };
 
   return (
-    <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] z-40 h-14 border-t border-hairline-strong bg-rail sm:bottom-0">
+    <div className="pointer-events-none absolute inset-x-0 bottom-5 z-30 flex justify-center">
       <audio
         ref={audioRef}
         onTimeUpdate={(e) => setProgress(e.currentTarget.currentTime, e.currentTarget.duration || 0)}
-        onEnded={() => setPlaying(false)}
+        onEnded={() => {
+          if (hasNext) nextTrack();
+          else setPlaying(false);
+        }}
       />
 
-      {/* Flush 2px top-seam seek bar (expands to 4px on hover) */}
       <div
-        onClick={(e) => {
-          if (!audioRef.current || duration <= 0) return;
-          const rect = e.currentTarget.getBoundingClientRect();
-          const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
-          audioRef.current.currentTime = ratio * duration;
+        style={{
+          height: '56px',
+          maxWidth: '820px',
+          width: 'min(820px, calc(100% - 48px))',
+          borderRadius: 'var(--r-pill)',
+          padding: '0 10px 0 9px',
         }}
-        role="slider"
-        aria-label="Seek"
-        aria-valuenow={Math.round(progress)}
-        aria-valuemax={Math.round(duration || 100)}
-        className="group absolute inset-x-0 -top-1.5 z-10 h-3 cursor-pointer"
+        className="pd-glass pd-pop-in pointer-events-auto flex items-center gap-3"
       >
-        <div className="absolute inset-x-0 top-1.5 h-[2px] bg-hairline transition-[height] duration-150 group-hover:h-[4px]">
-          <div
-            className="h-full bg-accent transition-[width] duration-100"
-            style={{ width: `${pct}%` }}
-          />
-        </div>
-      </div>
-
-      {/* 3-Column Docked Console Row */}
-      <div className="mx-auto flex h-full max-w-[1440px] items-center justify-between gap-4 px-4 lg:px-8">
-        {/* Left: Cover + Track Info */}
+        {/* 38x38 Cover Art + Title/Artist */}
         <div
           onContextMenu={(e) =>
-            openCrateContextMenu(e, [
-              {
-                label: 'Copy Track & Artist',
-                icon: <Copy className="h-3.5 w-3.5" />,
-                onSelect: () => void copyTextWithToast(`${current.artist} — ${current.title}`, 'Copied track'),
-              },
-              ...(current.album
-                ? [
-                    {
-                      label: 'Copy Album Title',
-                      icon: <Copy className="h-3.5 w-3.5" />,
-                      onSelect: () => void copyTextWithToast(current.album!, 'Copied album'),
-                    },
-                  ]
-                : []),
-            ])
+            openCrateContextMenu(
+              e,
+              [
+                {
+                  label: 'Copy Track & Artist',
+                  icon: 'content_copy',
+                  onSelect: () =>
+                    void copyTextWithToast(`${current.artist} — ${current.title}`, 'Copied track'),
+                },
+                ...(current.album
+                  ? [
+                      {
+                        label: 'Copy Album Title',
+                        icon: 'album',
+                        onSelect: () => void copyTextWithToast(current.album!, 'Copied album'),
+                      },
+                    ]
+                  : []),
+              ],
+              current.title,
+            )
           }
-          className="flex min-w-0 flex-1 items-center gap-3"
+          className="flex min-w-0 w-[186px] shrink-0 items-center gap-2.5"
         >
-          <div className="h-9 w-9 shrink-0 overflow-hidden rounded-[4px] border border-hairline bg-desk">
+          <div
+            style={{
+              width: '38px',
+              height: '38px',
+              borderRadius: 'var(--r-pill)',
+              boxShadow: '0 2px 10px var(--pd-accent-glow)',
+            }}
+            className="shrink-0 overflow-hidden bg-[var(--pd-surface-3)]"
+          >
             <CoverImage
               src={resolvedCover}
               alt={current.title}
+              radius="pill"
               loading="eager"
+              fallbackIconName="album"
+              fallbackIconSize={18}
               className="h-full w-full object-cover"
-              fallbackIcon={<VinylRecord size={16} weight="regular" />}
             />
           </div>
 
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <p className="selectable truncate text-[13px] font-medium leading-tight text-ink">
+            <div className="flex items-center gap-1.5">
+              <p className="selectable pd-body-sm font-semibold truncate leading-tight text-[var(--pd-ink-1)]">
                 {current.title}
               </p>
               {current.isPreview && (
-                <span className="shrink-0 rounded-[4px] border border-hairline bg-desk px-1.5 py-0.5 font-mono-spec text-[10px] leading-none uppercase text-ink-2">
+                <span
+                  style={{
+                    borderRadius: 'var(--r-pill)',
+                    backgroundColor: 'var(--pd-surface-3)',
+                    color: 'var(--pd-ink-2)',
+                  }}
+                  className="pd-micro pd-tabular shrink-0 px-1.5 py-0.5 text-[10px] leading-none"
+                >
                   30s
                 </span>
               )}
             </div>
-            <p className="truncate text-[12px] leading-tight text-ink-2">
+            <p className="pd-micro truncate leading-tight text-[var(--pd-ink-2)] mt-0.5">
               {current.artist}
-              {current.album ? ` · ${current.album}` : ''}
             </p>
           </div>
         </div>
 
-        {/* Center: Transport + Tabular Timestamps */}
-        <div className="flex shrink-0 items-center gap-3">
-          <span className="hidden w-10 text-right font-mono-spec text-[11px] text-ink-2 sm:inline">
-            {fmtSec(progress)}
-          </span>
+        {/* Full Transport Cluster: Previous / Play-Pause / Next / Stop */}
+        <div className="flex shrink-0 items-center gap-0.5">
           <button
             type="button"
-            onClick={togglePlay}
-            className="crate-press flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] bg-accent text-accent-ink hover:opacity-90"
-            title={playing ? 'Pause (Space)' : 'Play (Space)'}
-            aria-label={playing ? 'Pause' : 'Play'}
+            aria-label="Previous track"
+            title="Previous"
+            onClick={handlePrev}
+            className="pd-press pd-glass-row inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--pd-ink-2)] hover:text-[var(--pd-ink-1)] cursor-pointer transition-colors"
           >
-            {playing ? (
-              <Pause size={15} weight="fill" />
-            ) : (
-              <Play size={15} weight="fill" className="translate-x-[0.5px]" />
-            )}
+            <Icon name="skip_previous" size={20} filled />
           </button>
-          <span className="hidden w-10 font-mono-spec text-[11px] text-muted sm:inline">
+
+          <button
+            type="button"
+            aria-label={playing ? 'Pause' : 'Play'}
+            title={playing ? 'Pause (Space)' : 'Play (Space)'}
+            onClick={togglePlay}
+            style={{
+              width: '36px',
+              height: '36px',
+              borderRadius: 'var(--r-pill)',
+              backgroundColor: 'var(--pd-accent)',
+              color: 'var(--pd-accent-ink)',
+            }}
+            className="pd-press mx-0.5 inline-flex shrink-0 items-center justify-center cursor-pointer hover:brightness-110"
+          >
+            <Icon name={playing ? 'pause' : 'play_arrow'} size={22} filled />
+          </button>
+
+          <button
+            type="button"
+            aria-label="Next track"
+            title="Next"
+            disabled={!hasNext}
+            onClick={nextTrack}
+            className={`pd-press inline-flex h-8 w-8 items-center justify-center rounded-full transition-colors ${
+              hasNext
+                ? 'pd-glass-row text-[var(--pd-ink-2)] hover:text-[var(--pd-ink-1)] cursor-pointer'
+                : 'cursor-not-allowed text-[var(--pd-ink-3)] opacity-40'
+            }`}
+          >
+            <Icon name="skip_next" size={20} filled />
+          </button>
+
+          <button
+            type="button"
+            aria-label="Stop playback"
+            title="Stop"
+            onClick={stop}
+            className="pd-press pd-glass-row inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--pd-ink-2)] hover:text-[var(--pd-ink-1)] cursor-pointer transition-colors"
+          >
+            <Icon name="stop" size={20} filled />
+          </button>
+        </div>
+
+        {/* Wide Spotify-style Scrub Timeline */}
+        <div className="flex min-w-0 flex-1 items-center gap-2.5 px-1">
+          <span className="pd-micro pd-tabular w-9 shrink-0 text-right text-[var(--pd-ink-2)]">
+            {fmtSec(progress)}
+          </span>
+          <Slider
+            aria-label="Seek"
+            min={0}
+            max={duration > 0 ? duration : 100}
+            step={0.1}
+            value={duration > 0 ? Math.min(duration, progress) : 0}
+            onChange={(val) => {
+              if (!audioRef.current || duration <= 0) return;
+              audioRef.current.currentTime = val;
+              setProgress(val, duration);
+            }}
+            className="min-w-[80px] flex-1"
+          />
+          <span className="pd-micro pd-tabular w-9 shrink-0 text-[var(--pd-ink-3)]">
             {fmtSec(duration)}
           </span>
         </div>
 
-        {/* Right: Volume Control + Close */}
-        <div className="flex shrink-0 items-center justify-end gap-2 sm:flex-1">
-          <div className="hidden items-center gap-1.5 sm:flex">
-            <button
-              type="button"
-              onClick={toggleMute}
-              title={muted ? 'Unmute' : 'Mute'}
-              aria-label={muted ? 'Unmute' : 'Mute'}
-              className="crate-press flex h-7 w-7 items-center justify-center rounded-[6px] text-ink-2 hover:bg-hover hover:text-ink"
-            >
-              <VolumeIcon size={15} weight="fill" />
-            </button>
-            <input
-              type="range"
-              min={0}
-              max={1}
-              step={0.01}
-              value={effectiveVol}
-              onChange={(e) => setVolume(Number(e.target.value))}
-              aria-label="Volume"
-              className="crate-range w-[84px]"
-            />
-          </div>
-
+        {/* Wheel-Scrollable Volume Zone (±5% steps anywhere over Mute + Slider) */}
+        <div
+          ref={volumeZoneRef}
+          title={`Volume ${volPct}% — scroll mouse wheel to adjust`}
+          className="hidden sm:flex shrink-0 items-center gap-1.5 rounded-full px-2 py-1.5 -my-1.5 transition-colors hover:bg-[var(--pd-glass-hover)]"
+        >
           <button
             type="button"
-            onClick={stop}
-            className="crate-press flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-muted hover:bg-hover hover:text-ink"
-            title="Close player"
-            aria-label="Close player"
+            aria-label={muted ? 'Unmute' : 'Mute'}
+            title={muted ? 'Unmute' : 'Mute'}
+            onClick={toggleMute}
+            className="pd-press inline-flex h-7 w-7 items-center justify-center rounded-full text-[var(--pd-ink-2)] hover:text-[var(--pd-ink-1)] cursor-pointer transition-colors"
           >
-            <X size={14} weight="regular" />
+            <Icon name={volumeIconName} size={18} />
           </button>
+          <Slider
+            aria-label="Volume"
+            min={0}
+            max={100}
+            step={1}
+            value={volPct}
+            onChange={(v) => setVolume(v / 100)}
+            className="w-20"
+          />
         </div>
       </div>
     </div>

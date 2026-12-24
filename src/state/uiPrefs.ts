@@ -1,6 +1,11 @@
 import { create } from 'zustand';
 import { api } from '../api/client';
 import { syncNativeThemeBar } from '../mobile/mobileNative';
+import {
+  buildPd1DynamicPalette,
+  type PdDynamicColorMode,
+  type PdThemeMode,
+} from '../styles/pd1DynamicColor';
 
 export const UI_ZOOM_STEPS = [90, 100, 110, 120, 130] as const;
 export type UiZoom = (typeof UI_ZOOM_STEPS)[number];
@@ -16,6 +21,18 @@ export type SettingsTab =
 export type TapeDeckDensity = 'compact' | 'detailed';
 export type SurfaceTheme = 'obsidian' | 'midnight' | 'linen';
 export type UiDensity = 'comfortable' | 'compact';
+
+export const DEFAULT_SIDEBAR_ORDER = [
+  'home',
+  'search',
+  'library',
+  'wanted',
+  'mastering',
+  'downloads',
+] as const;
+export type SidebarNavId = (typeof DEFAULT_SIDEBAR_ORDER)[number];
+
+export type { PdDynamicColorMode };
 
 export const SURFACE_THEMES: Array<{
   id: SurfaceTheme;
@@ -66,6 +83,11 @@ interface PersistedUiPrefs {
   defaultShelfView: ShelfViewMode;
   cardSize: CardSize;
   reduceMotion: boolean;
+  dynamicColorMode: PdDynamicColorMode;
+  studioTelemetry: boolean;
+  sidebarCollapsed: boolean;
+  sidebarOrder: SidebarNavId[];
+  sidebarHidden: SidebarNavId[];
   tapeDeckDensity: TapeDeckDensity;
   tapeDeckPinned: boolean;
   tapeDeckExpanded: boolean;
@@ -84,6 +106,11 @@ const DEFAULT_PREFS: PersistedUiPrefs = {
   defaultShelfView: 'albums',
   cardSize: 'comfortable',
   reduceMotion: false,
+  dynamicColorMode: 'accent',
+  studioTelemetry: false,
+  sidebarCollapsed: false,
+  sidebarOrder: [...DEFAULT_SIDEBAR_ORDER],
+  sidebarHidden: [],
   tapeDeckDensity: 'compact',
   tapeDeckPinned: false,
   tapeDeckExpanded: false,
@@ -92,6 +119,44 @@ const DEFAULT_PREFS: PersistedUiPrefs = {
   autoCheckUpdates: true,
   skippedUpdateVersion: null,
 };
+
+function sanitizeSidebarOrder(raw: unknown): SidebarNavId[] {
+  const valid = new Set<string>(DEFAULT_SIDEBAR_ORDER);
+  const seen = new Set<SidebarNavId>();
+  const out: SidebarNavId[] = [];
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      if (typeof item === 'string' && valid.has(item) && !seen.has(item as SidebarNavId)) {
+        seen.add(item as SidebarNavId);
+        out.push(item as SidebarNavId);
+      }
+    }
+  }
+  for (const fallback of DEFAULT_SIDEBAR_ORDER) {
+    if (!seen.has(fallback)) out.push(fallback);
+  }
+  return out;
+}
+
+function sanitizeSidebarHidden(raw: unknown): SidebarNavId[] {
+  const valid = new Set<string>(DEFAULT_SIDEBAR_ORDER);
+  const seen = new Set<SidebarNavId>();
+  const out: SidebarNavId[] = [];
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      if (
+        typeof item === 'string' &&
+        item !== 'home' &&
+        valid.has(item) &&
+        !seen.has(item as SidebarNavId)
+      ) {
+        seen.add(item as SidebarNavId);
+        out.push(item as SidebarNavId);
+      }
+    }
+  }
+  return out;
+}
 
 function migrateTheme(raw: unknown): SurfaceTheme {
   if (raw === 'obsidian' || raw === 'midnight' || raw === 'linen') return raw;
@@ -123,6 +188,22 @@ function readStoredPrefs(): PersistedUiPrefs {
         : DEFAULT_PREFS.cardSize;
     const reduceMotion =
       typeof parsed.reduceMotion === 'boolean' ? parsed.reduceMotion : DEFAULT_PREFS.reduceMotion;
+    const dynamicColorMode: PdDynamicColorMode =
+      parsed.dynamicColorMode === 'off' ||
+      parsed.dynamicColorMode === 'accent' ||
+      parsed.dynamicColorMode === 'full-tint'
+        ? parsed.dynamicColorMode
+        : DEFAULT_PREFS.dynamicColorMode;
+    const studioTelemetry =
+      typeof parsed.studioTelemetry === 'boolean'
+        ? parsed.studioTelemetry
+        : DEFAULT_PREFS.studioTelemetry;
+    const sidebarCollapsed =
+      typeof parsed.sidebarCollapsed === 'boolean'
+        ? parsed.sidebarCollapsed
+        : DEFAULT_PREFS.sidebarCollapsed;
+    const sidebarOrder = sanitizeSidebarOrder(parsed.sidebarOrder);
+    const sidebarHidden = sanitizeSidebarHidden(parsed.sidebarHidden);
     const tapeDeckDensity: TapeDeckDensity =
       parsed.tapeDeckDensity === 'detailed' ? 'detailed' : 'compact';
     return {
@@ -132,6 +213,11 @@ function readStoredPrefs(): PersistedUiPrefs {
       defaultShelfView,
       cardSize,
       reduceMotion,
+      dynamicColorMode,
+      studioTelemetry,
+      sidebarCollapsed,
+      sidebarOrder,
+      sidebarHidden,
       tapeDeckDensity,
       tapeDeckPinned:
         typeof parsed.tapeDeckPinned === 'boolean'
@@ -173,19 +259,57 @@ function writeStoredPrefs(prefs: PersistedUiPrefs) {
 
 let lastAppliedZoom: number | null = null;
 let lastNativeTheme: SurfaceTheme | null = null;
+let activeDynamicSeed: string | null = null;
+
+const DYNAMIC_VAR_KEYS = [
+  '--pd-accent',
+  '--pd-accent-ink',
+  '--pd-surface-0',
+  '--pd-surface-1',
+  '--pd-surface-2',
+  '--pd-surface-3',
+] as const;
+
+export function applyDynamicColorToRoot(
+  seedHex: string | null,
+  theme: SurfaceTheme,
+  mode: PdDynamicColorMode,
+) {
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement;
+  for (const key of DYNAMIC_VAR_KEYS) {
+    root.style.removeProperty(key);
+  }
+  if (mode === 'off' || !seedHex || !/^#?[0-9a-f]{3}([0-9a-f]{3})?$/i.test(seedHex.trim())) {
+    return;
+  }
+  const pdTheme: PdThemeMode = theme === 'linen' ? 'light' : 'dark';
+  const palette = buildPd1DynamicPalette(seedHex.trim(), pdTheme, mode);
+  for (const [k, v] of Object.entries(palette.cssVars)) {
+    if (typeof v === 'string') {
+      root.style.setProperty(k, v);
+    }
+  }
+}
 
 export function applyPrefsToRoot(prefs: PersistedUiPrefs) {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
+  const pdTheme: PdThemeMode = prefs.theme === 'linen' ? 'light' : 'dark';
   root.style.zoom = '';
   root.dataset.theme = prefs.theme;
+  root.dataset.pdTheme = pdTheme;
   root.dataset.density = prefs.uiDensity;
   root.dataset.reduceMotion = String(prefs.reduceMotion);
+  root.dataset.pdReduceMotion = String(prefs.reduceMotion);
+  root.dataset.studioTelemetry = String(prefs.studioTelemetry);
 
-  // Clear any legacy inline accent overrides from v1 so the theme palette owns accent
+  // Clear any legacy inline accent overrides from v1 so PD1 palette owns accent
   root.style.removeProperty('--crate-accent');
   root.style.removeProperty('--crate-accent-ink');
   root.style.removeProperty('--crate-vermilion');
+
+  applyDynamicColorToRoot(activeDynamicSeed, prefs.theme, prefs.dynamicColorMode);
 
   if (lastNativeTheme !== prefs.theme) {
     lastNativeTheme = prefs.theme;
@@ -222,6 +346,7 @@ export function gridColsForCardSize(size: CardSize): string {
 }
 
 interface UiPrefsStore extends PersistedUiPrefs {
+  dynamicColorSeed: string | null;
   settingsOpen: boolean;
   settingsTab: SettingsTab;
   commandPaletteOpen: boolean;
@@ -239,6 +364,17 @@ interface UiPrefsStore extends PersistedUiPrefs {
   setDefaultShelfView: (view: ShelfViewMode) => void;
   setCardSize: (size: CardSize) => void;
   setReduceMotion: (val: boolean) => void;
+  setDynamicColorMode: (mode: PdDynamicColorMode) => void;
+  setDynamicColorSeed: (seedHex: string | null) => void;
+  setStudioTelemetry: (val: boolean) => void;
+  toggleStudioTelemetry: () => void;
+  setSidebarCollapsed: (val: boolean) => void;
+  toggleSidebarCollapsed: () => void;
+  setSidebarOrder: (order: SidebarNavId[]) => void;
+  moveSidebarItem: (id: SidebarNavId, dir: -1 | 1) => void;
+  setSidebarItemVisible: (id: SidebarNavId, visible: boolean) => void;
+  toggleSidebarItemVisibility: (id: SidebarNavId) => void;
+  resetSidebarCustomization: () => void;
   setTapeDeckDensity: (d: TapeDeckDensity) => void;
   setTapeDeckPinned: (v: boolean) => void;
   setTapeDeckExpanded: (v: boolean) => void;
@@ -273,6 +409,11 @@ function persistUpdate(
     defaultShelfView: patch.defaultShelfView ?? cur.defaultShelfView,
     cardSize: patch.cardSize ?? cur.cardSize,
     reduceMotion: patch.reduceMotion ?? cur.reduceMotion,
+    dynamicColorMode: patch.dynamicColorMode ?? cur.dynamicColorMode,
+    studioTelemetry: patch.studioTelemetry ?? cur.studioTelemetry,
+    sidebarCollapsed: patch.sidebarCollapsed ?? cur.sidebarCollapsed,
+    sidebarOrder: patch.sidebarOrder ?? cur.sidebarOrder,
+    sidebarHidden: patch.sidebarHidden ?? cur.sidebarHidden,
     tapeDeckDensity: patch.tapeDeckDensity ?? cur.tapeDeckDensity,
     tapeDeckPinned: patch.tapeDeckPinned ?? cur.tapeDeckPinned,
     tapeDeckExpanded: patch.tapeDeckExpanded ?? cur.tapeDeckExpanded,
@@ -291,6 +432,7 @@ function persistUpdate(
 
 export const useUiPrefsStore = create<UiPrefsStore>((set, get) => ({
   ...initial,
+  dynamicColorSeed: null,
   settingsOpen: false,
   settingsTab: 'appearance',
   commandPaletteOpen: false,
@@ -318,6 +460,51 @@ export const useUiPrefsStore = create<UiPrefsStore>((set, get) => ({
   setDefaultShelfView: (defaultShelfView) => persistUpdate(set, get, { defaultShelfView }),
   setCardSize: (cardSize) => persistUpdate(set, get, { cardSize }),
   setReduceMotion: (reduceMotion) => persistUpdate(set, get, { reduceMotion }),
+  setDynamicColorMode: (dynamicColorMode) => persistUpdate(set, get, { dynamicColorMode }),
+  setDynamicColorSeed: (seedHex) => {
+    activeDynamicSeed = seedHex;
+    const { theme, dynamicColorMode } = get();
+    applyDynamicColorToRoot(seedHex, theme, dynamicColorMode);
+    set({ dynamicColorSeed: seedHex });
+  },
+  setStudioTelemetry: (studioTelemetry) => persistUpdate(set, get, { studioTelemetry }),
+  toggleStudioTelemetry: () =>
+    persistUpdate(set, get, { studioTelemetry: !get().studioTelemetry }),
+  setSidebarCollapsed: (sidebarCollapsed) => persistUpdate(set, get, { sidebarCollapsed }),
+  toggleSidebarCollapsed: () =>
+    persistUpdate(set, get, { sidebarCollapsed: !get().sidebarCollapsed }),
+  setSidebarOrder: (order) =>
+    persistUpdate(set, get, { sidebarOrder: sanitizeSidebarOrder(order) }),
+  moveSidebarItem: (id, dir) => {
+    const cur = [...get().sidebarOrder];
+    const idx = cur.indexOf(id);
+    if (idx < 0) return;
+    const nextIdx = idx + dir;
+    if (nextIdx < 0 || nextIdx >= cur.length) return;
+    const [moved] = cur.splice(idx, 1);
+    cur.splice(nextIdx, 0, moved);
+    persistUpdate(set, get, { sidebarOrder: cur });
+  },
+  setSidebarItemVisible: (id, visible) => {
+    if (id === 'home') return;
+    const hidden = new Set(get().sidebarHidden);
+    if (visible) hidden.delete(id);
+    else hidden.add(id);
+    persistUpdate(set, get, { sidebarHidden: Array.from(hidden) });
+  },
+  toggleSidebarItemVisibility: (id) => {
+    if (id === 'home') return;
+    const hidden = new Set(get().sidebarHidden);
+    if (hidden.has(id)) hidden.delete(id);
+    else hidden.add(id);
+    persistUpdate(set, get, { sidebarHidden: Array.from(hidden) });
+  },
+  resetSidebarCustomization: () =>
+    persistUpdate(set, get, {
+      sidebarOrder: [...DEFAULT_SIDEBAR_ORDER],
+      sidebarHidden: [],
+      sidebarCollapsed: false,
+    }),
   setTapeDeckDensity: (tapeDeckDensity) => persistUpdate(set, get, { tapeDeckDensity }),
   setTapeDeckPinned: (tapeDeckPinned) => persistUpdate(set, get, { tapeDeckPinned }),
   setTapeDeckExpanded: (tapeDeckExpanded) => persistUpdate(set, get, { tapeDeckExpanded }),

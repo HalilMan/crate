@@ -1,27 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
-import {
-  CaretLeft,
-  CaretRight,
-  CassetteTape,
-  Compass,
-  GearSix,
-  MagnifyingGlass,
-  SquaresFour,
-  VinylRecord,
-} from '@phosphor-icons/react';
 import { api } from './api/client';
 import { useBackendWebSocket } from './api/ws';
 import { CandidatePickerModal, useCandidatePickerStore } from './components/CandidatePickerModal';
 import { CommandPalette } from './components/CommandPalette';
-import { ContextMenuHost } from './components/ContextMenu';
-import { HardwareLed } from './components/icons/CrateIcons';
 import { FirstRunWizardModal } from './components/FirstRunWizardModal';
-import { MasteringCertificateModal, useCertificateModalStore } from './components/MasteringCertificateModal';
+import {
+  MasteringCertificateModal,
+  useCertificateModalStore,
+} from './components/MasteringCertificateModal';
 import { MiniPlayerBar, usePlayerStore } from './components/MiniPlayerBar';
 import { QuickTourOverlay } from './components/QuickTourOverlay';
-import { SegmentedControl } from './components/SegmentedControl';
 import { SettingsModal } from './components/SettingsModal';
+import { Sidebar } from './components/Sidebar';
 import {
   WindowControls,
   getInitialCustomTitlebar,
@@ -38,9 +29,15 @@ import { DigPage } from './pages/DigPage';
 import { ShelfPage } from './pages/ShelfPage';
 import { MobileShell } from './mobile/MobileShell';
 import { isNativeMobile } from './state/connection';
-import { formatSpeed, useDownloadsUiStore, useLiveDownloadJobs } from './state/downloadsUi';
-import { useUiPrefsStore, type ShelfViewMode } from './state/uiPrefs';
+import { useDownloadsUiStore, useLiveDownloadJobs } from './state/downloadsUi';
+import {
+  useUiPrefsStore,
+  type SettingsTab,
+  type ShelfViewMode,
+  type SidebarNavId,
+} from './state/uiPrefs';
 import { APP_VERSION, useUpdaterStore } from './state/updater';
+import { ContextMenuHost, Icon, IconButton } from './ui';
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 15_000, retry: 1 } },
@@ -51,7 +48,6 @@ export type ShelfAlbumSort = 'recent' | 'alpha' | 'year' | 'incomplete';
 export type ShelfCollectionFilter = 'all' | 'incomplete' | 'following' | 'upgradeable' | 'ignored';
 export type ArtistDiscographyTab = 'album' | 'ep' | 'single' | 'extras';
 export type DigSourceMode = 'catalog' | 'peers';
-type RootTab = 'desk' | 'dig' | 'shelf';
 
 type ViewState =
   | { tab: 'desk' }
@@ -64,6 +60,8 @@ type ViewState =
       collectionScope?: ShelfCollectionFilter;
       searchText?: string;
     }
+  | { tab: 'downloads' }
+  | { tab: 'settings'; section?: SettingsTab }
   | { tab: 'artist_local'; id: number; discographyTab?: ArtistDiscographyTab }
   | { tab: 'artist_catalog'; provider: string; id: string; discographyTab?: ArtistDiscographyTab }
   | { tab: 'album_local'; id: number }
@@ -98,6 +96,11 @@ function normalizeView(view: ViewState): ViewState {
         collectionScope: view.collectionScope ?? 'all',
         searchText: view.searchText ?? '',
       };
+    case 'settings':
+      return {
+        tab: 'settings',
+        section: view.section ?? useUiPrefsStore.getState().settingsTab,
+      };
     case 'artist_local':
       return {
         ...view,
@@ -131,6 +134,10 @@ function hashForView(view: ViewState): string {
       }
       return base;
     }
+    case 'downloads':
+      return '#/downloads';
+    case 'settings':
+      return view.section ? `#/settings/${view.section}` : '#/settings';
     case 'artist_local':
       return `#/artist/local/${view.id}`;
     case 'artist_catalog':
@@ -152,6 +159,10 @@ function viewKeyForAnimation(view: ViewState): string {
       return 'dig';
     case 'shelf':
       return `shelf:${view.sub}`;
+    case 'downloads':
+      return 'downloads';
+    case 'settings':
+      return 'settings';
     case 'artist_local':
       return `artist_local:${view.id}`;
     case 'artist_catalog':
@@ -171,17 +182,33 @@ function parseHashToView(rawHash: string): ViewState {
     .split('/')
     .filter(Boolean);
 
-  if (segments.length === 0 || segments[0] === 'desk' || segments[0] === 'settings') {
+  if (segments.length === 0 || segments[0] === 'desk' || segments[0] === 'home') {
     return { tab: 'desk' };
   }
-  if (segments[0] === 'dig') {
+  if (segments[0] === 'downloads') {
+    return { tab: 'downloads' };
+  }
+  if (segments[0] === 'settings') {
+    const rawSec = segments[1] as SettingsTab | undefined;
+    const validSecs: SettingsTab[] = [
+      'appearance',
+      'downloads',
+      'soulseek',
+      'remote',
+      'system',
+      'updates',
+    ];
+    const section = rawSec && validSecs.includes(rawSec) ? rawSec : 'appearance';
+    return normalizeView({ tab: 'settings', section });
+  }
+  if (segments[0] === 'dig' || segments[0] === 'search') {
     const params = queryPart ? new URLSearchParams(queryPart) : null;
     const rawMode = params?.get('mode');
     const mode: DigSourceMode = rawMode === 'peers' ? 'peers' : 'catalog';
     const query = params?.get('q') ?? '';
     return normalizeView({ tab: 'dig', mode, query });
   }
-  if (segments[0] === 'shelf') {
+  if (segments[0] === 'shelf' || segments[0] === 'library') {
     const sub = segments[1];
     const params = queryPart ? new URLSearchParams(queryPart) : null;
     const rawView = params?.get('view');
@@ -191,6 +218,12 @@ function parseHashToView(rawHash: string): ViewState {
       return normalizeView({ tab: 'shelf', sub, collectionView });
     }
     return normalizeView({ tab: 'shelf', sub: 'collection', collectionView });
+  }
+  if (segments[0] === 'wanted') {
+    return normalizeView({ tab: 'shelf', sub: 'wanted' });
+  }
+  if (segments[0] === 'mastering') {
+    return normalizeView({ tab: 'shelf', sub: 'lab' });
   }
   if (segments[0] === 'artist' && segments.length >= 3) {
     if (segments[1] === 'local') {
@@ -248,10 +281,18 @@ function viewsEqual(a: ViewState, b: ViewState): boolean {
   if (a.tab !== b.tab) return false;
   switch (a.tab) {
     case 'desk':
+    case 'downloads':
       return true;
+    case 'settings':
+      return (
+        (a.section ?? 'appearance') ===
+        ((b as Extract<ViewState, { tab: 'settings' }>).section ?? 'appearance')
+      );
     case 'dig': {
       const rhs = b as Extract<ViewState, { tab: 'dig' }>;
-      return (a.mode ?? 'catalog') === (rhs.mode ?? 'catalog') && (a.query ?? '') === (rhs.query ?? '');
+      return (
+        (a.mode ?? 'catalog') === (rhs.mode ?? 'catalog') && (a.query ?? '') === (rhs.query ?? '')
+      );
     }
     case 'shelf': {
       const rhs = b as Extract<ViewState, { tab: 'shelf' }>;
@@ -279,11 +320,33 @@ function viewsEqual(a: ViewState, b: ViewState): boolean {
   }
 }
 
+function activeSidebarNavForView(view: ViewState): SidebarNavId | 'settings' {
+  switch (view.tab) {
+    case 'desk':
+      return 'home';
+    case 'dig':
+    case 'artist_catalog':
+    case 'album_catalog':
+      return 'search';
+    case 'shelf':
+      if (view.sub === 'wanted') return 'wanted';
+      if (view.sub === 'lab') return 'mastering';
+      return 'library';
+    case 'artist_local':
+    case 'album_local':
+      return 'library';
+    case 'downloads':
+      return 'downloads';
+    case 'settings':
+      return 'settings';
+  }
+}
+
 const MAX_HISTORY_ENTRIES = 100;
 
 interface NavHistoryEntry {
   view: ViewState;
-  scrollY: number;
+  scrollTop: number;
 }
 
 interface NavStackState {
@@ -292,11 +355,15 @@ interface NavStackState {
 }
 
 function getInitialNavState(): NavStackState {
-  return { stack: [{ view: normalizeView(parseHashToView(window.location.hash)), scrollY: 0 }], idx: 0 };
+  return {
+    stack: [{ view: normalizeView(parseHashToView(window.location.hash)), scrollTop: 0 }],
+    idx: 0,
+  };
 }
 
 function Shell() {
   useBackendWebSocket();
+  const mainRef = useRef<HTMLElement | null>(null);
   const initialNavRef = useRef<NavStackState | null>(null);
   if (initialNavRef.current === null) {
     initialNavRef.current = getInitialNavState();
@@ -309,16 +376,23 @@ function Shell() {
   const [digFocusNonce, setDigFocusNonce] = useState(0);
   const [digPreset, setDigPreset] = useState<DigPreset | null>(null);
 
-  const { drawerOpen, setDrawerOpen } = useDownloadsUiStore();
+  const drawerOpen = useDownloadsUiStore((s) => s.drawerOpen);
+  const setDrawerOpen = useDownloadsUiStore((s) => s.setDrawerOpen);
+  const playerOpen = usePlayerStore((s) => Boolean(s.current));
+
   const {
-    openSettings,
+    settingsOpen,
+    settingsTab,
+    closeSettings,
+    setSettingsTab,
     openWhatsNew,
     toggleCommandPalette,
     openCommandPalette,
     zoomIn,
     zoomOut,
     resetZoom,
-    tapeDeckPinned,
+    studioTelemetry,
+    toggleStudioTelemetry,
     autoCheckUpdates,
     skippedUpdateVersion,
   } = useUiPrefsStore();
@@ -370,7 +444,9 @@ function Shell() {
 
   const restoreScroll = useCallback((targetY: number) => {
     const apply = () => {
-      window.scrollTo({ top: targetY, behavior: 'instant' as ScrollBehavior });
+      if (mainRef.current) {
+        mainRef.current.scrollTo({ top: targetY, behavior: 'instant' as ScrollBehavior });
+      }
     };
     window.requestAnimationFrame(() => {
       apply();
@@ -393,7 +469,7 @@ function Shell() {
       setView(nextEntry.view);
       setHistoryIdx(nextIdx);
       setHistoryLen(nextStack.length);
-      restoreScroll(scrollTarget ?? nextEntry.scrollY);
+      restoreScroll(scrollTarget ?? nextEntry.scrollTop);
     },
     [syncHash, restoreScroll],
   );
@@ -421,9 +497,9 @@ function Shell() {
       if (current && viewsEqual(current.view, next)) return;
       const trimmed = stack.slice(0, idx + 1);
       if (trimmed[idx]) {
-        trimmed[idx] = { ...trimmed[idx], scrollY: window.scrollY };
+        trimmed[idx] = { ...trimmed[idx], scrollTop: mainRef.current?.scrollTop ?? 0 };
       }
-      trimmed.push({ view: next, scrollY: 0 });
+      trimmed.push({ view: next, scrollTop: 0 });
       const bounded =
         trimmed.length > MAX_HISTORY_ENTRIES
           ? trimmed.slice(trimmed.length - MAX_HISTORY_ENTRIES)
@@ -433,12 +509,33 @@ function Shell() {
     [commitNav],
   );
 
+  const openSettingsPage = useCallback(
+    (section?: SettingsTab) => {
+      if (section) setSettingsTab(section);
+      pushView({ tab: 'settings', section: section ?? useUiPrefsStore.getState().settingsTab });
+    },
+    [pushView, setSettingsTab],
+  );
+
+  // Bridge legacy store triggers (`openSettings()` / `setDrawerOpen(true)`) to full-page routes inside `<main>`
+  useEffect(() => {
+    if (!settingsOpen) return;
+    closeSettings();
+    pushView({ tab: 'settings', section: settingsTab });
+  }, [settingsOpen, settingsTab, closeSettings, pushView]);
+
+  useEffect(() => {
+    if (!drawerOpen) return;
+    setDrawerOpen(false);
+    pushView({ tab: 'downloads' });
+  }, [drawerOpen, setDrawerOpen, pushView]);
+
   const goBack = useCallback(() => {
     const { stack, idx } = navRef.current;
     if (idx > 0) {
       const nextStack = stack.slice();
-      nextStack[idx] = { ...nextStack[idx], scrollY: window.scrollY };
-      commitNav(nextStack, idx - 1, nextStack[idx - 1].scrollY);
+      nextStack[idx] = { ...nextStack[idx], scrollTop: mainRef.current?.scrollTop ?? 0 };
+      commitNav(nextStack, idx - 1, nextStack[idx - 1].scrollTop);
       return;
     }
     const cur = stack[idx]?.view;
@@ -461,16 +558,42 @@ function Shell() {
     const { stack, idx } = navRef.current;
     if (idx < stack.length - 1) {
       const nextStack = stack.slice();
-      nextStack[idx] = { ...nextStack[idx], scrollY: window.scrollY };
-      commitNav(nextStack, idx + 1, nextStack[idx + 1].scrollY);
+      nextStack[idx] = { ...nextStack[idx], scrollTop: mainRef.current?.scrollTop ?? 0 };
+      commitNav(nextStack, idx + 1, nextStack[idx + 1].scrollTop);
     }
   }, [commitNav]);
 
-  // Normalize initial hash entry & wire owned Back/Forward (Mouse 4/5, Alt+Arrows) + global hotkeys
+  const handleSelectSidebarNav = useCallback(
+    (id: SidebarNavId | 'settings') => {
+      switch (id) {
+        case 'home':
+          pushView({ tab: 'desk' });
+          break;
+        case 'search':
+          pushView({ tab: 'dig' });
+          break;
+        case 'library':
+          pushView({ tab: 'shelf', sub: 'collection' });
+          break;
+        case 'wanted':
+          pushView({ tab: 'shelf', sub: 'wanted' });
+          break;
+        case 'mastering':
+          pushView({ tab: 'shelf', sub: 'lab' });
+          break;
+        case 'downloads':
+          pushView({ tab: 'downloads' });
+          break;
+        case 'settings':
+          openSettingsPage();
+          break;
+      }
+    },
+    [pushView, openSettingsPage],
+  );
+
+  // Wire owned Back/Forward (Mouse 3/4, Alt+Arrows) + global hotkeys (including Shift+I Studio Telemetry)
   useEffect(() => {
-    if (window.location.hash.startsWith('#/settings')) {
-      openSettings('appearance');
-    }
     const initialEntry = navRef.current.stack[navRef.current.idx];
     syncHash(initialEntry.view);
 
@@ -509,7 +632,7 @@ function Shell() {
       }
       if ((e.ctrlKey || e.metaKey) && e.key === ',') {
         e.preventDefault();
-        openSettings('appearance');
+        openSettingsPage('appearance');
         return;
       }
       if ((e.ctrlKey || e.metaKey) && (e.key === '=' || e.key === '+')) {
@@ -531,7 +654,8 @@ function Shell() {
         e.preventDefault();
         goBack();
         return;
-      } else if (e.altKey && e.key === 'ArrowRight') {
+      }
+      if (e.altKey && e.key === 'ArrowRight') {
         e.preventDefault();
         goForward();
         return;
@@ -556,17 +680,6 @@ function Shell() {
           cert.close();
           return;
         }
-        if (ui.settingsOpen) {
-          e.preventDefault();
-          ui.closeSettings();
-          return;
-        }
-        const dl = useDownloadsUiStore.getState();
-        if (dl.drawerOpen) {
-          e.preventDefault();
-          dl.setDrawerOpen(false);
-          return;
-        }
       }
 
       const targetEl = e.target as HTMLElement | null;
@@ -574,6 +687,13 @@ function Shell() {
       const isTyping =
         tag === 'input' || tag === 'textarea' || tag === 'select' || !!targetEl?.isContentEditable;
       if (isTyping || e.ctrlKey || e.metaKey || e.altKey) return;
+
+      // Shift+I toggles Studio Telemetry (PD1 Spec §8)
+      if (e.shiftKey && e.key.toLowerCase() === 'i') {
+        e.preventDefault();
+        toggleStudioTelemetry();
+        return;
+      }
 
       if (e.key === '/') {
         e.preventDefault();
@@ -596,8 +716,7 @@ function Shell() {
       }
       if (e.key.toLowerCase() === 't') {
         e.preventDefault();
-        const dl = useDownloadsUiStore.getState();
-        dl.setDrawerOpen(!dl.drawerOpen);
+        pushView({ tab: 'downloads' });
       }
     };
 
@@ -613,7 +732,19 @@ function Shell() {
       window.removeEventListener('auxclick', suppressSideButtonDown, { capture: true });
       window.removeEventListener('keydown', onKey);
     };
-  }, [openSettings, toggleCommandPalette, openCommandPalette, zoomIn, zoomOut, resetZoom, goBack, goForward, pushView, syncHash]);
+  }, [
+    openSettingsPage,
+    toggleCommandPalette,
+    openCommandPalette,
+    zoomIn,
+    zoomOut,
+    resetZoom,
+    toggleStudioTelemetry,
+    goBack,
+    goForward,
+    pushView,
+    syncHash,
+  ]);
 
   const activeJobsList = jobs.filter(
     (j) =>
@@ -626,23 +757,22 @@ function Shell() {
   );
   const activeJobs = activeJobsList.length;
   const totalLiveSpeed = activeJobsList.reduce((acc, j) => acc + (j.speed_bps || 0), 0);
+  const aggregateDownloadPct =
+    activeJobs > 0
+      ? activeJobsList.reduce((acc, j) => acc + Math.max(0, Math.min(100, j.progress || 0)), 0) /
+        activeJobs
+      : 0;
 
   const canGoBack = historyIdx > 0;
   const canGoForward = historyIdx < historyLen - 1;
-
-  const activeRoot: RootTab =
-    view.tab === 'artist_local' || view.tab === 'album_local'
-      ? 'shelf'
-      : view.tab === 'artist_catalog' || view.tab === 'album_catalog'
-        ? 'dig'
-        : view.tab;
+  const activeSidebarNav = activeSidebarNavForView(view);
 
   const showSoulseekChip = !!slskd && (!slskd.logged_in || slskd.paused_by_user || !!slskd.error);
-  const soulseekLedTone = slskd?.error
-    ? 'error'
+  const soulseekToneColor = slskd?.error
+    ? 'var(--pd-err)'
     : slskd?.paused_by_user
-      ? 'paused'
-      : 'offline';
+      ? 'var(--pd-warn)'
+      : 'var(--pd-ink-3)';
 
   const viewKey = viewKeyForAnimation(view);
   const showCustomTitlebar =
@@ -651,149 +781,135 @@ function Shell() {
   const dragProps = showCustomTitlebar ? { 'data-tauri-drag-region': '' } : {};
 
   return (
-    <div className="min-h-screen bg-canvas text-ink">
-      {/* Unified Sticky 44px Top Console & Window Bar */}
-      <header
-        {...dragProps}
-        onMouseDown={dragHandlers.onMouseDown}
-        onDoubleClick={dragHandlers.onDoubleClick}
-        className="sticky top-0 z-30 flex h-11 w-full select-none items-center border-b border-line-1 bg-surface-1"
-      >
-        <div
-          {...dragProps}
-          className={`flex h-full w-full items-center justify-between gap-2 ${
-            showCustomTitlebar ? 'pl-4 lg:pl-6' : 'mx-auto max-w-[1440px] px-4 lg:px-8'
-          }`}
-        >
-          {/* Left: Compact Back/Forward Navigation Pair + flexible drag spacer */}
-          <div {...dragProps} className="flex h-full min-w-0 flex-1 items-center">
-            <div className="inline-flex h-7 shrink-0 items-center rounded-[6px] border border-hairline bg-desk">
-              <button
-                type="button"
-                onClick={goBack}
-                disabled={!canGoBack}
-                title="Back (Mouse 4 / Alt+Left)"
-                aria-label="Back"
-                className={`crate-press flex h-full w-7 items-center justify-center rounded-l-[5px] ${
-                  canGoBack
-                    ? 'text-ink hover:bg-hover'
-                    : 'cursor-not-allowed text-muted/40'
-                }`}
-              >
-                <CaretLeft size={14} weight="regular" />
-              </button>
-              <span className="h-3.5 w-px bg-hairline" />
-              <button
-                type="button"
-                onClick={goForward}
-                disabled={!canGoForward}
-                title="Forward (Mouse 5 / Alt+Right)"
-                aria-label="Forward"
-                className={`crate-press flex h-full w-7 items-center justify-center rounded-r-[5px] ${
-                  canGoForward
-                    ? 'text-ink hover:bg-hover'
-                    : 'cursor-not-allowed text-muted/40'
-                }`}
-              >
-                <CaretRight size={14} weight="regular" />
-              </button>
-            </div>
-            <div {...dragProps} className="h-full flex-1" />
-          </div>
+    <div className="h-screen w-screen overflow-hidden flex bg-[var(--pd-surface-0)] text-[var(--pd-ink-1)]">
+      {/* Left Column: Full-Height Collapsible Sidebar (Flush Top-Left to Bottom-Left) */}
+      <Sidebar
+        activeNav={activeSidebarNav}
+        onSelectNav={handleSelectSidebarNav}
+        activeDownloadCount={activeJobs}
+        aggregateDownloadPct={aggregateDownloadPct}
+        totalLiveSpeedBps={totalLiveSpeed}
+        appIconId={settingsData?.app_icon ?? 'icon1'}
+        showCustomTitlebar={showCustomTitlebar}
+        onDragMouseDown={dragHandlers.onMouseDown}
+        onDragDoubleClick={dragHandlers.onDoubleClick}
+      />
 
-          {/* Center: Sliding Primary Segmented Control + Compact Command Search Trigger */}
-          <div className="hidden shrink-0 items-center gap-2 sm:flex">
-            <SegmentedControl<RootTab>
-              size="sm"
-              value={activeRoot}
-              onChange={(next) => {
-                if (next === 'shelf') pushView({ tab: 'shelf', sub: 'collection' });
-                else pushView({ tab: next });
-              }}
-              options={[
-                {
-                  value: 'desk',
-                  label: 'Desk',
-                  icon: <SquaresFour size={14} weight={activeRoot === 'desk' ? 'fill' : 'regular'} />,
-                  tourId: 'desk',
-                },
-                {
-                  value: 'dig',
-                  label: 'Dig',
-                  icon: <Compass size={14} weight={activeRoot === 'dig' ? 'fill' : 'regular'} />,
-                  tourId: 'dig',
-                },
-                {
-                  value: 'shelf',
-                  label: 'Shelf',
-                  icon: <VinylRecord size={14} weight={activeRoot === 'shelf' ? 'fill' : 'regular'} />,
-                  tourId: 'shelf',
-                },
-              ]}
-            />
+      {/* Right Column: Locked 48px Top Strip + Scrolling Main Pane + Floating Mini Player */}
+      <div className="relative flex h-full min-w-0 flex-1 flex-col">
+        {/* Locked 48px Top Strip */}
+        <header
+          {...dragProps}
+          onMouseDown={dragHandlers.onMouseDown}
+          onDoubleClick={dragHandlers.onDoubleClick}
+          style={{
+            backgroundColor: 'var(--pd-surface-1)',
+            borderBottom: '1px solid var(--pd-hairline)',
+          }}
+          className="z-20 flex h-12 shrink-0 select-none items-center justify-between gap-3 pl-4"
+        >
+          {/* Left: Back/Forward + Search Ctrl K */}
+          <div className="flex shrink-0 items-center gap-2">
+            <div className="flex items-center gap-1">
+              <IconButton
+                icon="arrow_back"
+                label="Back (Mouse 4 / Alt+Left)"
+                size="sm"
+                variant="ghost"
+                pill
+                disabled={!canGoBack}
+                onClick={goBack}
+              />
+              <IconButton
+                icon="arrow_forward"
+                label="Forward (Mouse 5 / Alt+Right)"
+                size="sm"
+                variant="ghost"
+                pill
+                disabled={!canGoForward}
+                onClick={goForward}
+              />
+            </div>
 
             <button
               type="button"
               onClick={openCommandPalette}
               title="Open Quick Search & Commands (Ctrl+K)"
-              className="crate-press inline-flex h-7 items-center gap-2 rounded-[6px] border border-hairline bg-desk px-2.5 text-[12px] font-medium text-ink-2 hover:border-hairline-strong hover:text-ink"
+              style={{
+                height: 'var(--pd-h-sm)',
+                borderRadius: 'var(--r-pill)',
+                backgroundColor: 'var(--pd-surface-2)',
+                border: '1px solid var(--pd-hairline)',
+                color: 'var(--pd-ink-2)',
+              }}
+              className="pd-press inline-flex items-center gap-2 px-3 text-[12.5px] font-medium cursor-pointer hover:border-[var(--pd-hairline-strong)] hover:text-[var(--pd-ink-1)]"
             >
-              <MagnifyingGlass size={14} weight="regular" className="text-muted" />
-              <span className="hidden md:inline">Search</span>
-              <kbd className="rounded-[4px] border border-hairline bg-canvas px-1.5 py-0.5 font-mono-spec text-[10.5px] leading-none text-ink-2">
+              <Icon name="search" size={18} className="text-[var(--pd-ink-3)]" />
+              <span>Search</span>
+              <kbd
+                style={{
+                  borderRadius: '6px',
+                  backgroundColor: 'var(--pd-surface-3)',
+                  color: 'var(--pd-ink-3)',
+                }}
+                className="pd-micro pd-tabular px-1.5 py-0.5 leading-none"
+              >
                 Ctrl K
               </kbd>
             </button>
           </div>
 
-          {/* Right: flexible drag spacer + Live Transfers + Soulseek Status (only when degraded) + Settings + Window Controls */}
-          <div {...dragProps} className="flex h-full min-w-0 flex-1 items-center justify-end">
-            <div {...dragProps} className="h-full flex-1" />
+          {/* Flexible Drag Spacer */}
+          <div {...dragProps} className="h-full min-w-[24px] flex-1" />
 
-            <div className="flex shrink-0 items-center gap-2">
-              <button
-                type="button"
-                data-tour-id="deck"
-                onClick={() => setDrawerOpen(true)}
-                title="Open Tape Deck transfers drawer (T)"
-                className="crate-press inline-flex h-7 items-center gap-1.5 rounded-[6px] border border-hairline bg-desk px-2.5 text-[12px] font-medium text-ink hover:border-hairline-strong hover:bg-hover"
-              >
-                <CassetteTape size={14} weight={activeJobs > 0 ? 'fill' : 'regular'} className="text-accent" />
-                <span className="hidden lg:inline">Tape Deck</span>
-                <span
-                  className={`rounded-[4px] px-1.5 py-0.5 font-mono-spec text-[11px] leading-none ${
-                    activeJobs > 0
-                      ? 'bg-accent/20 font-medium text-accent'
-                      : 'bg-canvas text-ink-2'
-                  }`}
+          {/* Right: Warning-only Soulseek chip + Studio Telemetry pill + Update pill + Window Controls */}
+          <div className="flex shrink-0 items-center">
+            <div className={`flex items-center gap-2 ${showCustomTitlebar ? 'pr-2.5' : 'pr-4'}`}>
+              {studioTelemetry && (
+                <button
+                  type="button"
+                  onClick={toggleStudioTelemetry}
+                  title="Studio Telemetry active — press Shift+I to toggle"
+                  style={{
+                    height: 'var(--pd-h-sm)',
+                    borderRadius: 'var(--r-pill)',
+                    backgroundColor: 'color-mix(in srgb, var(--pd-hires) 14%, transparent)',
+                    color: 'var(--pd-hires)',
+                  }}
+                  className="pd-press pd-micro inline-flex items-center gap-1.5 px-3 cursor-pointer hover:brightness-110"
                 >
-                  {activeJobs}
-                </span>
-                {totalLiveSpeed > 0 && (
-                  <span className="hidden font-mono-spec text-[11px] text-ok md:inline">
-                    {formatSpeed(totalLiveSpeed)}
-                  </span>
-                )}
-              </button>
+                  <Icon name="monitoring" size={16} filled />
+                  <span>Studio</span>
+                </button>
+              )}
 
               {showSoulseekChip && (
                 <button
                   type="button"
-                  onClick={() => openSettings('soulseek')}
+                  onClick={() => openSettingsPage('soulseek')}
                   title={
                     slskd?.error
                       ? `Soulseek daemon: ${slskd.error}`
                       : 'Soulseek daemon status & Nicotine+ pause'
                   }
-                  className="crate-press hidden h-7 items-center gap-1.5 rounded-[6px] border border-hairline bg-desk px-2.5 text-[12px] font-medium text-ink-2 hover:border-hairline-strong hover:text-ink lg:inline-flex"
+                  style={{
+                    height: 'var(--pd-h-sm)',
+                    borderRadius: 'var(--r-pill)',
+                    backgroundColor: `color-mix(in srgb, ${soulseekToneColor} 14%, transparent)`,
+                    color: soulseekToneColor,
+                  }}
+                  className="pd-press pd-micro inline-flex items-center gap-1.5 px-3 cursor-pointer hover:brightness-110"
                 >
-                  <HardwareLed tone={soulseekLedTone} />
+                  <span
+                    className="h-2 w-2 rounded-full shrink-0"
+                    style={{ backgroundColor: soulseekToneColor }}
+                  />
                   <span>
                     {slskd?.error
-                      ? 'Error'
+                      ? 'Soulseek Error'
                       : slskd?.paused_by_user
-                        ? 'Paused'
-                        : 'Offline'}
+                        ? 'Soulseek Paused'
+                        : 'Soulseek Offline'}
                   </span>
                 </button>
               )}
@@ -803,206 +919,179 @@ function Shell() {
                 updaterInfo.version !== skippedUpdateVersion && (
                   <button
                     type="button"
-                    onClick={() => openSettings('updates')}
+                    onClick={() => openSettingsPage('updates')}
                     title={`Update available: Crate v${updaterInfo.version}`}
-                    className="crate-press inline-flex h-7 items-center gap-1.5 rounded-[6px] border border-hi/40 bg-hi/15 px-2.5 font-mono-spec text-[11px] font-medium text-hi hover:bg-hi/25"
+                    style={{
+                      height: 'var(--pd-h-sm)',
+                      borderRadius: 'var(--r-pill)',
+                      backgroundColor: 'color-mix(in srgb, var(--pd-hires) 14%, transparent)',
+                      color: 'var(--pd-hires)',
+                    }}
+                    className="pd-press pd-micro pd-tabular inline-flex items-center gap-1.5 px-3 cursor-pointer hover:brightness-110"
                   >
-                    <span className="h-1.5 w-1.5 rounded-full bg-hi" />
+                    <Icon name="upgrade" size={16} filled />
                     <span>v{updaterInfo.version}</span>
                   </button>
                 )}
-
-              <button
-                type="button"
-                onClick={() => openSettings('appearance')}
-                title="Settings (Ctrl+,)"
-                aria-label="Open Settings"
-                className="crate-press flex h-7 w-7 items-center justify-center rounded-[6px] border border-hairline bg-desk text-ink-2 hover:border-hairline-strong hover:text-ink"
-              >
-                <GearSix size={14} weight="regular" />
-              </button>
             </div>
 
             {showCustomTitlebar && (
               <>
-                <span aria-hidden="true" className="ml-2.5 h-5 w-px shrink-0 bg-line-1" />
+                <span
+                  aria-hidden="true"
+                  style={{ backgroundColor: 'var(--pd-hairline)' }}
+                  className="h-5 w-px shrink-0"
+                />
                 <WindowControls />
               </>
             )}
           </div>
-        </div>
-      </header>
+        </header>
 
-      {/* Main Centered Canvas */}
-      <main
-        className={`mx-auto max-w-[1440px] px-4 py-5 lg:px-8 ${
-          drawerOpen && tapeDeckPinned ? 'pb-[48vh]' : 'pb-20'
-        }`}
-      >
-        <div key={viewKey} className="crate-view-enter">
-          {view.tab === 'desk' && (
-            <DeskPage
-              onOpenDig={() => {
-                pushView({ tab: 'dig' });
-                setDigFocusNonce((n) => n + 1);
-              }}
-              onOpenShelfTab={(sub) => pushView({ tab: 'shelf', sub })}
-              onOpenLocalAlbum={(id) => pushView({ tab: 'album_local', id })}
-              onOpenCatalogAlbum={(provider, id, localAlbumId) =>
-                pushView({ tab: 'album_catalog', provider, id, localAlbumId })
-              }
-            />
-          )}
-          {view.tab === 'dig' && (
-            <DigPage
-              focusNonce={digFocusNonce}
-              preset={digPreset}
-              sourceMode={view.mode ?? 'catalog'}
-              initialQuery={view.query ?? ''}
-              onChangeSourceMode={(mode) =>
-                pushView({ tab: 'dig', mode, query: view.query ?? '' })
-              }
-              onChangeQuery={(query, mode) =>
-                patchCurrentView((cur) =>
-                  cur.tab === 'dig' ? { ...cur, mode, query } : cur,
-                )
-              }
-              onOpenCatalogArtist={(provider, id) =>
-                pushView({ tab: 'artist_catalog', provider, id })
-              }
-              onOpenCatalogAlbum={(provider, id, localAlbumId) =>
-                pushView({ tab: 'album_catalog', provider, id, localAlbumId })
-              }
-            />
-          )}
-          {view.tab === 'shelf' && (
-            <ShelfPage
-              subTab={view.sub}
-              collectionView={view.collectionView}
-              albumSort={view.albumSort}
-              collectionScope={view.collectionScope}
-              searchText={view.searchText}
-              onChangeSubTab={(sub) =>
-                pushView({
-                  tab: 'shelf',
-                  sub,
-                  collectionView: view.collectionView,
-                  albumSort: view.albumSort,
-                  collectionScope: view.collectionScope,
-                  searchText: view.searchText,
-                })
-              }
-              onChangeCollectionView={(collectionView) =>
-                pushView({
-                  ...view,
-                  collectionView,
-                })
-              }
-              onPatchCollectionState={(patch) =>
-                patchCurrentView((cur) =>
-                  cur.tab === 'shelf' ? { ...cur, ...patch } : cur,
-                )
-              }
-              onOpenLocalAlbum={(id) => pushView({ tab: 'album_local', id })}
-              onOpenLocalArtist={(id) => pushView({ tab: 'artist_local', id })}
-            />
-          )}
-          {view.tab === 'artist_local' && (
-            <ArtistDetailPage
-              mode="local"
-              localArtistId={view.id}
-              discographyTab={view.discographyTab ?? 'album'}
-              onChangeDiscographyTab={(discographyTab) =>
-                patchCurrentView((cur) =>
-                  cur.tab === 'artist_local' ? { ...cur, discographyTab } : cur,
-                )
-              }
-              onOpenLocalAlbum={(id) => pushView({ tab: 'album_local', id })}
-              onOpenCatalogAlbum={(provider, id, localAlbumId) =>
-                pushView({ tab: 'album_catalog', provider, id, localAlbumId })
-              }
-            />
-          )}
-          {view.tab === 'artist_catalog' && (
-            <ArtistDetailPage
-              mode="catalog"
-              catalogProvider={view.provider}
-              catalogId={view.id}
-              discographyTab={view.discographyTab ?? 'album'}
-              onChangeDiscographyTab={(discographyTab) =>
-                patchCurrentView((cur) =>
-                  cur.tab === 'artist_catalog' ? { ...cur, discographyTab } : cur,
-                )
-              }
-              onOpenLocalAlbum={(id) => pushView({ tab: 'album_local', id })}
-              onOpenCatalogAlbum={(provider, id, localAlbumId) =>
-                pushView({ tab: 'album_catalog', provider, id, localAlbumId })
-              }
-            />
-          )}
-          {view.tab === 'album_local' && (
-            <AlbumDetailPage
-              mode="local"
-              localAlbumId={view.id}
-              onOpenLocalArtist={(id) => pushView({ tab: 'artist_local', id })}
-            />
-          )}
-          {view.tab === 'album_catalog' && (
-            <AlbumDetailPage
-              mode="catalog"
-              localAlbumId={view.localAlbumId ?? undefined}
-              catalogProvider={view.provider}
-              catalogId={view.id}
-              onOpenLocalArtist={(id) => pushView({ tab: 'artist_local', id })}
-            />
-          )}
-        </div>
-      </main>
-
-      {/* Compact Mobile Bottom Nav */}
-      <nav className="fixed bottom-0 left-0 right-0 z-30 grid grid-cols-4 border-t border-hairline bg-rail py-1.5 sm:hidden">
-        {(
-          [
-            { id: 'desk', label: 'Desk', icon: SquaresFour },
-            { id: 'dig', label: 'Dig', icon: Compass },
-            { id: 'shelf', label: 'Shelf', icon: VinylRecord },
-          ] as const
-        ).map(({ id, label, icon: Icon }) => {
-          const active = activeRoot === id;
-          return (
-            <button
-              key={id}
-              type="button"
-              onClick={() => {
-                if (id === 'shelf') pushView({ tab: 'shelf', sub: 'collection' });
-                else pushView({ tab: id });
-              }}
-              className={`crate-press flex flex-col items-center gap-0.5 py-1 text-[12px] ${
-                active ? 'text-accent' : 'text-ink-2'
-              }`}
-            >
-              <Icon size={16} weight={active ? 'fill' : 'regular'} />
-              <span>{label}</span>
-            </button>
-          );
-        })}
-        <button
-          type="button"
-          onClick={openCommandPalette}
-          className="crate-press flex flex-col items-center gap-0.5 py-1 text-[12px] text-ink-2"
+        {/* Sole Scrolling Content Pane (Scrollbar Stays Strictly Below 48px Top Strip) */}
+        <main
+          ref={mainRef}
+          className="relative flex-1 overflow-x-hidden overflow-y-auto"
         >
-          <MagnifyingGlass size={16} weight="regular" />
-          <span>Search</span>
-        </button>
-      </nav>
+          <div
+            className={`mx-auto max-w-[1440px] px-5 py-6 lg:px-8 ${
+              playerOpen ? 'pb-28' : 'pb-16'
+            }`}
+          >
+            <div key={viewKey} className="crate-view-enter">
+              {view.tab === 'desk' && (
+                <DeskPage
+                  onOpenDig={() => {
+                    pushView({ tab: 'dig' });
+                    setDigFocusNonce((n) => n + 1);
+                  }}
+                  onOpenShelfTab={(sub) => pushView({ tab: 'shelf', sub })}
+                  onOpenLocalAlbum={(id) => pushView({ tab: 'album_local', id })}
+                  onOpenCatalogAlbum={(provider, id, localAlbumId) =>
+                    pushView({ tab: 'album_catalog', provider, id, localAlbumId })
+                  }
+                />
+              )}
+              {view.tab === 'dig' && (
+                <DigPage
+                  focusNonce={digFocusNonce}
+                  preset={digPreset}
+                  sourceMode={view.mode ?? 'catalog'}
+                  initialQuery={view.query ?? ''}
+                  onChangeSourceMode={(mode) =>
+                    pushView({ tab: 'dig', mode, query: view.query ?? '' })
+                  }
+                  onChangeQuery={(query, mode) =>
+                    patchCurrentView((cur) =>
+                      cur.tab === 'dig' ? { ...cur, mode, query } : cur,
+                    )
+                  }
+                  onOpenCatalogArtist={(provider, id) =>
+                    pushView({ tab: 'artist_catalog', provider, id })
+                  }
+                  onOpenCatalogAlbum={(provider, id, localAlbumId) =>
+                    pushView({ tab: 'album_catalog', provider, id, localAlbumId })
+                  }
+                />
+              )}
+              {view.tab === 'shelf' && (
+                <ShelfPage
+                  subTab={view.sub}
+                  collectionView={view.collectionView}
+                  albumSort={view.albumSort}
+                  collectionScope={view.collectionScope}
+                  searchText={view.searchText}
+                  onChangeSubTab={(sub) =>
+                    pushView({
+                      tab: 'shelf',
+                      sub,
+                      collectionView: view.collectionView,
+                      albumSort: view.albumSort,
+                      collectionScope: view.collectionScope,
+                      searchText: view.searchText,
+                    })
+                  }
+                  onChangeCollectionView={(collectionView) =>
+                    pushView({
+                      ...view,
+                      collectionView,
+                    })
+                  }
+                  onPatchCollectionState={(patch) =>
+                    patchCurrentView((cur) =>
+                      cur.tab === 'shelf' ? { ...cur, ...patch } : cur,
+                    )
+                  }
+                  onOpenLocalAlbum={(id) => pushView({ tab: 'album_local', id })}
+                  onOpenLocalArtist={(id) => pushView({ tab: 'artist_local', id })}
+                />
+              )}
+              {view.tab === 'downloads' && (
+                <TransferDrawer open inline onClose={() => pushView({ tab: 'desk' })} />
+              )}
+              {view.tab === 'settings' && <SettingsModal inline />}
+              {view.tab === 'artist_local' && (
+                <ArtistDetailPage
+                  mode="local"
+                  localArtistId={view.id}
+                  discographyTab={view.discographyTab ?? 'album'}
+                  onChangeDiscographyTab={(discographyTab) =>
+                    patchCurrentView((cur) =>
+                      cur.tab === 'artist_local' ? { ...cur, discographyTab } : cur,
+                    )
+                  }
+                  onOpenLocalAlbum={(id) => pushView({ tab: 'album_local', id })}
+                  onOpenCatalogAlbum={(provider, id, localAlbumId) =>
+                    pushView({ tab: 'album_catalog', provider, id, localAlbumId })
+                  }
+                />
+              )}
+              {view.tab === 'artist_catalog' && (
+                <ArtistDetailPage
+                  mode="catalog"
+                  catalogProvider={view.provider}
+                  catalogId={view.id}
+                  discographyTab={view.discographyTab ?? 'album'}
+                  onChangeDiscographyTab={(discographyTab) =>
+                    patchCurrentView((cur) =>
+                      cur.tab === 'artist_catalog' ? { ...cur, discographyTab } : cur,
+                    )
+                  }
+                  onOpenLocalAlbum={(id) => pushView({ tab: 'album_local', id })}
+                  onOpenCatalogAlbum={(provider, id, localAlbumId) =>
+                    pushView({ tab: 'album_catalog', provider, id, localAlbumId })
+                  }
+                />
+              )}
+              {view.tab === 'album_local' && (
+                <AlbumDetailPage
+                  mode="local"
+                  localAlbumId={view.id}
+                  onOpenLocalArtist={(id) => pushView({ tab: 'artist_local', id })}
+                />
+              )}
+              {view.tab === 'album_catalog' && (
+                <AlbumDetailPage
+                  mode="catalog"
+                  localAlbumId={view.localAlbumId ?? undefined}
+                  catalogProvider={view.provider}
+                  catalogId={view.id}
+                  onOpenLocalArtist={(id) => pushView({ tab: 'artist_local', id })}
+                />
+              )}
+            </div>
+          </div>
+        </main>
 
-      <MiniPlayerBar />
+        {/* Floating Frosted Mini Player Capsule (Centered over Right Content Pane) */}
+        <MiniPlayerBar />
+      </div>
+
+      {/* Global Overlays & Modals */}
       <ToastHost />
       <ContextMenuHost />
-      <TransferDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} />
       <CandidatePickerModal />
       <MasteringCertificateModal />
-      <SettingsModal />
       <FirstRunWizardModal />
       <WhatsNewModal />
       <QuickTourOverlay />
@@ -1018,19 +1107,13 @@ function Shell() {
   );
 }
 
+/**
+ * Strict Platform Split (PD1 Spec §10):
+ * Switch between Desktop Shell and Mobile Shell strictly via `Capacitor.isNativePlatform()`.
+ * Desktop NEVER morphs into MobileShell on window resize.
+ */
 function useShouldUseMobileShell(): boolean {
-  const [narrow, setNarrow] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth < 768 : false,
-  );
-  useEffect(() => {
-    if (isNativeMobile()) return;
-    const mq = window.matchMedia('(max-width: 767px)');
-    const update = () => setNarrow(mq.matches);
-    update();
-    mq.addEventListener('change', update);
-    return () => mq.removeEventListener('change', update);
-  }, []);
-  return isNativeMobile() || narrow;
+  return isNativeMobile();
 }
 
 export default function App() {

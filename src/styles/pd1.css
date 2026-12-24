@@ -16,9 +16,11 @@
 
 /* --------------------------------------------------------------------------
    1. Theme Roots — Dark (Obsidian) Default + Light (Crisp Paper)
-   Scoped to .pd1-root so existing v1 pages remain untouched during Phase 0.
+   Promoted globally on :root / html and kept compatible with .pd1-root sandbox.
    -------------------------------------------------------------------------- */
 
+:root,
+html[data-pd-theme="dark"],
 .pd1-root,
 .pd1-root[data-pd-theme="dark"] {
   color-scheme: dark;
@@ -93,6 +95,8 @@
     color var(--pd-dur-decel) var(--pd-ease-decel);
 }
 
+html[data-pd-theme="light"],
+html[data-theme="linen"],
 .pd1-root[data-pd-theme="light"] {
   color-scheme: light;
 
@@ -129,6 +133,12 @@
   --pd-glass-shadow: 0 12px 32px rgba(20, 20, 22, 0.12);
 }
 
+input,
+textarea,
+[contenteditable="true"],
+code,
+pre,
+.selectable,
 .pd1-root input,
 .pd1-root textarea,
 .pd1-root code,
@@ -305,28 +315,34 @@
 }
 
 /* Focus ring — outer rounded ring on input shells, zero inner browser box */
+:focus-visible,
 .pd1-root :focus-visible {
   outline: 2px solid var(--pd-accent);
   outline-offset: 2px;
 }
 
+.pd-input-field:focus,
+.pd-input-field:focus-visible,
 .pd1-root .pd-input-field:focus,
 .pd1-root .pd-input-field:focus-visible {
   outline: none !important;
   box-shadow: none !important;
 }
 
+.pd-input-shell,
 .pd1-root .pd-input-shell {
   transition:
     border-color 150ms var(--pd-ease-decel),
     box-shadow 150ms var(--pd-ease-decel);
 }
 
+.pd-input-shell:focus-within,
 .pd1-root .pd-input-shell:focus-within {
   border-color: var(--pd-accent) !important;
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--pd-accent) 28%, transparent);
 }
 
+.pd-glass-row:hover,
 .pd1-root .pd-glass-row:hover {
   background-color: var(--pd-glass-hover);
 }
@@ -406,24 +422,27 @@
 
 /* Reduce Motion (OS preference OR manual PD1 toggle) */
 @media (prefers-reduced-motion: reduce) {
-  .pd1-root *,
-  .pd1-root *::before,
-  .pd1-root *::after {
+  *,
+  *::before,
+  *::after {
     transition-duration: 100ms !important;
     transition-timing-function: ease-out !important;
   }
 
-  .pd1-root .pd-pop-in {
+  .pd-pop-in {
     animation: pd-fade-only 100ms ease-out both !important;
   }
 
-  .pd1-root .pd-press:active:not(:disabled),
-  .pd1-root .pd-highlight-card:hover,
-  .pd1-root .pd-range:hover::-webkit-slider-thumb {
+  .pd-press:active:not(:disabled),
+  .pd-highlight-card:hover,
+  .pd-range:hover::-webkit-slider-thumb {
     transform: none !important;
   }
 }
 
+html[data-pd-reduce-motion="true"] *,
+html[data-pd-reduce-motion="true"] *::before,
+html[data-pd-reduce-motion="true"] *::after,
 .pd1-root[data-pd-reduce-motion="true"] *,
 .pd1-root[data-pd-reduce-motion="true"] *::before,
 .pd1-root[data-pd-reduce-motion="true"] *::after {
@@ -431,10 +450,14 @@
   transition-timing-function: ease-out !important;
 }
 
+html[data-pd-reduce-motion="true"] .pd-pop-in,
 .pd1-root[data-pd-reduce-motion="true"] .pd-pop-in {
   animation: pd-fade-only 100ms ease-out both !important;
 }
 
+html[data-pd-reduce-motion="true"] .pd-press:active:not(:disabled),
+html[data-pd-reduce-motion="true"] .pd-highlight-card:hover,
+html[data-pd-reduce-motion="true"] .pd-range:hover::-webkit-slider-thumb,
 .pd1-root[data-pd-reduce-motion="true"] .pd-press:active:not(:disabled),
 .pd1-root[data-pd-reduce-motion="true"] .pd-highlight-card:hover,
 .pd1-root[data-pd-reduce-motion="true"] .pd-range:hover::-webkit-slider-thumb {
