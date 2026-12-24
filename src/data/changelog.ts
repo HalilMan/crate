@@ -13,6 +13,38 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
+    version: '2.0.0',
+    date: 'December 2026',
+    headline: 'Platter Dynamic 1 — Complete Crate 2.0 Redesign',
+    summary:
+      'A ground-up visual and architectural overhaul on Desktop and Android: expressive typography, adaptive Dynamic Color, real Home recommendations, unified detail views, frosted chrome, and brand-new vinyl app icons.',
+    sections: [
+      {
+        category: 'Design',
+        items: [
+          'Platter Dynamic 1 (PD1) design system: Cabinet Grotesk display headings + Rethink Sans UI with tabular-nums, Material Symbols Rounded variable fill morphing, calibrated Obsidian Dark & Paper Light themes, Dynamic Color (Accent Only / Full Tint) + 6 curated Accent Swatches, frosted .pd-glass chrome, smooth PD1 motion curves, and Reduce Motion toggle',
+          'Unbreakable Desktop Shell: full-height drag-resizable collapsible Sidebar (Ctrl+B & Expand on Hover), locked 48px draggable top strip, and strict Capacitor.isNativePlatform() platform split',
+          'Brand-new icon-1 to icon-4 vinyl app icons with live Windows taskbar, Start Menu, tray, and window switching, plus Linux system tray fix',
+        ],
+      },
+      {
+        category: 'New',
+        items: [
+          'Renewed Home screen: Highlights cards adapting cleanly to Dark & Light modes, real Recommended For You rail powered by catalog discovery, Finish These Records with Incomplete | Discographies switcher, and frosted edge-fade horizontal rails',
+          'Unified Artist Detail tabs (zero duplicates), Grid/List views, 3-layer Mastering Progressive Disclosure (Shift+I Studio Telemetry), dedicated Downloads page, wider Spotify-style floating Mini Player with wheel-scrollable volume, and global frosted tooltips & context menus',
+          'First-Run Wizard native Browse button and Soulseek Pro Filters in Search',
+        ],
+      },
+      {
+        category: 'Speed & Engine',
+        items: [
+          'Parallelized catalog search, artist metadata, and Home recommendations with tight per-request timeouts and stale-while-cached queries',
+          'Android Mobile full PD1 parity: fixed root scrolling, compact mobile Mini Player, 4-tab frosted bottom bar, sane haptics policy, and Dynamic Color & Studio Telemetry toggles',
+        ],
+      },
+    ],
+  },
+  {
     version: '1.4.1',
     date: 'December 2026',
     headline: 'Live Windows Taskbar & Start Menu Icon Switching',

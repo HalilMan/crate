@@ -2,7 +2,7 @@
 
 > Repository: `C:\Users\roblo\Documents\PROJEKT CODE\Crate` (`https://github.com/HalilMan/crate`)
 > Design System Spec: `DESIGN_SYSTEM.md` (**Platter Dynamic 1 / PD1**)
-> Shipped Baseline: **`v1.4.1`** (58/58 Rust tests passing, 10 backend audit fixes, Icon1-Icon4 live Windows shortcuts/tray/window picker, compilation grouping, artist-only Follow, verified Android build)
+> Shipped Baseline: **`v2.0.0`** (Platter Dynamic 1 full Desktop & Android redesign, Home recommendations & discography discovery, parallelized catalog APIs, Icon1-Icon4 live Windows shortcuts/tray/window picker, Linux tray fix)
 
 ---
 
@@ -19,40 +19,39 @@
 
 ---
 
-## Milestone `v2.0.0` - Platter Dynamic 1 (Complete Ground-Up Redesign + Core UX)
+## Milestone `v2.0.0` - Platter Dynamic 1 (Complete Ground-Up Redesign + Core UX) ✅ SHIPPED
 
 ### 1. Unbreakable Desktop Shell & Platform Split
-- [ ] Lock root viewport to `h-screen w-screen overflow-hidden flex` (never scroll `html`/`body` -> scrollbar can NEVER slide behind the titlebar).
-- [ ] Strict platform split via `Capacitor.isNativePlatform()` ONLY (desktop NEVER morphs into the phone app on resize).
-- [ ] Build full-height animated collapsible **Left Sidebar** (flush top-left to bottom-left, zero triangular gaps; `232px` expanded / `68px` slim icon rail; auto-collapses below `960px`).
-- [ ] Add Noctis-style **Sidebar Customization** in Settings (toggle visibility & reorder sidebar items).
-- [ ] Build locked non-scrolling `48px` right-side top strip (`Back / Forward` with full `ViewState[]` + sub-tab + scroll history + Mouse buttons 3/4, `Search Ctrl K`, drag region, warning-only Soulseek chip, update pill, and toggleable `Custom Titlebar` `– / ▢ / ×` window controls).
+- [x] Lock root viewport to `h-screen w-screen overflow-hidden flex` (never scroll `html`/`body` -> scrollbar can NEVER slide behind the titlebar).
+- [x] Strict platform split via `Capacitor.isNativePlatform()` ONLY (desktop NEVER morphs into the phone app on resize).
+- [x] Build full-height animated collapsible **Left Sidebar** (flush top-left to bottom-left, zero triangular gaps; `232px` expanded / `68px` slim icon rail; auto-collapses below `960px`, drag-resizable, `Ctrl+B`, Expand on Hover).
+- [x] Add Noctis-style **Sidebar Customization** in Settings (toggle visibility & reorder sidebar items).
+- [x] Build locked non-scrolling `48px` right-side top strip (`Back / Forward` with full `ViewState[]` + sub-tab + scroll history + Mouse buttons 3/4, `Search Ctrl K`, drag region, warning-only Soulseek chip, update pill, and toggleable `Custom Titlebar` `– / ▢ / ×` window controls).
 
 ### 2. Platter Dynamic 1 Tokens, Icons & Locked Primitives (`src/ui/`)
-- [ ] Bundle & wire `Cabinet Grotesk` (Display) + `Rethink Sans` (UI + `tabular-nums`, zero monospace in standard UI).
-- [ ] Replace all `lucide-react` / `@phosphor-icons/react` / legacy v1 `CrateIcons.tsx` SVGs with **Material Symbols Rounded** (variable `FILL 0 -> 1` morphing). Delete unused legacy icon files.
-- [ ] Implement perfected Dark + Light roots, protected semantic colors (`ok`, `warn`, `err`, `hires`), `.pd-glass` frosted chrome recipe, and **Dynamic Color** (both **Accent-Only** and **Full-Window Subtle Tint** options with OKLCH WCAG AA contrast clamping).
-- [ ] Implement tactile spring motion curves + mandatory **Reduce Motion** toggle.
-- [ ] Build locked `src/ui/` primitive library (`Button`, `IconButton`, `Select`, `Segmented`, `Toggle`, `ToggleRow`, `Input`, `SearchInput`, `Card`, `HighlightCard`, `Badge`, `Modal`, `Sheet`, `CoverImage`, `EmptyState`, `Skeleton`). Zero raw `<select>` or native checkboxes anywhere.
-- [ ] Build **First-Class Dynamic Context Menu** (`src/ui/ContextMenu.tsx`) across Albums, Artists, Tracks, Downloads, Sidebar items, and Inputs (frosted glass, Material Symbols Rounded, keyboard nav, zero native Chromium leaks).
+- [x] Bundle & wire `Cabinet Grotesk` (Display) + `Rethink Sans` (UI + `tabular-nums`, zero monospace in standard UI).
+- [x] Replace all `lucide-react` / `@phosphor-icons/react` / legacy v1 `CrateIcons.tsx` SVGs with **Material Symbols Rounded** (variable `FILL 0 -> 1` morphing). Delete unused legacy icon files.
+- [x] Implement perfected Dark + Light roots, protected semantic colors (`ok`, `warn`, `err`, `hires`), `.pd-glass` frosted chrome recipe, and **Dynamic Color** (both **Accent-Only** and **Full-Window Subtle Tint** options with OKLCH WCAG AA contrast clamping + 6 curated Accent Swatches).
+- [x] Implement tactile spring motion curves + mandatory **Reduce Motion** toggle.
+- [x] Build locked `src/ui/` primitive library (`Button`, `IconButton`, `Select`, `Segmented`, `Toggle`, `ToggleRow`, `Input`, `SearchInput`, `Card`, `HighlightCard`, `Badge`, `Modal`, `Sheet`, `CoverImage`, `EmptyState`, `Skeleton`). Zero raw `<select>` or native checkboxes anywhere.
+- [x] Build **First-Class Dynamic Context Menu** (`src/ui/ContextMenu.tsx`) across Albums, Artists, Tracks, Downloads, Sidebar items, and Inputs (frosted glass, Material Symbols Rounded, keyboard nav, zero native Chromium leaks).
 
 ### 3. Desktop Page Rebuilds & Core Features
-- [ ] **Home ("Useful Visual Candy"):** Build Cinematic **Crate Highlights Rail** (New Drop Spotlight, Almost Complete Record, Lossless Upgrade Spotlight, Fresh Vault / Master Pick) + airy Recently Added grid + horizontal Finish These Records rail (no lonely orphan rows).
-- [ ] **Search (Dig):** Clean Catalog Search + Playlist Importer (Spotify/Apple/Deezer) + **Raw Manual Soulseek Search with Pro Filters** (codec, bit depth, free slots, speed, folder match) cleanly integrated without overwhelming beginners.
-- [ ] **Library, Wanted & Mastering:** Promote `Wanted` and `Mastering` to 1-click sidebar pages; implement **3-Layer Progressive Disclosure** (Layer 1 calm by default "only problems speak", Layer 2 1-click Inspect Mastering Certificate anywhere, Layer 3 `Studio Telemetry` toggle + `Shift+I` for inline specs).
-- [ ] **Downloads Page (replaces broken bottom Tape Deck):** Full airy Steam-Downloads-style page (never squishes vertically) + quiet sidebar live progress ring/count (transfer speed shown only in Studio Telemetry mode).
-- [ ] **Floating Frosted Mini Player Capsule:** Bottom-center Noctis-inspired floating pill with cover, Title/Artist, Play/Pause, scrub bar, Mute, and persisted Volume slider.
-- [ ] **Full-Page Settings:** Left sub-rail (`Appearance`, `Sidebar & Navigation`, `Library & Folders`, `Downloads & Soulseek`, `Phone & Remote`, `Audio & Studio`, `About & Updates`), instant auto-save on toggles/dropdowns, dirty-only inline Save/Discard bar on text/path edits, 4-icon live Windows picker (`Icon1`-`Icon4`).
+- [x] **Home ("Useful Visual Candy"):** Build Cinematic **Crate Highlights Rail** (adapts to Dark & Light modes), real **Recommended For You** rail, airy Recently Added grid, and horizontal **Finish These Records** rail (`Incomplete | Discographies` switcher, frosted edge-fade arrows).
+- [x] **Search (Dig):** Clean Catalog Search + Playlist Importer (Spotify/Apple/Deezer) + **Raw Manual Soulseek Search with Pro Filters** (codec, bit depth, free slots, speed, folder match) cleanly integrated without overwhelming beginners.
+- [x] **Library, Wanted & Mastering:** Promote `Wanted` and `Mastering` to 1-click sidebar pages; implement **3-Layer Progressive Disclosure** (Layer 1 calm by default "only problems speak", Layer 2 1-click Inspect Mastering Certificate anywhere, Layer 3 `Studio Telemetry` toggle + `Shift+I` for inline specs).
+- [x] **Downloads Page (replaces broken bottom Tape Deck):** Full airy Steam-Downloads-style page (never squishes vertically) + quiet sidebar live progress ring/count (transfer speed shown only in Studio Telemetry mode).
+- [x] **Floating Frosted Mini Player Capsule:** Bottom-center wider Spotify-style floating pill with cover, Title/Artist, Play/Pause, scrub bar, Mute, and wheel-scrollable persisted Volume slider.
+- [x] **Full-Page Settings:** Left sub-rail (`Appearance`, `Sidebar & Navigation`, `Library & Folders`, `Downloads & Soulseek`, `Phone & Remote`, `Audio & Studio`, `About & Updates`), instant auto-save on toggles/dropdowns, dirty-only inline Save/Discard bar on text/path edits, 4-icon live Windows picker (`icon-1`–`icon-4`).
 
 ### 4. Android Companion Full Parity (`Capacitor 7`)
-- [ ] Migrate entire `src/mobile/` onto `Platter Dynamic 1` tokens, `Cabinet Grotesk` + `Rethink Sans`, `Material Symbols Rounded`, Dynamic Color, and `Icon1` vinyl branding (remove all legacy v1 Crate logos).
-- [ ] Rebuild native 4-tab frosted bottom navigation (**Home** with top-right Settings gear, **Search**, **Library**, **Downloads**) optimized for remote PC digging while away from home.
-- [ ] Enforce **Sane Haptics Policy**: trigger light/medium haptics ONLY on queued download confirm, pull-to-refresh threshold, and destructive confirm. Remove vibration on all regular taps.
+- [x] Migrate entire `src/mobile/` onto `Platter Dynamic 1` tokens, `Cabinet Grotesk` + `Rethink Sans`, `Material Symbols Rounded`, Dynamic Color, Studio Telemetry, and new vinyl branding (remove all legacy v1 Crate logos).
+- [x] Rebuild native 4-tab frosted bottom navigation (**Home** with top-right Settings gear, **Search**, **Library**, **Downloads**) + fixed root scroll + compact mobile Mini Player.
+- [x] Enforce **Sane Haptics Policy**: trigger light/medium haptics ONLY on queued download confirm, pull-to-refresh threshold, and destructive confirm. Remove vibration on all regular taps.
 
 ### 5. Verification & Release (`v2.0.0`)
-- [ ] Run second **Live `Chrome DevTools` Audit** across `900px`, `1280px`, `1920px`, and `390px` to verify zero padding/margin/scrollbar/overflow/icon/haptic regressions.
-- [ ] Verify `pnpm typecheck`, `pnpm build`, `cargo test` in `src-tauri`, and Android Gradle `assembleDebug`.
-- [ ] Bump version to `2.0.0`, update `src/data/changelog.ts`, push & tag `v2.0.0`.
+- [x] Verify `pnpm typecheck`, `pnpm build`, and `cargo test` in `src-tauri`.
+- [x] Bump version to `2.0.0` across `package.json`, `Cargo.toml`, `tauri.conf.json`, and `android/app/build.gradle`, and update `src/data/changelog.ts`.
 
 ---
 

@@ -50,7 +50,7 @@ export function WhatsNewModal() {
       maxWidth="lg"
       footer={
         <div className="flex w-full flex-wrap items-center justify-between gap-2">
-          {activeRelease?.version === '1.3.0' ? (
+          {activeRelease?.version === '2.0.0' ? (
             <Button
               size="md"
               variant="secondary"
@@ -61,7 +61,7 @@ export function WhatsNewModal() {
                 openSettings('appearance');
               }}
             >
-              Try Themes &amp; Appearance
+              Explore Appearance
             </Button>
           ) : (
             <span />
