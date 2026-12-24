@@ -1,14 +1,10 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CircleNotch, Copy, FolderOpen, Image, LinkSimple, Play, Plus, X } from '@phosphor-icons/react';
 import { api } from '../api/client';
-import { isNativeMobile, mediaUrl } from '../state/connection';
-import { copyTextWithToast, openCrateContextMenu } from '../components/ContextMenu';
-import { CoverImage } from '../components/CoverImage';
 import { InlineAlbumAction, InlineTrackAction } from '../components/InlineDownloadControl';
+import { useCertificateModalStore } from '../components/MasteringCertificateModal';
 import { usePlayerStore } from '../components/MiniPlayerBar';
-import { QualityBadge } from '../components/QualityBadge';
-import { DetailHeaderSkeleton, TrackListSkeleton } from '../components/Skeletons';
+import { isNativeMobile, mediaUrl } from '../state/connection';
 import {
   albumOptimisticKey,
   findJobForTrack,
@@ -18,11 +14,38 @@ import {
   useEnqueueDownloads,
   useLiveDownloadJobs,
 } from '../state/downloadsUi';
+import { useUiPrefsStore } from '../state/uiPrefs';
+import {
+  Badge,
+  Button,
+  Card,
+  CoverImage,
+  Icon,
+  Skeleton,
+  copyTextWithToast,
+  openCrateContextMenu,
+} from '../ui';
 
 function fmtMs(ms?: number | null): string {
   if (!ms) return '—';
   const s = Math.floor(ms / 1000);
   return `${Math.floor(s / 60)}:${(s % 60).toString().padStart(2, '0')}`;
+}
+
+function formatTelemetrySpec(opts: {
+  codec?: string | null;
+  bitDepth?: number | null;
+  sampleRate?: number | null;
+  bitrateKbps?: number | null;
+}): string {
+  if (opts.bitDepth && opts.sampleRate) {
+    const khz = Number((opts.sampleRate / 1000).toFixed(1));
+    return `${opts.bitDepth}/${khz}`;
+  }
+  if (opts.bitrateKbps) {
+    return `${opts.bitrateKbps}k`;
+  }
+  return opts.codec ? opts.codec.toUpperCase() : 'FLAC';
 }
 
 export function AlbumDetailPage({
@@ -43,8 +66,10 @@ export function AlbumDetailPage({
   const [coverBroken, setCoverBroken] = useState(false);
   const [coverBust, setCoverBust] = useState(0);
   const playTrack = usePlayerStore((s) => s.playTrack);
+  const openForLocalTrack = useCertificateModalStore((s) => s.openForLocalTrack);
   const optimisticKeys = useDownloadsUiStore((s) => s.optimisticKeys);
   const pushToast = useDownloadsUiStore((s) => s.pushToast);
+  const studioTelemetry = useUiPrefsStore((s) => s.studioTelemetry);
   const { data: jobs = [] } = useLiveDownloadJobs();
   const enqueueMut = useEnqueueDownloads();
 
@@ -102,7 +127,11 @@ export function AlbumDetailPage({
   const revealMut = useMutation({
     mutationFn: () => api.revealInExplorer({ album_id: effectiveLocalAlbumId! }),
     onError: (err) =>
-      pushToast({ title: 'Could not open Explorer', subtitle: (err as Error).message, tone: 'error' }),
+      pushToast({
+        title: 'Could not open Explorer',
+        subtitle: (err as Error).message,
+        tone: 'error',
+      }),
   });
 
   const fixCoverMut = useMutation({
@@ -112,7 +141,10 @@ export function AlbumDetailPage({
       setCoverBust((v) => v + 1);
       qc.invalidateQueries({ queryKey: ['library'] });
       qc.invalidateQueries({ queryKey: ['catalog'] });
-      pushToast({ title: 'Saved cover.jpg', subtitle: 'Updated folder cover without touching audio' });
+      pushToast({
+        title: 'Saved cover.jpg',
+        subtitle: 'Updated folder cover without touching audio',
+      });
     },
     onError: (err) =>
       pushToast({ title: 'Cover fetch failed', subtitle: (err as Error).message, tone: 'error' }),
@@ -123,6 +155,9 @@ export function AlbumDetailPage({
 
   const title = catAlbum?.title ?? localQuery.data?.album.title ?? 'Album';
   const artistName = catAlbum?.artist_name ?? localQuery.data?.album.artist_name ?? '';
+  const rawReleaseType = catAlbum?.release_type ?? localQuery.data?.album.release_type ?? 'Release';
+  const releaseType =
+    rawReleaseType && rawReleaseType.toLowerCase() !== 'unknown' ? rawReleaseType : 'Release';
   const localArtistId = localQuery.data?.album.artist_id ?? null;
   const localFolderPath = localQuery.data?.album.folder_path ?? null;
   const localArtUrl = effectiveLocalAlbumId
@@ -161,144 +196,197 @@ export function AlbumDetailPage({
   const isInitialLoading =
     (localQuery.isLoading || catalogQuery.isLoading) && !localQuery.data && !catalogQuery.data;
 
+  const grabMissingAlbum = () => {
+    if (!catAlbum || missingTracks.length === 0) return;
+    enqueueMut.mutate({
+      items: missingTracks.map((t) => ({
+        target_artist: t.artist_name,
+        target_album: catAlbum.title,
+        target_track: t.title,
+        target_track_number: t.track_number,
+        target_disc_number: t.disc_number,
+        target_duration_ms: t.duration_ms,
+        target_isrc: t.isrc,
+        catalog_album_id: catAlbum.id,
+        catalog_track_id: t.id,
+        cover_url: catAlbum.cover_url,
+      })),
+      albumKey: albumOptKey,
+      toastTitle: `Hunting ${missingTracks.length}-track pack`,
+      toastSubtitle: `${artistName} · ${catAlbum.title}`,
+    });
+  };
+
   if (isInitialLoading) {
     return (
       <div className="space-y-6">
-        <DetailHeaderSkeleton />
-        <TrackListSkeleton rows={8} />
+        <Skeleton className="h-[184px] w-full" radius="xl" />
+        <Card radius="xl" padding="md" className="space-y-3">
+          {Array.from({ length: 8 }).map((_, i) => (
+            <Skeleton key={i} className="h-[42px] w-full" radius="sm" />
+          ))}
+        </Card>
       </div>
     );
   }
 
   return (
     <div className="space-y-6">
-      {/* Flush studio album header */}
-      <div
+      {/* Album Hero Header */}
+      <Card
+        radius="xl"
+        padding="lg"
         onContextMenu={(e) =>
-          openCrateContextMenu(e, [
-            {
-              label: 'Copy Album Title',
-              icon: <Copy size={14} weight="regular" />,
-              onSelect: () =>
-                void copyTextWithToast(
-                  artistName ? `${artistName} — ${title}` : title,
-                  'Copied album title',
-                ),
-            },
-            ...(localFolderPath
-              ? [
-                  {
-                    label: 'Copy Folder Path',
-                    icon: <Copy size={14} weight="regular" />,
-                    onSelect: () => void copyTextWithToast(localFolderPath, 'Copied folder path'),
-                  },
-                ]
-              : []),
-            ...(effectiveLocalAlbumId && !isNativeMobile()
-              ? [
-                  { type: 'separator' as const },
-                  {
-                    label: 'Reveal in Explorer',
-                    icon: <FolderOpen size={14} weight="regular" />,
-                    onSelect: () => revealMut.mutate(),
-                  },
-                ]
-              : []),
-          ])
+          openCrateContextMenu(
+            e,
+            [
+              ...(catAlbum && missingTracks.length > 0
+                ? [
+                    {
+                      label: `Grab ${missingTracks.length} Missing Tracks`,
+                      icon: 'download',
+                      onSelect: grabMissingAlbum,
+                    },
+                  ]
+                : []),
+              ...(needsCoverFix
+                ? [
+                    {
+                      label: 'Fix Cover Art',
+                      icon: 'image',
+                      onSelect: () => fixCoverMut.mutate(),
+                    },
+                  ]
+                : []),
+              {
+                label: 'Copy Album Title',
+                icon: 'content_copy',
+                onSelect: () =>
+                  void copyTextWithToast(
+                    artistName ? `${artistName} — ${title}` : title,
+                    'Copied album title',
+                  ),
+              },
+              ...(localFolderPath
+                ? [
+                    {
+                      label: 'Copy Folder Path',
+                      icon: 'content_copy',
+                      onSelect: () => void copyTextWithToast(localFolderPath, 'Copied folder path'),
+                    },
+                  ]
+                : []),
+              ...(effectiveLocalAlbumId && !isNativeMobile()
+                ? [
+                    { type: 'separator' as const },
+                    {
+                      label: 'Reveal in Explorer',
+                      icon: 'folder_open',
+                      onSelect: () => revealMut.mutate(),
+                    },
+                  ]
+                : []),
+            ],
+            title,
+          )
         }
-        className="relative overflow-visible rounded-[8px] border border-hairline bg-rail p-4 sm:p-5"
+        className="relative overflow-visible"
       >
-        <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-5">
-          <div className="h-36 w-36 shrink-0 overflow-hidden rounded-[8px] bg-desk ring-1 ring-hairline-strong">
+        <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+          <div
+            style={{ borderRadius: 'var(--r-md)' }}
+            className="h-36 w-36 shrink-0 overflow-hidden bg-[var(--pd-surface-3)]"
+          >
             <CoverImage
               src={coverPrimary}
               fallbackSrc={coverFallback}
               alt={title}
+              radius="md"
               loading="eager"
-              iconClassName="h-10 w-10"
+              fallbackIconSize={40}
               onPrimaryErrorChange={setCoverBroken}
             />
           </div>
+
           <div className="min-w-0 flex-1">
-            <span className="text-[12px] uppercase tracking-wider text-ink-2 font-medium">
-              {catAlbum?.release_type ?? localQuery.data?.album.release_type ?? 'Release'}
-            </span>
-            <h1 className="mt-1 truncate text-[24px] font-semibold tracking-[-0.025em] text-ink">
+            <span className="pd-caption text-[var(--pd-ink-2)]">{releaseType}</span>
+            <h1 className="pd-display-lg selectable mt-1 truncate text-[var(--pd-ink-1)]">
               {title}
             </h1>
-            <p className="mt-1 font-mono-spec text-[12.5px] text-ink-2">
+            <p className="pd-body-sm pd-tabular mt-1.5 text-[var(--pd-ink-2)]">
               {localArtistId && onOpenLocalArtist ? (
                 <button
                   type="button"
                   onClick={() => onOpenLocalArtist(localArtistId)}
-                  className="crate-press text-ink hover:text-accent hover:underline"
+                  className="font-medium text-[var(--pd-ink-1)] hover:underline"
                 >
                   {artistName}
                 </button>
               ) : (
-                artistName
+                <span className="font-medium text-[var(--pd-ink-1)]">{artistName}</span>
               )}
               {catAlbum?.release_date ? ` · ${catAlbum.release_date.slice(0, 4)}` : ''}
-              {totalCount > 0 ? ` · ${totalCount} TRK` : ''}
+              {totalCount > 0 ? ` · ${totalCount} tracks` : ''}
             </p>
 
+            {/* Uniform 32px action bar */}
             {effectiveLocalAlbumId &&
               (!isNativeMobile() || needsCoverFix || pairCandidates.length > 0) && (
-                <div className="mt-3 flex flex-wrap items-center gap-2">
+                <div className="mt-3.5 flex flex-wrap items-center gap-2">
                   {!isNativeMobile() && (
-                    <button
-                      type="button"
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      icon="folder_open"
+                      loading={revealMut.isPending}
                       onClick={() => revealMut.mutate()}
-                      disabled={revealMut.isPending}
-                      className="crate-press inline-flex h-[28px] shrink-0 items-center gap-1.5 rounded-[6px] border border-hairline bg-desk px-2.5 text-[12px] font-medium text-ink-2 hover:border-hairline-strong hover:bg-hover hover:text-ink disabled:opacity-50"
                     >
-                      <FolderOpen size={14} weight="regular" />
                       Reveal in Explorer
-                    </button>
+                    </Button>
                   )}
                   {needsCoverFix && (
-                    <button
-                      type="button"
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      icon="image"
+                      loading={fixCoverMut.isPending}
                       onClick={() => fixCoverMut.mutate()}
-                      disabled={fixCoverMut.isPending}
-                      className="crate-press inline-flex h-[28px] shrink-0 items-center gap-1.5 rounded-[6px] border border-hairline bg-desk px-2.5 text-[12px] font-medium text-ink-2 hover:border-hairline-strong hover:bg-hover hover:text-ink disabled:opacity-50"
                     >
-                      {fixCoverMut.isPending ? (
-                        <CircleNotch size={14} weight="regular" className="animate-spin text-brass" />
-                      ) : (
-                        <Image size={14} weight="regular" className="text-brass" />
-                      )}
                       Fix Cover Art
-                    </button>
+                    </Button>
                   )}
                   {pairCandidates.length > 0 && (
                     <div className="relative">
-                      <button
-                        type="button"
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        icon="link"
                         onClick={() => setPairPopoverOpen((v) => !v)}
-                        title="Share tracks with a deluxe, bonus, or sister release so neither flags false missing tracks"
-                        className="crate-press inline-flex h-[28px] shrink-0 items-center gap-1.5 rounded-[6px] border border-hairline bg-desk px-2.5 text-[12px] font-medium text-ink-2 hover:border-hairline-strong hover:bg-hover hover:text-ink"
+                        title="Share tracks with a deluxe, bonus, or sister release"
                       >
-                        <Plus size={14} weight="regular" />
                         Pair with Album…
-                      </button>
+                      </Button>
                       {pairPopoverOpen && (
-                        <div className="crate-modal-in absolute left-0 top-8 z-30 w-76 rounded-[8px] border border-hairline-strong bg-rail p-2 shadow-2xl">
-                          <p className="px-2 py-1 text-[12px] uppercase text-ink-2 font-medium">
+                        <div
+                          style={{ borderRadius: 'var(--r-lg)', padding: '8px' }}
+                          className="pd-glass pd-pop-in absolute left-0 top-10 z-30 w-76"
+                        >
+                          <p className="pd-micro px-2.5 py-1 text-[var(--pd-ink-3)]">
                             Share tracks with {artistName || 'artist'} album
                           </p>
-                          <div className="max-h-56 divide-y divide-hairline overflow-y-auto">
+                          <div className="max-h-56 space-y-0.5 overflow-y-auto">
                             {pairCandidates.map((cand) => (
                               <button
                                 key={cand.id}
                                 type="button"
                                 onClick={() => addPairMut.mutate(cand.id)}
                                 disabled={addPairMut.isPending}
-                                className="crate-press flex w-full items-center justify-between gap-2 rounded-[6px] px-2 py-2 text-left text-[13px] text-ink hover:bg-hover"
+                                style={{ borderRadius: 'var(--r-sm)' }}
+                                className="flex h-9 w-full items-center justify-between gap-2 px-2.5 text-left text-[13px] text-[var(--pd-ink-1)] transition-colors hover:bg-[var(--pd-glass-hover)]"
                               >
                                 <span className="truncate">{cand.title}</span>
-                                <span className="shrink-0 font-mono-spec text-[12px] text-muted">
-                                  {cand.owned_tracks} trk
+                                <span className="pd-caption pd-tabular shrink-0 text-[var(--pd-ink-3)]">
+                                  {cand.owned_tracks} tracks
                                 </span>
                               </button>
                             ))}
@@ -310,27 +398,25 @@ export function AlbumDetailPage({
                 </div>
               )}
 
-            {/* Noctis Paired Albums */}
+            {/* Paired Albums */}
             {effectiveLocalAlbumId && pairs.length > 0 && (
-              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
                 {pairs.map((p) => (
                   <span
                     key={p.album_id}
-                    className="inline-flex h-[24px] items-center gap-1.5 rounded-[6px] border border-hairline bg-desk px-2 text-[12px] text-ink"
+                    style={{ borderRadius: 'var(--r-pill)' }}
+                    className="pd-caption inline-flex h-6 items-center gap-1.5 bg-[var(--pd-surface-3)] px-2.5 text-[var(--pd-ink-1)]"
                   >
-                    <LinkSimple size={13} weight="regular" className="text-accent" />
+                    <Icon name="link" size={14} style={{ color: 'var(--pd-accent)' }} />
                     <span>{p.title}</span>
-                    <span className="font-mono-spec text-[10.5px] uppercase text-muted">
-                      {p.is_auto ? 'Auto' : 'Manual'}
-                    </span>
                     {!p.is_auto && (
                       <button
                         type="button"
                         onClick={() => removePairMut.mutate(p.album_id)}
-                        className="crate-press rounded p-0.5 text-muted hover:text-accent"
+                        className="text-[var(--pd-ink-3)] hover:text-[var(--pd-err)]"
                         title="Unpair album"
                       >
-                        <X size={12} weight="regular" />
+                        <Icon name="close" size={14} />
                       </button>
                     )}
                   </span>
@@ -339,333 +425,447 @@ export function AlbumDetailPage({
             )}
 
             {catAlbum && (
-              <InlineAlbumAction
-                complete={isComplete}
-                ownedTracks={ownedCount}
-                totalTracks={totalCount}
-                missingCount={missingTracks.length}
-                albumJobs={albumJobs}
-                optimisticQueued={!!optimisticKeys[albumOptKey]}
-                variant="header"
-                onGrabMissing={() =>
-                  enqueueMut.mutate({
-                    items: missingTracks.map((t) => ({
-                      target_artist: t.artist_name,
-                      target_album: catAlbum.title,
-                      target_track: t.title,
-                      target_track_number: t.track_number,
-                      target_disc_number: t.disc_number,
-                      target_duration_ms: t.duration_ms,
-                      target_isrc: t.isrc,
-                      catalog_album_id: catAlbum.id,
-                      catalog_track_id: t.id,
-                      cover_url: catAlbum.cover_url,
-                    })),
-                    albumKey: albumOptKey,
-                    toastTitle: `Hunting ${missingTracks.length}-track pack`,
-                    toastSubtitle: `${artistName} · ${catAlbum.title}`,
-                  })
-                }
-              />
+              <div className="mt-3.5">
+                <InlineAlbumAction
+                  complete={isComplete}
+                  ownedTracks={ownedCount}
+                  totalTracks={totalCount}
+                  missingCount={missingTracks.length}
+                  albumJobs={albumJobs}
+                  optimisticQueued={!!optimisticKeys[albumOptKey]}
+                  variant="header"
+                  onGrabMissing={grabMissingAlbum}
+                />
+              </div>
             )}
           </div>
         </div>
-      </div>
+      </Card>
 
-      {catTracks.length > 0 ? (
-        <div className="divide-y divide-hairline border-t border-b border-hairline">
-          {catTracks.map((t) => {
-            const job = findJobForTrack(jobs, {
-              catalogTrackId: t.id,
-              artist: t.artist_name,
-              track: t.title,
-            });
-            const tKey = trackOptimisticKey({
-              catalogTrackId: t.id,
-              artist: t.artist_name,
-              track: t.title,
-            });
+      {/* Tracklist (3-Layer Progressive Disclosure) */}
+      <Card radius="xl" padding="none" className="overflow-hidden">
+        {catTracks.length > 0 ? (
+          <div className="divide-y divide-[var(--pd-hairline)]">
+            {catTracks.map((t) => {
+              const job = findJobForTrack(jobs, {
+                catalogTrackId: t.id,
+                artist: t.artist_name,
+                track: t.title,
+              });
+              const tKey = trackOptimisticKey({
+                catalogTrackId: t.id,
+                artist: t.artist_name,
+                track: t.title,
+              });
+              const isLossy =
+                t.local_quality_tier === 'lossy_upgradeable' ||
+                t.local_codec?.toLowerCase() === 'mp3';
+              const isSuspect = t.local_quality_tier === 'suspect';
 
-            return (
-              <div
-                key={t.id}
-                onContextMenu={(e) =>
-                  openCrateContextMenu(e, [
-                    ...(t.local_track_id || t.preview_url
-                      ? [
-                          {
-                            label: t.local_track_id ? 'Play Track' : 'Play 30s Preview',
-                            icon: <Play size={14} weight="fill" />,
-                            onSelect: () => {
-                              if (t.local_track_id) {
-                                playTrack({
-                                  title: t.title,
-                                  artist: t.artist_name,
-                                  album: title,
-                                  coverUrl: coverSrc,
-                                  srcUrl: mediaUrl(`/api/v1/stream/local/${t.local_track_id}`) ?? '',
-                                });
-                              } else if (t.preview_url) {
-                                playTrack({
-                                  title: t.title,
-                                  artist: t.artist_name,
-                                  album: title,
-                                  coverUrl: coverSrc,
-                                  srcUrl: t.preview_url,
-                                  isPreview: true,
-                                });
-                              }
-                            },
-                          },
-                          { type: 'separator' as const },
-                        ]
-                      : []),
-                    {
-                      label: 'Copy Track Title',
-                      icon: <Copy size={14} weight="regular" />,
-                      onSelect: () =>
-                        void copyTextWithToast(`${t.artist_name} — ${t.title}`, 'Copied track'),
-                    },
-                    ...(t.local_track_id && !isNativeMobile()
-                      ? [
-                          { type: 'separator' as const },
-                          {
-                            label: 'Reveal in Explorer',
-                            icon: <FolderOpen size={14} weight="regular" />,
-                            onSelect: () => {
-                              void api.revealInExplorer({ track_id: t.local_track_id! }).catch((err) =>
-                                pushToast({
-                                  title: 'Could not open Explorer',
-                                  subtitle: (err as Error).message,
-                                  tone: 'error',
-                                }),
-                              );
-                            },
-                          },
-                        ]
-                      : []),
-                  ])
-                }
-                className="group flex crate-track-row items-center py-1 gap-3 px-2 transition-colors duration-150 hover:bg-desk"
-              >
-                <div className="relative flex w-8 shrink-0 items-center justify-center">
-                  <span className="font-mono-spec text-[12px] text-muted group-hover:opacity-0">
-                    {t.track_number}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (t.local_track_id) {
-                        playTrack({
-                          title: t.title,
-                          artist: t.artist_name,
-                          album: title,
-                          coverUrl: coverSrc,
-                          srcUrl: mediaUrl(`/api/v1/stream/local/${t.local_track_id}`) ?? '',
-                        });
-                      } else if (t.preview_url) {
-                        playTrack({
-                          title: t.title,
-                          artist: t.artist_name,
-                          album: title,
-                          coverUrl: coverSrc,
-                          srcUrl: t.preview_url,
-                          isPreview: true,
-                        });
-                      }
-                    }}
-                    disabled={!t.local_track_id && !t.preview_url}
-                    className="crate-press absolute inset-0 flex items-center justify-center opacity-0 transition-opacity duration-150 group-hover:opacity-100 disabled:hidden"
-                    title={t.local_track_id ? 'Play local file' : 'Play 30s preview'}
-                  >
-                    <Play size={15} weight="fill" className="translate-x-0.5 text-accent" />
-                  </button>
-                </div>
-
-                <p className="min-w-0 flex-1 truncate text-[14px] font-medium text-ink">
-                  {t.title}
-                </p>
-
-                <span className="w-14 text-right font-mono-spec text-[12px] text-muted">
-                  {fmtMs(t.duration_ms)}
-                </span>
-
-                <InlineTrackAction
-                  owned={!!t.local_track_id}
-                  ownedSlot={
-                    t.local_track_id ? (
-                      <div className="flex items-center gap-1.5">
-                        {t.shared_from_album_title && (
-                          <span
-                            className="inline-flex items-center gap-1 rounded-md border border-hairline bg-desk px-2 py-0.5 text-[12px] text-ink-2"
-                            title={`Owned via paired release "${t.shared_from_album_title}"`}
-                          >
-                            <LinkSimple size={12} weight="regular" className="text-accent" />
-                            Shared · {t.shared_from_album_title}
-                          </span>
-                        )}
-                        <QualityBadge
-                          tier={t.local_quality_tier}
-                          codec={t.local_codec}
-                          certTrack={{
-                            localTrackId: t.local_track_id,
+              return (
+                <div
+                  key={t.id}
+                  onContextMenu={(e) =>
+                    openCrateContextMenu(
+                      e,
+                      [
+                        ...(t.local_track_id || t.preview_url
+                          ? [
+                              {
+                                label: t.local_track_id ? 'Play Track' : 'Play 30s Preview',
+                                icon: 'play_arrow',
+                                onSelect: () => {
+                                  if (t.local_track_id) {
+                                    playTrack({
+                                      title: t.title,
+                                      artist: t.artist_name,
+                                      album: title,
+                                      coverUrl: coverSrc,
+                                      srcUrl:
+                                        mediaUrl(`/api/v1/stream/local/${t.local_track_id}`) ?? '',
+                                    });
+                                  } else if (t.preview_url) {
+                                    playTrack({
+                                      title: t.title,
+                                      artist: t.artist_name,
+                                      album: title,
+                                      coverUrl: coverSrc,
+                                      srcUrl: t.preview_url,
+                                      isPreview: true,
+                                    });
+                                  }
+                                },
+                              },
+                            ]
+                          : []),
+                        ...(t.local_track_id
+                          ? [
+                              {
+                                label: 'Mastering Details',
+                                icon: 'graphic_eq',
+                                onSelect: () =>
+                                  openForLocalTrack({
+                                    localTrackId: t.local_track_id!,
+                                    title: t.title,
+                                    artist: t.artist_name,
+                                    album: title,
+                                  }),
+                              },
+                            ]
+                          : [
+                              {
+                                label: 'Grab Track',
+                                icon: 'download',
+                                onSelect: () =>
+                                  enqueueMut.mutate({
+                                    items: [
+                                      {
+                                        target_artist: t.artist_name,
+                                        target_album: title,
+                                        target_track: t.title,
+                                        target_track_number: t.track_number,
+                                        target_disc_number: t.disc_number,
+                                        target_duration_ms: t.duration_ms,
+                                        target_isrc: t.isrc,
+                                        catalog_album_id: catAlbum?.id,
+                                        catalog_track_id: t.id,
+                                        cover_url: catAlbum?.cover_url,
+                                        require_selection: settings?.manual_source_selection ?? false,
+                                      },
+                                    ],
+                                    openPickerIfManual: true,
+                                  }),
+                              },
+                            ]),
+                        { type: 'separator' },
+                        {
+                          label: 'Copy Track Title',
+                          icon: 'content_copy',
+                          onSelect: () =>
+                            void copyTextWithToast(`${t.artist_name} — ${t.title}`, 'Copied track'),
+                        },
+                        ...(t.local_track_id && !isNativeMobile()
+                          ? [
+                              { type: 'separator' as const },
+                              {
+                                label: 'Reveal in Explorer',
+                                icon: 'folder_open',
+                                onSelect: () => {
+                                  void api
+                                    .revealInExplorer({ track_id: t.local_track_id! })
+                                    .catch((err) =>
+                                      pushToast({
+                                        title: 'Could not open Explorer',
+                                        subtitle: (err as Error).message,
+                                        tone: 'error',
+                                      }),
+                                    );
+                                },
+                              },
+                            ]
+                          : []),
+                      ],
+                      t.title,
+                    )
+                  }
+                  className="group flex min-h-[52px] items-center gap-3 px-4 py-1.5 transition-colors hover:bg-[var(--pd-surface-3)]"
+                >
+                  <div className="relative flex w-8 shrink-0 items-center justify-center">
+                    <span className="pd-caption pd-tabular text-[var(--pd-ink-3)] group-hover:opacity-0">
+                      {t.track_number}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (t.local_track_id) {
+                          playTrack({
                             title: t.title,
                             artist: t.artist_name,
                             album: title,
-                          }}
-                        />
-                      </div>
-                    ) : undefined
-                  }
-                  job={job}
-                  optimisticQueued={!!optimisticKeys[tKey]}
-                  idleLabel="Grab"
-                  onDownload={() =>
-                    enqueueMut.mutate({
-                      items: [
-                        {
-                          target_artist: t.artist_name,
-                          target_album: title,
-                          target_track: t.title,
-                          target_track_number: t.track_number,
-                          target_disc_number: t.disc_number,
-                          target_duration_ms: t.duration_ms,
-                          target_isrc: t.isrc,
-                          catalog_album_id: catAlbum?.id,
-                          catalog_track_id: t.id,
-                          cover_url: catAlbum?.cover_url,
-                          require_selection: settings?.manual_source_selection ?? false,
-                        },
-                      ],
-                      openPickerIfManual: true,
-                    })
-                  }
-                  onChooseSource={() =>
-                    enqueueMut.mutate({
-                      items: [
-                        {
-                          target_artist: t.artist_name,
-                          target_album: title,
-                          target_track: t.title,
-                          target_track_number: t.track_number,
-                          target_disc_number: t.disc_number,
-                          target_duration_ms: t.duration_ms,
-                          target_isrc: t.isrc,
-                          catalog_album_id: catAlbum?.id,
-                          catalog_track_id: t.id,
-                          cover_url: catAlbum?.cover_url,
-                          require_selection: true,
-                        },
-                      ],
-                      openPickerIfManual: true,
-                    })
-                  }
-                />
-              </div>
-            );
-          })}
-        </div>
-      ) : (
-        <div className="divide-y divide-hairline border-t border-b border-hairline">
-          {(localQuery.data?.tracks ?? []).map((t) => (
-            <div
-              key={t.id}
-              onContextMenu={(e) =>
-                openCrateContextMenu(e, [
-                  {
-                    label: 'Play Track',
-                    icon: <Play size={14} weight="fill" />,
-                    onSelect: () =>
-                      playTrack({
-                        title: t.title,
-                        artist: t.artist_name,
-                        album: title,
-                        coverUrl: coverSrc,
-                        srcUrl: mediaUrl(`/api/v1/stream/local/${t.id}`) ?? '',
-                      }),
-                  },
-                  { type: 'separator' },
-                  {
-                    label: 'Copy Track Title',
-                    icon: <Copy size={14} weight="regular" />,
-                    onSelect: () =>
-                      void copyTextWithToast(`${t.artist_name} — ${t.title}`, 'Copied track'),
-                  },
-                  ...(t.file_path
-                    ? [
-                        {
-                          label: 'Copy File Path',
-                          icon: <Copy size={14} weight="regular" />,
-                          onSelect: () => void copyTextWithToast(t.file_path, 'Copied file path'),
-                        },
-                      ]
-                    : []),
-                  ...(!isNativeMobile()
-                    ? [
-                        { type: 'separator' as const },
-                        {
-                          label: 'Reveal in Explorer',
-                          icon: <FolderOpen size={14} weight="regular" />,
-                          onSelect: () => {
-                            void api.revealInExplorer({ track_id: t.id }).catch((err) =>
-                              pushToast({
-                                title: 'Could not open Explorer',
-                                subtitle: (err as Error).message,
-                                tone: 'error',
-                              }),
-                            );
+                            coverUrl: coverSrc,
+                            srcUrl: mediaUrl(`/api/v1/stream/local/${t.local_track_id}`) ?? '',
+                          });
+                        } else if (t.preview_url) {
+                          playTrack({
+                            title: t.title,
+                            artist: t.artist_name,
+                            album: title,
+                            coverUrl: coverSrc,
+                            srcUrl: t.preview_url,
+                            isPreview: true,
+                          });
+                        }
+                      }}
+                      disabled={!t.local_track_id && !t.preview_url}
+                      className="pd-press absolute inset-0 flex items-center justify-center opacity-0 transition-opacity group-hover:opacity-100 disabled:hidden"
+                      title={t.local_track_id ? 'Play local file' : 'Play 30s preview'}
+                    >
+                      <Icon
+                        name="play_arrow"
+                        size={20}
+                        filled
+                        style={{ color: 'var(--pd-accent)' }}
+                      />
+                    </button>
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <p className="pd-body-md truncate font-medium text-[var(--pd-ink-1)]">
+                      {t.title}
+                    </p>
+                  </div>
+
+                  <span className="pd-caption pd-tabular w-12 text-right text-[var(--pd-ink-3)]">
+                    {fmtMs(t.duration_ms)}
+                  </span>
+
+                  <InlineTrackAction
+                    owned={!!t.local_track_id}
+                    ownedSlot={
+                      t.local_track_id ? (
+                        <div className="flex items-center gap-1.5">
+                          {t.shared_from_album_title && (
+                            <Badge tone="neutral" icon="link">
+                              Shared
+                            </Badge>
+                          )}
+                          {/* Layer 1: Only actionable states speak; Layer 2: Click opens Cert; Layer 3: Studio Telemetry */}
+                          {(isLossy || isSuspect || studioTelemetry) && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                openForLocalTrack({
+                                  localTrackId: t.local_track_id!,
+                                  title: t.title,
+                                  artist: t.artist_name,
+                                  album: title,
+                                })
+                              }
+                              className="pd-press"
+                              title="Open Mastering Details"
+                            >
+                              {isSuspect ? (
+                                <Badge tone="warn" icon="warning">
+                                  Suspect
+                                </Badge>
+                              ) : isLossy ? (
+                                <Badge tone="warn">Upgrade</Badge>
+                              ) : (
+                                <Badge
+                                  tone={
+                                    t.local_quality_tier === 'hires_verified' ? 'hires' : 'ok'
+                                  }
+                                >
+                                  {t.local_codec?.toUpperCase() || 'FLAC'}
+                                </Badge>
+                              )}
+                            </button>
+                          )}
+                        </div>
+                      ) : undefined
+                    }
+                    job={job}
+                    optimisticQueued={!!optimisticKeys[tKey]}
+                    idleLabel="Grab"
+                    onDownload={() =>
+                      enqueueMut.mutate({
+                        items: [
+                          {
+                            target_artist: t.artist_name,
+                            target_album: title,
+                            target_track: t.title,
+                            target_track_number: t.track_number,
+                            target_disc_number: t.disc_number,
+                            target_duration_ms: t.duration_ms,
+                            target_isrc: t.isrc,
+                            catalog_album_id: catAlbum?.id,
+                            catalog_track_id: t.id,
+                            cover_url: catAlbum?.cover_url,
+                            require_selection: settings?.manual_source_selection ?? false,
                           },
+                        ],
+                        openPickerIfManual: true,
+                      })
+                    }
+                    onChooseSource={() =>
+                      enqueueMut.mutate({
+                        items: [
+                          {
+                            target_artist: t.artist_name,
+                            target_album: title,
+                            target_track: t.title,
+                            target_track_number: t.track_number,
+                            target_disc_number: t.disc_number,
+                            target_duration_ms: t.duration_ms,
+                            target_isrc: t.isrc,
+                            catalog_album_id: catAlbum?.id,
+                            catalog_track_id: t.id,
+                            cover_url: catAlbum?.cover_url,
+                            require_selection: true,
+                          },
+                        ],
+                        openPickerIfManual: true,
+                      })
+                    }
+                  />
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="divide-y divide-[var(--pd-hairline)]">
+            {(localQuery.data?.tracks ?? []).map((t) => {
+              const isLossy =
+                t.quality_tier === 'lossy_upgradeable' || t.codec?.toLowerCase() === 'mp3';
+              const isSuspect = t.quality_tier === 'suspect';
+              const specLabel = formatTelemetrySpec({
+                codec: t.codec,
+                bitDepth: t.bit_depth,
+                sampleRate: t.sample_rate,
+                bitrateKbps: t.bitrate_kbps,
+              });
+
+              return (
+                <div
+                  key={t.id}
+                  onContextMenu={(e) =>
+                    openCrateContextMenu(
+                      e,
+                      [
+                        {
+                          label: 'Play Track',
+                          icon: 'play_arrow',
+                          onSelect: () =>
+                            playTrack({
+                              title: t.title,
+                              artist: t.artist_name,
+                              album: title,
+                              coverUrl: coverSrc,
+                              srcUrl: mediaUrl(`/api/v1/stream/local/${t.id}`) ?? '',
+                            }),
                         },
-                      ]
-                    : []),
-                ])
-              }
-              className="group flex crate-track-row items-center py-1 gap-3 px-2 transition-colors duration-150 hover:bg-desk"
-            >
-              <div className="relative flex w-8 shrink-0 items-center justify-center">
-                <span className="font-mono-spec text-[12px] text-muted group-hover:opacity-0">
-                  {t.track_number ?? '—'}
-                </span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    playTrack({
-                      title: t.title,
-                      artist: t.artist_name,
-                      album: title,
-                      coverUrl: coverSrc,
-                      srcUrl: mediaUrl(`/api/v1/stream/local/${t.id}`) ?? '',
-                    })
+                        {
+                          label: 'Mastering Details',
+                          icon: 'graphic_eq',
+                          onSelect: () =>
+                            openForLocalTrack({
+                              localTrackId: t.id,
+                              title: t.title,
+                              artist: t.artist_name,
+                              album: title,
+                              existingAuditJson: t.audit_json,
+                            }),
+                        },
+                        { type: 'separator' },
+                        {
+                          label: 'Copy Track Title',
+                          icon: 'content_copy',
+                          onSelect: () =>
+                            void copyTextWithToast(`${t.artist_name} — ${t.title}`, 'Copied track'),
+                        },
+                        ...(t.file_path
+                          ? [
+                              {
+                                label: 'Copy File Path',
+                                icon: 'content_copy',
+                                onSelect: () =>
+                                  void copyTextWithToast(t.file_path, 'Copied file path'),
+                              },
+                            ]
+                          : []),
+                        ...(!isNativeMobile()
+                          ? [
+                              { type: 'separator' as const },
+                              {
+                                label: 'Reveal in Explorer',
+                                icon: 'folder_open',
+                                onSelect: () => {
+                                  void api.revealInExplorer({ track_id: t.id }).catch((err) =>
+                                    pushToast({
+                                      title: 'Could not open Explorer',
+                                      subtitle: (err as Error).message,
+                                      tone: 'error',
+                                    }),
+                                  );
+                                },
+                              },
+                            ]
+                          : []),
+                      ],
+                      t.title,
+                    )
                   }
-                  className="crate-press absolute inset-0 flex items-center justify-center text-accent opacity-0 transition-opacity duration-150 group-hover:opacity-100"
+                  className="group flex min-h-[52px] items-center gap-3 px-4 py-1.5 transition-colors hover:bg-[var(--pd-surface-3)]"
                 >
-                  <Play size={15} weight="fill" className="translate-x-0.5" />
-                </button>
-              </div>
-              <p className="min-w-0 flex-1 truncate text-[14px] font-medium text-ink">
-                {t.title}
-              </p>
-              <span className="w-14 text-right font-mono-spec text-[12px] text-muted">
-                {fmtMs(t.duration_ms)}
-              </span>
-              <QualityBadge
-                tier={t.quality_tier}
-                codec={t.codec}
-                bitDepth={t.bit_depth}
-                sampleRate={t.sample_rate}
-                bitrateKbps={t.bitrate_kbps}
-                certTrack={{
-                  localTrackId: t.id,
-                  title: t.title,
-                  artist: t.artist_name,
-                  album: title,
-                  existingAuditJson: t.audit_json,
-                }}
-              />
-            </div>
-          ))}
-        </div>
-      )}
+                  <div className="relative flex w-8 shrink-0 items-center justify-center">
+                    <span className="pd-caption pd-tabular text-[var(--pd-ink-3)] group-hover:opacity-0">
+                      {t.track_number ?? '—'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        playTrack({
+                          title: t.title,
+                          artist: t.artist_name,
+                          album: title,
+                          coverUrl: coverSrc,
+                          srcUrl: mediaUrl(`/api/v1/stream/local/${t.id}`) ?? '',
+                        })
+                      }
+                      className="pd-press absolute inset-0 flex items-center justify-center opacity-0 transition-opacity group-hover:opacity-100"
+                    >
+                      <Icon
+                        name="play_arrow"
+                        size={20}
+                        filled
+                        style={{ color: 'var(--pd-accent)' }}
+                      />
+                    </button>
+                  </div>
+
+                  <p className="pd-body-md min-w-0 flex-1 truncate font-medium text-[var(--pd-ink-1)]">
+                    {t.title}
+                  </p>
+
+                  <span className="pd-caption pd-tabular w-12 text-right text-[var(--pd-ink-3)]">
+                    {fmtMs(t.duration_ms)}
+                  </span>
+
+                  {/* Layer 1: Calm by default; Layer 2: Click opens Cert; Layer 3: Studio Telemetry */}
+                  {(isSuspect || isLossy || studioTelemetry) && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openForLocalTrack({
+                          localTrackId: t.id,
+                          title: t.title,
+                          artist: t.artist_name,
+                          album: title,
+                          existingAuditJson: t.audit_json,
+                        })
+                      }
+                      className="pd-press"
+                      title="Open Mastering Details"
+                    >
+                      {isSuspect ? (
+                        <Badge tone="warn" icon="warning">
+                          Suspect
+                        </Badge>
+                      ) : isLossy ? (
+                        <Badge tone="warn">Upgrade</Badge>
+                      ) : (
+                        <Badge tone={t.quality_tier === 'hires_verified' ? 'hires' : 'ok'}>
+                          {specLabel}
+                        </Badge>
+                      )}
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </Card>
     </div>
   );
 }

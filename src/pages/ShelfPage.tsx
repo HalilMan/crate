@@ -2,37 +2,26 @@ import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowCircleUp,
-  ArrowsClockwise,
   Broadcast,
   Check,
   CheckCircle,
   CheckSquare,
   CircleNotch,
   ClipboardText,
-  Copy,
   DownloadSimple,
-  EyeSlash,
-  FolderOpen,
-  Heart,
-  MagnifyingGlass,
   Play,
   Square,
-  VinylRecord,
   Waveform,
 } from '@phosphor-icons/react';
 import { api } from '../api/client';
 import { isNativeMobile, mediaUrl } from '../state/connection';
 import type { LocalTrack, MissingTrackItem } from '../api/types';
-import { copyTextWithToast, openCrateContextMenu } from '../components/ContextMenu';
 import { CoverImage } from '../components/CoverImage';
-import { SelectDropdown } from '../components/HardwareControls';
 import { MasteringOscIcon } from '../components/icons/CrateIcons';
 import { InlineAlbumAction, InlineTrackAction } from '../components/InlineDownloadControl';
 import { useCertificateModalStore } from '../components/MasteringCertificateModal';
 import { usePlayerStore } from '../components/MiniPlayerBar';
 import { QualityBadge } from '../components/QualityBadge';
-import { SegmentedControl } from '../components/SegmentedControl';
-import { AlbumGridSkeleton } from '../components/Skeletons';
 import { useRealtimeStore } from '../api/ws';
 import {
   albumOptimisticKey,
@@ -44,6 +33,18 @@ import {
   useLiveDownloadJobs,
 } from '../state/downloadsUi';
 import { gridColsForCardSize, useUiPrefsStore, type ShelfViewMode } from '../state/uiPrefs';
+import {
+  Badge,
+  Button,
+  CoverImage as PdCoverImage,
+  EmptyState,
+  SearchInput,
+  Segmented,
+  Select,
+  Skeleton,
+  copyTextWithToast as pdCopyTextWithToast,
+  openCrateContextMenu as pdOpenCrateContextMenu,
+} from '../ui';
 
 function toMissingInput(t: MissingTrackItem, requireSelection = false) {
   return {
@@ -112,7 +113,7 @@ export function ShelfPage({
   const optimisticKeys = useDownloadsUiStore((s) => s.optimisticKeys);
   const pushToast = useDownloadsUiStore((s) => s.pushToast);
   const openForLocalTrack = useCertificateModalStore((s) => s.openForLocalTrack);
-  const { defaultShelfView, cardSize } = useUiPrefsStore();
+  const { defaultShelfView, cardSize, studioTelemetry } = useUiPrefsStore();
   const { data: jobs = [] } = useLiveDownloadJobs();
   const enqueueMut = useEnqueueDownloads();
 
@@ -317,13 +318,14 @@ export function ShelfPage({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-[24px] font-semibold tracking-[-0.025em] text-ink">Shelf</h1>
-          <p className="text-[13px] text-ink-2">
-            Your local archive, wanted releases, and FFT mastering lab.
+          <h1 className="pd-display-md text-[var(--pd-ink-1)]">Library</h1>
+          <p className="pd-body-sm mt-0.5 text-[var(--pd-ink-2)]">
+            Your local collection, wanted releases, and mastering lab.
           </p>
         </div>
 
-        <SegmentedControl<'collection' | 'wanted' | 'lab'>
+        <Segmented<'collection' | 'wanted' | 'lab'>
+          size="md"
           value={subTab}
           onChange={onChangeSubTab}
           options={[
@@ -334,19 +336,20 @@ export function ShelfPage({
             },
             {
               value: 'wanted',
-              label: 'Wanted Queue',
+              label: 'Wanted',
               badge: missingData?.total_missing_tracks ?? 0,
             },
-            { value: 'lab', label: 'Mastering Lab' },
+            { value: 'lab', label: 'Mastering' },
           ]}
         />
       </div>
 
       {/* TAB 1: COLLECTION */}
       {subTab === 'collection' && (
-        <div className="space-y-4">
+        <div className="space-y-5">
+          {/* Uniform 38px (md) Toolbar — clean fit at 900px without orphan wrapping */}
           <div className="flex flex-wrap items-center gap-2">
-            <SegmentedControl<ShelfViewMode>
+            <Segmented<ShelfViewMode>
               size="md"
               value={collectionView}
               onChange={setCollectionView}
@@ -356,87 +359,98 @@ export function ShelfPage({
               ]}
             />
 
-            <SelectDropdown<CollectionFilter>
+            <Select<CollectionFilter>
+              size="md"
               value={collectionScope}
               onChange={setCollectionScope}
-              ariaLabel="Filter collection scope"
-              surface="rail"
-              className="w-[180px] shrink-0"
+              aria-label="Filter collection scope"
               options={[
-                { value: 'all', label: 'Scope: All' },
-                { value: 'incomplete', label: 'Scope: Incomplete' },
-                { value: 'following', label: 'Scope: Following' },
-                { value: 'upgradeable', label: 'Scope: Upgradeable' },
-                { value: 'ignored', label: 'Scope: Ignored' },
+                { value: 'all', label: 'All' },
+                { value: 'incomplete', label: 'Incomplete' },
+                { value: 'following', label: 'Following' },
+                { value: 'upgradeable', label: 'Upgradeable' },
+                { value: 'ignored', label: 'Ignored' },
               ]}
             />
 
             {collectionView === 'albums' && (
-              <SelectDropdown<AlbumSortMode>
+              <Select<AlbumSortMode>
+                size="md"
                 value={albumSort}
                 onChange={setAlbumSort}
-                ariaLabel="Sort albums"
-                surface="rail"
-                className="w-[186px] shrink-0"
+                aria-label="Sort albums"
                 options={[
-                  { value: 'recent', label: 'Sort: Recently Added' },
-                  { value: 'alpha', label: 'Sort: A–Z' },
-                  { value: 'year', label: 'Sort: Release Year' },
-                  { value: 'incomplete', label: 'Sort: Incomplete First' },
+                  { value: 'recent', label: 'Recently Added' },
+                  { value: 'alpha', label: 'A–Z' },
+                  { value: 'year', label: 'Release Year' },
+                  { value: 'incomplete', label: 'Incomplete First' },
                 ]}
               />
             )}
 
-            <div className="relative min-w-[200px] flex-1">
-              <MagnifyingGlass
-                size={15}
-                weight="regular"
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
-              />
-              <input
+            <div className="min-w-[160px] flex-1">
+              <SearchInput
+                size="md"
                 data-crate-search="true"
                 value={searchText}
-                onChange={(e) => setSearchText(e.target.value)}
+                onValueChange={setSearchText}
                 placeholder={
-                  collectionView === 'albums'
-                    ? 'Filter albums or artists...'
-                    : 'Filter artists...'
+                  collectionView === 'albums' ? 'Filter albums...' : 'Filter artists...'
                 }
-                className="h-[34px] w-full rounded-[6px] border border-hairline bg-rail pl-9 pr-3 text-[13px] text-ink placeholder:text-muted transition-colors duration-150 focus:border-accent/50 focus:outline-none"
               />
             </div>
 
-            <button
-              type="button"
+            <Button
+              size="md"
+              variant="secondary"
+              icon="refresh"
+              loading={scanning || scanLibMut.isPending}
               onClick={() => scanLibMut.mutate()}
-              disabled={scanning || scanLibMut.isPending}
-              className="crate-press inline-flex h-[34px] shrink-0 items-center gap-1.5 rounded-[6px] border border-hairline bg-rail px-3 text-[13px] font-medium text-ink hover:border-hairline-strong hover:bg-desk disabled:opacity-50"
             >
-              <ArrowsClockwise
-                size={15}
-                weight="regular"
-                className={scanning ? 'animate-spin text-accent' : 'text-ink-2'}
-              />
-              {scanning ? `Scanning (${scanProgress?.scanned ?? 0})` : 'Rescan Disk'}
-            </button>
+              {scanning ? `Scanning (${scanProgress?.scanned ?? 0})` : 'Rescan'}
+            </Button>
           </div>
 
           {collectionView === 'albums' ? (
             albumsLoading ? (
-              <AlbumGridSkeleton count={12} gridClass={gridClass} />
-            ) : filteredAlbums.length === 0 ? (
-              <div className="rounded-[8px] border border-hairline bg-rail py-10 text-center text-[13.5px] text-ink-2">
-                No albums match your filter.
+              <div className={`grid gap-4 ${gridClass}`}>
+                {Array.from({ length: 12 }).map((_, i) => (
+                  <div key={i} className="space-y-2">
+                    <Skeleton className="aspect-square w-full" radius="md" />
+                    <Skeleton className="h-3.5 w-3/4" radius="sm" />
+                    <Skeleton className="h-3 w-1/2" radius="sm" />
+                  </div>
+                ))}
               </div>
+            ) : filteredAlbums.length === 0 ? (
+              <EmptyState
+                icon="album"
+                title="No albums match your filter"
+                description="Try clearing your search or switching the collection scope."
+                action={
+                  (searchText || collectionScope !== 'all') && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        setSearchText('');
+                        setCollectionScope('all');
+                      }}
+                    >
+                      Reset Filters
+                    </Button>
+                  )
+                }
+              />
             ) : (
-              <div className={`grid ${gridClass}`}>
+              <div className={`grid gap-4 ${gridClass}`}>
                 {filteredAlbums.map((alb) => {
                   const total = alb.expected_tracks ?? 0;
-                  const pct =
-                    total > 0
-                      ? Math.min(100, Math.round((alb.effective_owned_tracks / total) * 100))
-                      : 100;
-                  const hasMissing = !alb.artist_is_local_only && total > 0 && alb.effective_owned_tracks < total;
+                  const missingCount =
+                    !alb.artist_is_local_only && total > alb.effective_owned_tracks
+                      ? total - alb.effective_owned_tracks
+                      : 0;
+                  const isLossy = alb.mp3_count > 0 && alb.flac_count === 0;
 
                   return (
                     <button
@@ -444,172 +458,186 @@ export function ShelfPage({
                       type="button"
                       onClick={() => onOpenLocalAlbum(alb.id)}
                       onContextMenu={(e) =>
-                        openCrateContextMenu(e, [
-                          {
-                            label: 'Open Album',
-                            icon: <VinylRecord size={14} weight="regular" />,
-                            onSelect: () => onOpenLocalAlbum(alb.id),
-                          },
-                          { type: 'separator' },
-                          {
-                            label: 'Copy Album Title',
-                            icon: <Copy size={14} weight="regular" />,
-                            onSelect: () =>
-                              void copyTextWithToast(
-                                `${alb.artist_name} — ${alb.title}`,
-                                'Copied album title',
-                              ),
-                          },
-                          ...(alb.folder_path
-                            ? [
-                                {
-                                  label: 'Copy Folder Path',
-                                  icon: <Copy size={14} weight="regular" />,
-                                  onSelect: () =>
-                                    void copyTextWithToast(alb.folder_path, 'Copied folder path'),
-                                },
-                              ]
-                            : []),
-                          ...(!isNativeMobile()
-                            ? [
-                                { type: 'separator' as const },
-                                {
-                                  label: 'Reveal in Explorer',
-                                  icon: <FolderOpen size={14} weight="regular" />,
-                                  onSelect: () => {
-                                    void api.revealInExplorer({ album_id: alb.id }).catch((err) =>
-                                      pushToast({
-                                        title: 'Could not open Explorer',
-                                        subtitle: (err as Error).message,
-                                        tone: 'error',
-                                      }),
-                                    );
+                        pdOpenCrateContextMenu(
+                          e,
+                          [
+                            {
+                              label: 'Open Album',
+                              icon: 'album',
+                              onSelect: () => onOpenLocalAlbum(alb.id),
+                            },
+                            { type: 'separator' },
+                            {
+                              label: 'Copy Album Title',
+                              icon: 'content_copy',
+                              onSelect: () =>
+                                void pdCopyTextWithToast(
+                                  `${alb.artist_name} — ${alb.title}`,
+                                  'Copied album title',
+                                ),
+                            },
+                            ...(alb.folder_path
+                              ? [
+                                  {
+                                    label: 'Copy Folder Path',
+                                    icon: 'content_copy',
+                                    onSelect: () =>
+                                      void pdCopyTextWithToast(
+                                        alb.folder_path,
+                                        'Copied folder path',
+                                      ),
                                   },
-                                },
-                              ]
-                            : []),
-                        ])
+                                ]
+                              : []),
+                            ...(!isNativeMobile()
+                              ? [
+                                  { type: 'separator' as const },
+                                  {
+                                    label: 'Reveal in Explorer',
+                                    icon: 'folder_open',
+                                    onSelect: () => {
+                                      void api
+                                        .revealInExplorer({ album_id: alb.id })
+                                        .catch((err) =>
+                                          pushToast({
+                                            title: 'Could not open Explorer',
+                                            subtitle: (err as Error).message,
+                                            tone: 'error',
+                                          }),
+                                        );
+                                    },
+                                  },
+                                ]
+                              : []),
+                          ],
+                          alb.title,
+                        )
                       }
-                      className="crate-card crate-press group rounded-[8px] p-2 text-left hover:bg-desk"
+                      style={{ borderRadius: 'var(--r-lg)' }}
+                      className="pd-press group flex flex-col p-2.5 text-left transition-colors hover:bg-[var(--pd-surface-2)]"
                     >
-                      <div className="relative aspect-square overflow-hidden rounded-lg bg-rail ring-1 ring-hairline-strong">
-                        <CoverImage
+                      <div
+                        style={{ borderRadius: 'var(--r-md)' }}
+                        className="relative aspect-square w-full overflow-hidden bg-[var(--pd-surface-2)]"
+                      >
+                        <PdCoverImage
                           src={mediaUrl(`/api/v1/artwork/album/${alb.id}?size=320`)}
                           fallbackSrc={alb.cover_url}
                           alt={alb.title}
-                          iconClassName="h-9 w-9"
-                          className="h-full w-full object-cover transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03]"
+                          radius="md"
+                          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                         />
-                        <span
-                          className={`absolute right-2 bottom-2 rounded border border-white/10 px-1.5 py-0.5 font-mono-spec text-[11.5px] font-medium leading-none backdrop-blur-md ${
-                            alb.hires_count > 0 && alb.mp3_count === 0
-                              ? 'bg-black/80 text-[#cdb37c]'
-                              : alb.mp3_count > 0 && alb.flac_count === 0
-                                ? 'bg-black/80 text-[#cf9d6b]'
-                                : 'bg-black/80 text-[#7eab8f]'
-                          }`}
-                        >
-                          {alb.quality_summary}
-                        </span>
+                        {/* 3-Layer Progressive Disclosure: Layer 1 calm, Layer 3 Studio Telemetry */}
+                        {missingCount > 0 ? (
+                          <span className="absolute bottom-2 right-2">
+                            <Badge tone="accent">{missingCount} missing</Badge>
+                          </span>
+                        ) : isLossy ? (
+                          <span className="absolute bottom-2 right-2">
+                            <Badge tone="warn">Upgrade</Badge>
+                          </span>
+                        ) : studioTelemetry && alb.quality_summary ? (
+                          <span className="absolute bottom-2 right-2">
+                            <Badge tone={alb.hires_count > 0 ? 'hires' : 'ok'}>
+                              {alb.quality_summary}
+                            </Badge>
+                          </span>
+                        ) : null}
                       </div>
-                      <p className="mt-2 truncate text-[14px] font-medium text-ink">
+                      <p className="pd-body-md mt-2.5 truncate font-medium text-[var(--pd-ink-1)]">
                         {alb.title}
                       </p>
-                      <p className="truncate text-[12.5px] text-ink-2">
+                      <p className="pd-caption pd-tabular truncate text-[var(--pd-ink-2)]">
                         {alb.artist_name}
                         {alb.release_year ? ` · ${alb.release_year}` : ''}
                       </p>
-                      {hasMissing ? (
-                        <div className="mt-1.5 flex items-center gap-2">
-                          <div className="h-1 flex-1 overflow-hidden rounded-full bg-ink/[0.06]">
-                            <div
-                              className="h-full rounded-full bg-accent"
-                              style={{ width: `${pct}%` }}
-                            />
-                          </div>
-                          <span className="font-mono-spec text-[12px] text-ink-2">
-                            {alb.effective_owned_tracks}/{total}
-                          </span>
-                        </div>
-                      ) : (
-                        <p className="mt-1 font-mono-spec text-[11.5px] text-muted">
-                          {alb.effective_owned_tracks}{' '}
-                          {alb.effective_owned_tracks === 1 ? 'track' : 'tracks'}
-                        </p>
-                      )}
                     </button>
                   );
                 })}
               </div>
             )
           ) : artistsLoading ? (
-            <AlbumGridSkeleton count={12} gridClass={gridClass} />
+            <div className={`grid gap-4 ${gridClass}`}>
+              {Array.from({ length: 12 }).map((_, i) => (
+                <div key={i} className="space-y-2">
+                  <Skeleton className="aspect-square w-full" radius="md" />
+                  <Skeleton className="h-3.5 w-3/4" radius="sm" />
+                  <Skeleton className="h-3 w-1/2" radius="sm" />
+                </div>
+              ))}
+            </div>
+          ) : filteredArtists.length === 0 ? (
+            <EmptyState
+              icon="person"
+              title="No artists match your filter"
+              description="Try clearing your search or switching the collection scope."
+            />
           ) : (
-            <div className={`grid ${gridClass}`}>
-              {filteredArtists.map((artist) => {
-                const losslessArtistPct =
-                  artist.track_count > 0
-                    ? Math.round(((artist.track_count - artist.mp3_count) / artist.track_count) * 100)
-                    : 100;
-                return (
-                  <button
-                    key={artist.id}
-                    type="button"
-                    onClick={() => onOpenLocalArtist(artist.id)}
-                    onContextMenu={(e) =>
-                      openCrateContextMenu(e, [
+            <div className={`grid gap-4 ${gridClass}`}>
+              {filteredArtists.map((artist) => (
+                <button
+                  key={artist.id}
+                  type="button"
+                  onClick={() => onOpenLocalArtist(artist.id)}
+                  onContextMenu={(e) =>
+                    pdOpenCrateContextMenu(
+                      e,
+                      [
                         {
                           label: 'Open Artist',
-                          icon: <VinylRecord size={14} weight="regular" />,
+                          icon: 'person',
                           onSelect: () => onOpenLocalArtist(artist.id),
                         },
                         { type: 'separator' },
                         {
                           label: 'Copy Artist Name',
-                          icon: <Copy size={14} weight="regular" />,
+                          icon: 'content_copy',
                           onSelect: () =>
-                            void copyTextWithToast(artist.display_name, 'Copied artist name'),
+                            void pdCopyTextWithToast(artist.display_name, 'Copied artist name'),
                         },
-                      ])
-                    }
-                    className="crate-card crate-press group rounded-[8px] p-2 text-left hover:bg-desk"
+                      ],
+                      artist.display_name,
+                    )
+                  }
+                  style={{ borderRadius: 'var(--r-lg)' }}
+                  className="pd-press group flex flex-col p-2.5 text-left transition-colors hover:bg-[var(--pd-surface-2)]"
+                >
+                  <div
+                    style={{ borderRadius: 'var(--r-md)' }}
+                    className="relative aspect-square w-full overflow-hidden bg-[var(--pd-surface-2)]"
                   >
-                    <div className="relative aspect-square overflow-hidden rounded-lg bg-rail ring-1 ring-hairline-strong">
-                      <CoverImage
-                        src={mediaUrl(`/api/v1/artwork/artist/${artist.id}?size=320`)}
-                        fallbackSrc={artist.image_url}
-                        alt={artist.display_name}
-                        iconClassName="h-9 w-9"
-                        className="h-full w-full object-cover transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03]"
-                      />
-                      {artist.is_local_only && (
-                        <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded bg-black/80 px-2 py-0.5 font-mono-spec text-[11.5px] uppercase text-zinc-300">
-                          <EyeSlash size={12} weight="regular" /> Ignored
-                        </span>
-                      )}
-                      {artist.track_discography && (
-                        <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-[4px] border border-white/15 bg-black/80 px-2 py-0.5 font-mono-spec text-[11.5px] uppercase text-zinc-200">
-                          <Heart size={12} weight="fill" />
+                    <PdCoverImage
+                      src={mediaUrl(`/api/v1/artwork/artist/${artist.id}?size=320`)}
+                      fallbackSrc={artist.image_url}
+                      alt={artist.display_name}
+                      radius="md"
+                      fallbackIconName="person"
+                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                    />
+                    {artist.is_local_only && (
+                      <span className="absolute left-2 top-2">
+                        <Badge tone="neutral" icon="visibility_off">
+                          Ignored
+                        </Badge>
+                      </span>
+                    )}
+                    {artist.track_discography && (
+                      <span className="absolute right-2 top-2">
+                        <Badge tone="accent" icon="favorite">
                           Following
-                        </span>
-                      )}
-                    </div>
-                    <p className="mt-2 truncate text-[14px] font-medium text-ink">
-                      {artist.display_name}
-                    </p>
-                    <p className="truncate text-[12px] text-ink-2">
-                      {artist.album_count} REL · {artist.track_count} TRK
-                      {artist.mp3_count > 0 ? ` · ${artist.mp3_count} MP3` : ''}
-                    </p>
-                    <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-ink/[0.06]">
-                      <div
-                        className="h-full rounded-full bg-sage"
-                        style={{ width: `${losslessArtistPct}%` }}
-                      />
-                    </div>
-                  </button>
-                );
-              })}
+                        </Badge>
+                      </span>
+                    )}
+                  </div>
+                  <p className="pd-body-md mt-2.5 truncate font-medium text-[var(--pd-ink-1)]">
+                    {artist.display_name}
+                  </p>
+                  <p className="pd-caption pd-tabular truncate text-[var(--pd-ink-2)]">
+                    {artist.album_count} {artist.album_count === 1 ? 'album' : 'albums'} ·{' '}
+                    {artist.track_count} tracks
+                  </p>
+                </button>
+              ))}
             </div>
           )}
         </div>

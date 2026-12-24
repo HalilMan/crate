@@ -1,45 +1,43 @@
-import { useEffect, useState } from 'react';
+import { useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  ArrowCircleUp,
-  ArrowCounterClockwise,
-  ArrowRight,
-  ArrowsClockwise,
-  Broadcast,
-  CheckCircle,
-  CircleNotch,
-  Copy,
-  DownloadSimple,
-  FolderOpen,
-  Play,
-  VinylRecord,
-  Warning,
-  X,
-} from '@phosphor-icons/react';
 import { api } from '../api/client';
+import type { LocalAlbumSummary, MissingAlbumGroup, RadarRelease } from '../api/types';
 import { isNativeMobile, mediaUrl } from '../state/connection';
-import type { ForensicsReport, MissingAlbumGroup, RadarRelease } from '../api/types';
-import { copyTextWithToast, openCrateContextMenu } from '../components/ContextMenu';
-import { CoverImage } from '../components/CoverImage';
-import { HardwareLed, MasterStampIcon, MasteringOscIcon } from '../components/icons/CrateIcons';
-import { InlineAlbumAction, InlineTrackAction } from '../components/InlineDownloadControl';
-import { useCertificateModalStore } from '../components/MasteringCertificateModal';
-import { QualityBadge } from '../components/QualityBadge';
-import { AlbumGridSkeleton, DeskSkeleton } from '../components/Skeletons';
 import {
   albumOptimisticKey,
-  findJobForTrack,
   findJobsForAlbum,
-  formatSpeed,
-  trackOptimisticKey,
   useDownloadsUiStore,
   useEnqueueDownloads,
   useLiveDownloadJobs,
 } from '../state/downloadsUi';
+import { useUiPrefsStore } from '../state/uiPrefs';
+import {
+  Badge,
+  Button,
+  Card,
+  CoverImage,
+  EmptyState,
+  Icon,
+  Skeleton,
+  copyTextWithToast,
+  openCrateContextMenu,
+  type ContextMenuEntry,
+} from '../ui';
 
-function formatGb(bytes: number): string {
-  if (!bytes || bytes <= 0) return '0.0 GB';
-  return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
+interface HighlightItem {
+  id: string;
+  badge: string;
+  badgeIcon: string;
+  title: string;
+  subtitle: string;
+  coverSrc?: string | null;
+  coverFallback?: string | null;
+  gradient: string;
+  actionLabel: string;
+  actionIcon: string;
+  onAction: () => void;
+  onCardClick: () => void;
+  menuItems: ContextMenuEntry[];
 }
 
 export function DeskPage({
@@ -57,7 +55,7 @@ export function DeskPage({
   const optimisticKeys = useDownloadsUiStore((s) => s.optimisticKeys);
   const pushToast = useDownloadsUiStore((s) => s.pushToast);
   const setDrawerOpen = useDownloadsUiStore((s) => s.setDrawerOpen);
-  const openFromReport = useCertificateModalStore((s) => s.openFromReport);
+  const studioTelemetry = useUiPrefsStore((s) => s.studioTelemetry);
   const { data: jobs = [] } = useLiveDownloadJobs();
   const enqueueMut = useEnqueueDownloads();
 
@@ -66,8 +64,8 @@ export function DeskPage({
     queryFn: api.getLibraryStats,
   });
   const { data: recentAlbums = [], isLoading: albumsLoading } = useQuery({
-    queryKey: ['library', 'albums', 'recent', 8],
-    queryFn: () => api.getAlbums({ sort: 'recent', limit: 8 }),
+    queryKey: ['library', 'albums', 'recent', 12],
+    queryFn: () => api.getAlbums({ sort: 'recent', limit: 12 }),
   });
   const { data: audit } = useQuery({
     queryKey: ['audit', 'summary'],
@@ -81,7 +79,7 @@ export function DeskPage({
     queryKey: ['settings'],
     queryFn: api.getSettings,
   });
-  const { data: radar, isLoading: radarLoading } = useQuery({
+  const { data: radar } = useQuery({
     queryKey: ['radar', 'new-drops'],
     queryFn: api.getRadarDrops,
   });
@@ -109,6 +107,7 @@ export function DeskPage({
     mutationFn: api.refreshRadarDrops,
     onSuccess: (res) => {
       qc.setQueryData(['radar', 'new-drops'], res);
+      pushToast({ title: 'Refreshed New Drops radar' });
     },
   });
 
@@ -119,42 +118,13 @@ export function DeskPage({
     },
   });
 
-  const losslessPct =
-    stats && stats.total_tracks > 0
-      ? Math.round(((stats.flac_count + stats.wav_count) / stats.total_tracks) * 100)
-      : 0;
-  const verifiedMasters = (audit?.verified_hires_count ?? 0) + (audit?.verified_cd_count ?? 0);
-  const incompleteGroups = (missing?.groups ?? []).slice(0, 6);
-  const upgradePreview = (audit?.lossy_tracks ?? audit?.mp3_tracks ?? []).slice(0, 5);
+  const incompleteGroups = missing?.groups ?? [];
+  const upgradeTracks = audit?.lossy_tracks ?? audit?.mp3_tracks ?? [];
+  const radarReleases = radar?.releases ?? [];
 
-  const activeJobs = jobs.filter(
-    (j) =>
-      j.status === 'queued' ||
-      j.status === 'searching' ||
-      j.status === 'downloading' ||
-      j.status === 'verifying' ||
-      j.status === 'importing' ||
-      j.status === 'awaiting_selection',
-  );
   const suspectCount = jobs.filter((j) => j.status === 'needs_review').length;
   const failedCount = jobs.filter((j) => j.status === 'failed').length;
   const awaitingCount = jobs.filter((j) => j.status === 'awaiting_selection').length;
-  const totalLiveSpeed = jobs.reduce(
-    (acc, j) => (j.status === 'downloading' ? acc + (j.speed_bps || 0) : acc),
-    0,
-  );
-
-  const [speedHistory, setSpeedHistory] = useState<number[]>(() => new Array(24).fill(0));
-  useEffect(() => {
-    if (activeJobs.length === 0) return;
-    setSpeedHistory((prev) => [...prev.slice(1), totalLiveSpeed]);
-    const id = window.setInterval(() => {
-      setSpeedHistory((prev) => [...prev.slice(1), totalLiveSpeed]);
-    }, 1200);
-    return () => window.clearInterval(id);
-  }, [activeJobs.length, totalLiveSpeed]);
-
-  const recentImports = jobs.filter((j) => j.status === 'completed').slice(0, 6);
 
   const grabRadarRelease = async (rel: RadarRelease) => {
     const albKey = albumOptimisticKey({
@@ -211,31 +181,348 @@ export function DeskPage({
     });
   };
 
+  // Pick deterministic fallback shelf covers when a highlight slot has no pending item
+  const fallbackShelfCovers = useMemo(() => {
+    const pick = (idx: number): LocalAlbumSummary | undefined =>
+      recentAlbums.length > 0 ? recentAlbums[idx % recentAlbums.length] : undefined;
+    return [pick(0), pick(1), pick(2), pick(3)];
+  }, [recentAlbums]);
+
+  // Build the 4 Crate Highlights Hero Cards
+  const highlights = useMemo<HighlightItem[]>(() => {
+    const items: HighlightItem[] = [];
+
+    // 1. New Drop Spotlight
+    const topDrop = radarReleases[0];
+    if (topDrop) {
+      items.push({
+        id: `drop-${topDrop.id}`,
+        badge: topDrop.days_ago === 0 ? 'New Drop · Today' : `New Drop · ${topDrop.days_ago}d ago`,
+        badgeIcon: 'podcasts',
+        title: topDrop.title,
+        subtitle: `${topDrop.artist_name} · ${topDrop.release_type}`,
+        coverSrc: topDrop.cover_url,
+        gradient:
+          'linear-gradient(145deg, color-mix(in srgb, var(--pd-accent) 44%, #18181f) 0%, #14141a 100%)',
+        actionLabel: 'Grab Release',
+        actionIcon: 'download',
+        onAction: () => void grabRadarRelease(topDrop),
+        onCardClick: () => onOpenCatalogAlbum(topDrop.provider, topDrop.id),
+        menuItems: [
+          {
+            label: 'Open Release',
+            icon: 'album',
+            onSelect: () => onOpenCatalogAlbum(topDrop.provider, topDrop.id),
+          },
+          {
+            label: 'Grab Release',
+            icon: 'download',
+            onSelect: () => void grabRadarRelease(topDrop),
+          },
+          {
+            label: 'Refresh Radar',
+            icon: 'refresh',
+            onSelect: () => refreshRadarMut.mutate(),
+          },
+          { type: 'separator' },
+          {
+            label: 'Dismiss Drop',
+            icon: 'close',
+            danger: true,
+            onSelect: () => dismissRadarMut.mutate(topDrop.id),
+          },
+        ],
+      });
+    } else {
+      const fb = fallbackShelfCovers[0];
+      items.push({
+        id: 'drop-fallback',
+        badge: 'New Drops',
+        badgeIcon: 'podcasts',
+        title: 'Discover New Music',
+        subtitle:
+          (radar?.followed_artists ?? 0) > 0
+            ? `${radar?.followed_artists} followed artists · All caught up`
+            : 'Follow artists to catch new releases here',
+        coverSrc: fb ? mediaUrl(`/api/v1/artwork/album/${fb.id}?size=320`) : null,
+        coverFallback: fb?.cover_url,
+        gradient:
+          'linear-gradient(145deg, color-mix(in srgb, var(--pd-accent) 38%, #18181f) 0%, #14141a 100%)',
+        actionLabel: 'Search Catalog',
+        actionIcon: 'search',
+        onAction: onOpenDig,
+        onCardClick: onOpenDig,
+        menuItems: [
+          { label: 'Search Catalog', icon: 'search', onSelect: onOpenDig },
+          { label: 'Refresh Radar', icon: 'refresh', onSelect: () => refreshRadarMut.mutate() },
+        ],
+      });
+    }
+
+    // 2. Almost Complete Record
+    const almostGroup =
+      [...incompleteGroups].sort((a, b) => a.tracks.length - b.tracks.length)[0] ?? null;
+    if (almostGroup) {
+      const left = almostGroup.tracks.length;
+      items.push({
+        id: `almost-${almostGroup.catalog_album_id}`,
+        badge: `${left} track${left === 1 ? '' : 's'} left`,
+        badgeIcon: 'playlist_add',
+        title: almostGroup.album_title,
+        subtitle: `${almostGroup.artist_name} · ${almostGroup.owned_count}/${almostGroup.total_count} owned`,
+        coverSrc: almostGroup.cover_url,
+        gradient:
+          'linear-gradient(145deg, color-mix(in srgb, var(--pd-ok) 34%, #171a1c) 0%, #13151a 100%)',
+        actionLabel: 'Complete Record',
+        actionIcon: 'download',
+        onAction: () => grabPack(almostGroup),
+        onCardClick: () =>
+          onOpenCatalogAlbum('deezer', almostGroup.catalog_album_id, almostGroup.local_album_id),
+        menuItems: [
+          {
+            label: 'Open Album',
+            icon: 'album',
+            onSelect: () =>
+              onOpenCatalogAlbum(
+                'deezer',
+                almostGroup.catalog_album_id,
+                almostGroup.local_album_id,
+              ),
+          },
+          {
+            label: `Grab ${left} Missing`,
+            icon: 'download',
+            onSelect: () => grabPack(almostGroup),
+          },
+          {
+            label: 'Open Wanted Queue',
+            icon: 'checklist',
+            onSelect: () => onOpenShelfTab('wanted'),
+          },
+        ],
+      });
+    } else {
+      const fb = fallbackShelfCovers[1];
+      items.push({
+        id: 'almost-fallback',
+        badge: 'Collection',
+        badgeIcon: 'check_circle',
+        title: 'All Records Complete',
+        subtitle: stats ? `${stats.total_albums} albums indexed in your library` : 'Library synced',
+        coverSrc: fb ? mediaUrl(`/api/v1/artwork/album/${fb.id}?size=320`) : null,
+        coverFallback: fb?.cover_url,
+        gradient:
+          'linear-gradient(145deg, color-mix(in srgb, var(--pd-ok) 30%, #171a1c) 0%, #13151a 100%)',
+        actionLabel: 'Open Library',
+        actionIcon: 'library_music',
+        onAction: () => onOpenShelfTab('collection'),
+        onCardClick: () => onOpenShelfTab('collection'),
+        menuItems: [
+          {
+            label: 'Open Library',
+            icon: 'library_music',
+            onSelect: () => onOpenShelfTab('collection'),
+          },
+          { label: 'Search Catalog', icon: 'search', onSelect: onOpenDig },
+        ],
+      });
+    }
+
+    // 3. Lossless Upgrade Spotlight
+    const topUpgrade = upgradeTracks[0];
+    if (topUpgrade) {
+      const matchedAlbum = recentAlbums.find((a) => a.title === topUpgrade.album_title);
+      items.push({
+        id: `upgrade-${topUpgrade.id}`,
+        badge: `Lossless Upgrade · ${upgradeTracks.length}`,
+        badgeIcon: 'upgrade',
+        title: topUpgrade.title,
+        subtitle: `${topUpgrade.artist_name} · ${topUpgrade.album_title}`,
+        coverSrc: matchedAlbum
+          ? mediaUrl(`/api/v1/artwork/album/${matchedAlbum.id}?size=320`)
+          : fallbackShelfCovers[2]
+            ? mediaUrl(`/api/v1/artwork/album/${fallbackShelfCovers[2].id}?size=320`)
+            : null,
+        coverFallback: matchedAlbum?.cover_url ?? fallbackShelfCovers[2]?.cover_url,
+        gradient:
+          'linear-gradient(145deg, color-mix(in srgb, var(--pd-warn) 36%, #1c1915) 0%, #151418 100%)',
+        actionLabel: 'Upgrade to Lossless',
+        actionIcon: 'upgrade',
+        onAction: () =>
+          enqueueMut.mutate({
+            items: [
+              {
+                target_artist: topUpgrade.artist_name,
+                target_album: topUpgrade.album_title,
+                target_track: topUpgrade.title,
+                target_track_number: topUpgrade.track_number,
+                target_disc_number: topUpgrade.disc_number,
+                target_duration_ms: topUpgrade.duration_ms,
+                target_isrc: topUpgrade.isrc,
+                replace_local_track_id: topUpgrade.id,
+                require_selection: settings?.manual_source_selection ?? false,
+              },
+            ],
+            openPickerIfManual: true,
+            toastTitle: 'Hunting lossless upgrade',
+            toastSubtitle: `${topUpgrade.artist_name} · ${topUpgrade.title}`,
+          }),
+        onCardClick: () => onOpenShelfTab('lab'),
+        menuItems: [
+          {
+            label: 'Open Mastering Lab',
+            icon: 'graphic_eq',
+            onSelect: () => onOpenShelfTab('lab'),
+          },
+          {
+            label: 'Copy Track Title',
+            icon: 'content_copy',
+            onSelect: () =>
+              void copyTextWithToast(
+                `${topUpgrade.artist_name} — ${topUpgrade.title}`,
+                'Copied track',
+              ),
+          },
+        ],
+      });
+    } else {
+      const fb = fallbackShelfCovers[2];
+      items.push({
+        id: 'upgrade-fallback',
+        badge: 'Mastering Lab',
+        badgeIcon: 'verified',
+        title: 'Spotless Lossless',
+        subtitle: 'Zero lossy tracks waiting for upgrade',
+        coverSrc: fb ? mediaUrl(`/api/v1/artwork/album/${fb.id}?size=320`) : null,
+        coverFallback: fb?.cover_url,
+        gradient:
+          'linear-gradient(145deg, color-mix(in srgb, var(--pd-warn) 28%, #1b1815) 0%, #141418 100%)',
+        actionLabel: 'Open Mastering',
+        actionIcon: 'graphic_eq',
+        onAction: () => onOpenShelfTab('lab'),
+        onCardClick: () => onOpenShelfTab('lab'),
+        menuItems: [
+          {
+            label: 'Open Mastering Lab',
+            icon: 'graphic_eq',
+            onSelect: () => onOpenShelfTab('lab'),
+          },
+        ],
+      });
+    }
+
+    // 4. Vault / Verified Master Pick
+    const masterPick =
+      recentAlbums.find((a) => a.hires_count > 0 && a.mp3_count === 0) ??
+      recentAlbums.find((a) => a.flac_count > 0 && a.mp3_count === 0) ??
+      fallbackShelfCovers[3] ??
+      recentAlbums[0];
+    if (masterPick) {
+      items.push({
+        id: `vault-${masterPick.id}`,
+        badge: masterPick.hires_count > 0 ? 'Verified Hi-Res Master' : 'From Your Vault',
+        badgeIcon: 'album',
+        title: masterPick.title,
+        subtitle: `${masterPick.artist_name} · ${masterPick.effective_owned_tracks} tracks`,
+        coverSrc: mediaUrl(`/api/v1/artwork/album/${masterPick.id}?size=320`),
+        coverFallback: masterPick.cover_url,
+        gradient:
+          'linear-gradient(145deg, color-mix(in srgb, var(--pd-hires) 38%, #191622) 0%, #14131a 100%)',
+        actionLabel: 'Open Record',
+        actionIcon: 'arrow_forward',
+        onAction: () => onOpenLocalAlbum(masterPick.id),
+        onCardClick: () => onOpenLocalAlbum(masterPick.id),
+        menuItems: [
+          {
+            label: 'Open Album',
+            icon: 'album',
+            onSelect: () => onOpenLocalAlbum(masterPick.id),
+          },
+          {
+            label: 'Copy Album Title',
+            icon: 'content_copy',
+            onSelect: () =>
+              void copyTextWithToast(
+                `${masterPick.artist_name} — ${masterPick.title}`,
+                'Copied album title',
+              ),
+          },
+          ...(!isNativeMobile()
+            ? [
+                { type: 'separator' as const },
+                {
+                  label: 'Reveal in Explorer',
+                  icon: 'folder_open',
+                  onSelect: () => {
+                    void api.revealInExplorer({ album_id: masterPick.id }).catch((err) =>
+                      pushToast({
+                        title: 'Could not open Explorer',
+                        subtitle: (err as Error).message,
+                        tone: 'error',
+                      }),
+                    );
+                  },
+                },
+              ]
+            : []),
+        ],
+      });
+    }
+
+    return items;
+  }, [
+    radarReleases,
+    radar?.followed_artists,
+    incompleteGroups,
+    upgradeTracks,
+    recentAlbums,
+    fallbackShelfCovers,
+    stats,
+    settings?.manual_source_selection,
+    onOpenDig,
+    onOpenCatalogAlbum,
+    onOpenShelfTab,
+    onOpenLocalAlbum,
+    pushToast,
+  ]);
+
   if (statsLoading && albumsLoading) {
-    return <DeskSkeleton />;
+    return (
+      <div className="space-y-8">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <Skeleton key={i} className="h-[220px] w-full" radius="xl" />
+          ))}
+        </div>
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div key={i} className="space-y-2">
+              <Skeleton className="aspect-square w-full" radius="md" />
+              <Skeleton className="h-3.5 w-3/4" radius="sm" />
+              <Skeleton className="h-3 w-1/2" radius="sm" />
+            </div>
+          ))}
+        </div>
+      </div>
+    );
   }
 
-  const maxSpeed = Math.max(1024, ...speedHistory);
-  const sparkPoints = speedHistory
-    .map((v, i) => {
-      const x = (i / Math.max(1, speedHistory.length - 1)) * 120;
-      const y = 26 - (v / maxSpeed) * 22;
-      return `${x.toFixed(1)},${y.toFixed(1)}`;
-    })
-    .join(' ');
-  const radarReleases = radar?.releases ?? [];
-
   return (
-    <div className="space-y-8">
-      {/* Quick Attention Strip */}
+    <div className="space-y-9">
+      {/* Attention Banner (only when actionable download issues exist) */}
       {(suspectCount > 0 || failedCount > 0 || awaitingCount > 0) && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[8px] border border-amber/35 bg-amber/10 px-5 py-3">
-          <div className="flex items-center gap-2.5 text-[13px] text-ink">
-            <Warning size={16} weight="regular" className="shrink-0 text-amber" />
-            <span>
-              <span className="text-[12px] uppercase text-amber font-medium">
-                Attention ·{' '}
-              </span>
+        <Card
+          radius="xl"
+          padding="md"
+          style={{
+            backgroundColor: 'color-mix(in srgb, var(--pd-warn) 10%, var(--pd-surface-2))',
+            border: '1px solid color-mix(in srgb, var(--pd-warn) 28%, transparent)',
+          }}
+          className="flex flex-wrap items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-2.5">
+            <Icon name="warning" size={20} filled style={{ color: 'var(--pd-warn)' }} />
+            <span className="pd-body-sm pd-tabular text-[var(--pd-ink-1)]">
               {[
                 suspectCount > 0 ? `${suspectCount} suspect review` : null,
                 failedCount > 0 ? `${failedCount} failed` : null,
@@ -247,380 +534,312 @@ export function DeskPage({
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {suspectCount > 0 && (
-              <button
-                type="button"
+              <Button
+                size="sm"
+                variant="secondary"
+                icon="check_circle"
+                loading={approveAllSuspectMut.isPending}
                 onClick={() => approveAllSuspectMut.mutate()}
-                disabled={approveAllSuspectMut.isPending}
-                className="crate-press inline-flex h-[28px] items-center gap-1.5 rounded-[6px] bg-sage px-2.5 text-[12px] font-medium text-canvas hover:bg-sage/90 disabled:opacity-50"
               >
-                <CheckCircle size={14} weight="regular" />
-                Approve All Suspect ({suspectCount})
-              </button>
+                Approve Suspect ({suspectCount})
+              </Button>
             )}
             {failedCount > 0 && (
-              <button
-                type="button"
+              <Button
+                size="sm"
+                variant="secondary"
+                icon="refresh"
+                loading={retryFailedMut.isPending}
                 onClick={() => retryFailedMut.mutate()}
-                disabled={retryFailedMut.isPending}
-                className="crate-press inline-flex h-[28px] items-center gap-1.5 rounded-[6px] border border-hairline-strong bg-rail px-2.5 text-[12px] font-medium text-ink hover:bg-desk disabled:opacity-50"
               >
-                <ArrowCounterClockwise size={14} weight="regular" className="text-accent" />
                 Retry Failed ({failedCount})
-              </button>
+              </Button>
             )}
-            <button
-              type="button"
-              onClick={() => setDrawerOpen(true)}
-              className="crate-press inline-flex h-[28px] items-center rounded-[6px] border border-hairline-strong bg-rail px-2.5 text-[12px] font-medium text-ink-2 hover:text-ink"
-            >
-              Open Deck
-            </button>
+            <Button size="sm" variant="ghost" onClick={() => setDrawerOpen(true)}>
+              Open Downloads
+            </Button>
           </div>
-        </div>
+        </Card>
       )}
 
-      {/* Compact Single-Row Hardware Telemetry Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-[8px] border border-hairline bg-rail px-5 py-3.5">
-        <div className="flex flex-wrap items-center gap-x-7 gap-y-2">
+      {/* Section 1: Crate Highlights Hero Rail */}
+      <section className="space-y-4">
+        <div className="flex items-end justify-between gap-3">
           <div>
-            <p className="text-[12px] uppercase tracking-wider text-muted font-medium">
-              Archive
-            </p>
-            <p className="font-mono-spec text-[15px] font-medium text-ink">
-              {stats ? `${stats.total_tracks} TRK · ${stats.total_albums} REL` : 'SCANNING'}
+            <h1 className="pd-display-md text-[var(--pd-ink-1)]">Highlights</h1>
+            <p className="pd-body-sm mt-0.5 text-[var(--pd-ink-2)]">
+              Fresh drops, records close to completion, and picks from your vault.
             </p>
           </div>
-
-          <span className="hidden h-7 w-px bg-ink/[0.08] sm:block" />
-
-          <div>
-            <p className="text-[12px] uppercase tracking-wider text-muted font-medium">
-              Lossless
-            </p>
-            <p className="font-mono-spec text-[15px] font-medium text-sage">
-              {losslessPct}% · {stats ? formatGb(stats.total_size_bytes) : '—'}
-            </p>
-          </div>
-
-          <span className="hidden h-7 w-px bg-ink/[0.08] md:block" />
-
-          <button
-            type="button"
-            onClick={() => onOpenShelfTab('lab')}
-            className="crate-press text-left hover:opacity-85"
-          >
-            <p className="text-[12px] uppercase tracking-wider text-muted font-medium">
-              Verified Masters
-            </p>
-            <p className="font-mono-spec text-[15px] font-medium text-brass">
-              {verifiedMasters}
-            </p>
-          </button>
-
-          <span className="hidden h-7 w-px bg-ink/[0.08] lg:block" />
-
-          <button
-            type="button"
-            onClick={() => onOpenShelfTab('lab')}
-            className="crate-press text-left hover:opacity-85"
-          >
-            <p className="text-[12px] uppercase tracking-wider text-muted font-medium">
-              Upgradeable MP3
-            </p>
-            <p className="font-mono-spec text-[15px] font-medium text-amber">
-              {audit?.mp3_tracks.length ?? 0}
-            </p>
-          </button>
-
-          <span className="hidden h-7 w-px bg-ink/[0.08] lg:block" />
-
-          <button
-            type="button"
-            onClick={() => onOpenShelfTab('wanted')}
-            className="crate-press text-left hover:opacity-85"
-          >
-            <p className="text-[12px] uppercase tracking-wider text-muted font-medium">
-              Wanted
-            </p>
-            <p className="font-mono-spec text-[15px] font-medium text-accent">
-              {missing?.total_missing_tracks ?? 0} TRK ({missing?.groups.length ?? 0} REL)
-            </p>
-          </button>
+          <Button variant="primary" size="md" icon="search" onClick={onOpenDig}>
+            Dig New Releases
+          </Button>
         </div>
 
-        <button
-          type="button"
-          onClick={onOpenDig}
-          className="crate-press inline-flex h-[34px] items-center gap-2 rounded-[6px] border border-hairline bg-desk px-3.5 text-[13px] font-medium text-ink hover:border-accent/40 hover:bg-hover"
-        >
-          Dig New Releases
-          <ArrowRight size={15} weight="regular" className="text-accent" />
-        </button>
-      </div>
-
-      {/* New Releases Radar */}
-      {(radarReleases.length > 0 || (radar?.followed_artists ?? 0) > 0) &&
-        (!radarLoading && radarReleases.length === 0 ? (
-          <section className="flex flex-wrap items-center justify-between gap-3 rounded-[8px] border border-hairline bg-rail px-4 py-2.5">
-            <div className="flex min-w-0 items-center gap-2 text-[13px]">
-              <Broadcast size={16} weight="regular" className="shrink-0 text-muted" />
-              <span className="font-semibold text-ink">New Drops</span>
-              <span className="truncate text-ink-2">
-                · No new releases in the last 60 days ({radar?.followed_artists ?? 0} followed)
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => refreshRadarMut.mutate()}
-              disabled={refreshRadarMut.isPending}
-              className="crate-press inline-flex h-[28px] shrink-0 items-center gap-1.5 rounded-[6px] border border-hairline bg-desk px-2.5 text-[12px] font-medium text-ink-2 hover:border-hairline-strong hover:text-ink disabled:opacity-50"
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {highlights.map((card) => (
+            <div
+              key={card.id}
+              onClick={card.onCardClick}
+              onContextMenu={(e) => openCrateContextMenu(e, card.menuItems, card.title)}
+              style={{
+                borderRadius: 'var(--r-xl)',
+                padding: '16px',
+                background: card.gradient,
+              }}
+              className="pd-highlight-card group relative flex min-h-[224px] cursor-pointer flex-col justify-between overflow-hidden text-white"
             >
-              {refreshRadarMut.isPending ? (
-                <CircleNotch size={14} weight="regular" className="animate-spin text-accent" />
-              ) : (
-                <ArrowsClockwise size={14} weight="regular" />
+              {/* Softly layered full-bleed & tilted album cover art */}
+              {card.coverSrc && (
+                <>
+                  <div className="pointer-events-none absolute inset-0 z-0 opacity-22 transition-transform duration-500 group-hover:scale-105">
+                    <CoverImage
+                      src={card.coverSrc}
+                      fallbackSrc={card.coverFallback}
+                      alt=""
+                      radius="none"
+                      className="h-full w-full object-cover blur-[18px] saturate-150"
+                    />
+                  </div>
+                  <div
+                    className="pointer-events-none absolute inset-0 z-0"
+                    style={{
+                      background:
+                        'linear-gradient(180deg, rgba(12,12,16,0.22) 0%, rgba(12,12,16,0.68) 60%, rgba(12,12,16,0.92) 100%)',
+                    }}
+                  />
+                  <div
+                    style={{ borderRadius: 'var(--r-md)' }}
+                    className="pointer-events-none absolute -right-2 top-11 z-0 h-28 w-28 rotate-[7deg] overflow-hidden shadow-2xl ring-1 ring-white/15 transition-transform duration-300 group-hover:rotate-[4deg] group-hover:scale-[1.04]"
+                  >
+                    <CoverImage
+                      src={card.coverSrc}
+                      fallbackSrc={card.coverFallback}
+                      alt={card.title}
+                      radius="md"
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+                </>
               )}
-              Refresh
-            </button>
-          </section>
-        ) : (
-          <section className="space-y-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <Broadcast size={18} weight="regular" className="text-accent" />
-                <div>
-                  <h2 className="text-[17px] font-semibold tracking-tight text-ink">
-                    New Drops
-                  </h2>
-                  <p className="text-[13px] text-ink-2">
-                    Official releases from followed artists in the past 60 days ({radar?.followed_artists ?? 0} followed).
-                  </p>
+
+              {/* Top row: aligned 32px badge + 32px menu button */}
+              <div className="relative z-10 flex items-center justify-between gap-2">
+                <span
+                  style={{ borderRadius: 'var(--r-pill)' }}
+                  className="pd-micro pd-tabular inline-flex h-8 max-w-[calc(100%-40px)] items-center gap-1.5 bg-black/35 px-3 text-white/95 backdrop-blur-md"
+                >
+                  <Icon name={card.badgeIcon} size={16} filled />
+                  <span className="truncate">{card.badge}</span>
+                </span>
+
+                <button
+                  type="button"
+                  aria-label="More options"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openCrateContextMenu(e, card.menuItems, card.title);
+                  }}
+                  style={{ borderRadius: 'var(--r-pill)' }}
+                  className="pd-press flex h-8 w-8 shrink-0 items-center justify-center bg-black/35 text-white/85 backdrop-blur-md transition-colors hover:bg-black/55 hover:text-white"
+                >
+                  <Icon name="more_horiz" size={18} />
+                </button>
+              </div>
+
+              {/* Bottom content: Cabinet Grotesk title + 1-click action */}
+              <div className="relative z-10 mt-auto pt-10 pr-24">
+                <h2 className="pd-display-md truncate text-white">{card.title}</h2>
+                <p className="pd-caption mt-1 truncate text-white/75">{card.subtitle}</p>
+                <div className="mt-3.5" onClick={(e) => e.stopPropagation()}>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    icon={card.actionIcon}
+                    onClick={card.onAction}
+                    style={{
+                      backgroundColor: 'rgba(255, 255, 255, 0.16)',
+                      color: '#FFFFFF',
+                      borderRadius: 'var(--r-pill)',
+                      backdropFilter: 'blur(12px)',
+                    }}
+                  >
+                    {card.actionLabel}
+                  </Button>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => refreshRadarMut.mutate()}
-                disabled={refreshRadarMut.isPending}
-                className="crate-press inline-flex h-[28px] items-center gap-1.5 rounded-[6px] border border-hairline bg-rail px-2.5 text-[12px] font-medium text-ink-2 hover:border-hairline-strong hover:text-ink disabled:opacity-50"
-              >
-                {refreshRadarMut.isPending ? (
-                  <CircleNotch size={14} weight="regular" className="animate-spin text-accent" />
-                ) : (
-                  <ArrowsClockwise size={14} weight="regular" />
-                )}
-                Refresh Radar
-              </button>
             </div>
+          ))}
+        </div>
+      </section>
 
-            {radarLoading ? (
-              <AlbumGridSkeleton
-                count={4}
-                gridClass="grid-cols-2 gap-3.5 sm:grid-cols-4 lg:grid-cols-6"
-              />
-            ) : (
-              <div className="flex gap-3.5 overflow-x-auto pb-2">
-                {radarReleases.map((rel) => (
-                  <div
-                    key={`${rel.provider}-${rel.id}`}
-                    className="crate-card group relative flex w-44 shrink-0 flex-col rounded-[8px] border border-hairline bg-rail p-2.5 hover:border-hairline-strong hover:bg-desk"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => dismissRadarMut.mutate(rel.id)}
-                      title="Dismiss from New Drops"
-                      className="crate-press absolute right-3.5 top-3.5 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-black/80 text-zinc-300 opacity-0 transition-opacity group-hover:opacity-100 hover:text-white"
-                    >
-                      <X size={13} weight="regular" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onOpenCatalogAlbum(rel.provider, rel.id)}
-                      className="crate-press text-left"
-                    >
-                      <div className="relative aspect-square overflow-hidden rounded-lg bg-desk ring-1 ring-hairline-strong">
-                        <CoverImage
-                          src={rel.cover_url}
-                          alt={rel.title}
-                          iconClassName="h-7 w-7"
-                          className="h-full w-full object-cover transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03]"
-                        />
-                        <span className="absolute left-1.5 bottom-1.5 rounded bg-black/80 px-1.5 py-0.5 font-mono-spec text-[10.5px] uppercase text-[#ff6448] backdrop-blur-md">
-                          {rel.days_ago === 0 ? 'TODAY' : `${rel.days_ago}D AGO`}
-                        </span>
-                        <span className="absolute right-1.5 bottom-1.5 rounded bg-black/80 px-1.5 py-0.5 font-mono-spec text-[10.5px] uppercase text-zinc-300 backdrop-blur-md">
-                          {rel.release_type}
-                        </span>
-                      </div>
-                      <p className="mt-2 truncate text-[13.5px] font-medium text-ink">
-                        {rel.title}
-                      </p>
-                      <p className="truncate text-[12px] text-ink-2">{rel.artist_name}</p>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void grabRadarRelease(rel)}
-                      className="crate-press mt-2.5 inline-flex h-[28px] w-full items-center justify-center gap-1.5 rounded-[6px] border border-hairline bg-desk text-[12px] font-medium text-ink-2 hover:border-hairline-strong hover:bg-hover hover:text-ink"
-                    >
-                      <DownloadSimple size={14} weight="regular" /> Grab
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-        ))}
-
-      {/* Recently Added to Shelf */}
-      <section className="space-y-3.5">
+      {/* Section 2: Recently Added */}
+      <section className="space-y-4">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <h2 className="text-[17px] font-semibold tracking-tight text-ink">
-              Recently Added to Shelf
-            </h2>
-            <p className="text-[13px] text-ink-2">
-              Newest releases in your music folder ordered by file modification time.
+            <h2 className="pd-heading-sm text-[var(--pd-ink-1)]">Recently Added</h2>
+            <p className="pd-caption mt-0.5 text-[var(--pd-ink-2)]">
+              Newest records in your library.
             </p>
           </div>
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="sm"
+            iconRight="arrow_forward"
             onClick={() => onOpenShelfTab('collection')}
-            className="crate-press inline-flex items-center gap-1.5 text-[12px] text-ink-2 hover:text-ink"
           >
-            Open Shelf <ArrowRight size={14} weight="regular" />
-          </button>
+            Open Library
+          </Button>
         </div>
 
-        {albumsLoading ? (
-          <AlbumGridSkeleton
-            count={8}
-            gridClass="grid-cols-2 gap-3.5 sm:grid-cols-4 lg:grid-cols-8"
+        {recentAlbums.length === 0 ? (
+          <EmptyState
+            icon="album"
+            title="Your library is empty"
+            description="Open Library to scan your music folders or dig for new releases."
+            action={
+              <Button variant="primary" size="md" icon="search" onClick={onOpenDig}>
+                Search Catalog
+              </Button>
+            }
           />
-        ) : recentAlbums.length === 0 ? (
-          <div className="rounded-[8px] border border-hairline bg-rail px-5 py-8 text-center text-[13.5px] text-ink-2">
-            No indexed albums found yet. Open Shelf to rescan your music folder.
-          </div>
         ) : (
-          <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-4 lg:grid-cols-8">
-            {recentAlbums.map((alb) => (
-              <button
-                key={alb.id}
-                type="button"
-                onClick={() => onOpenLocalAlbum(alb.id)}
-                onContextMenu={(e) =>
-                  openCrateContextMenu(e, [
-                    {
-                      label: 'Open Album',
-                      icon: <VinylRecord size={14} weight="regular" />,
-                      onSelect: () => onOpenLocalAlbum(alb.id),
-                    },
-                    { type: 'separator' },
-                    {
-                      label: 'Copy Album Title',
-                      icon: <Copy size={14} weight="regular" />,
-                      onSelect: () =>
-                        void copyTextWithToast(
-                          `${alb.artist_name} — ${alb.title}`,
-                          'Copied album title',
-                        ),
-                    },
-                    ...(alb.folder_path
-                      ? [
-                          {
-                            label: 'Copy Folder Path',
-                            icon: <Copy size={14} weight="regular" />,
-                            onSelect: () =>
-                              void copyTextWithToast(alb.folder_path, 'Copied folder path'),
-                          },
-                        ]
-                      : []),
-                    ...(!isNativeMobile()
-                      ? [
-                          { type: 'separator' as const },
-                          {
-                            label: 'Reveal in Explorer',
-                            icon: <FolderOpen size={14} weight="regular" />,
-                            onSelect: () => {
-                              void api.revealInExplorer({ album_id: alb.id }).catch((err) =>
-                                pushToast({
-                                  title: 'Could not open Explorer',
-                                  subtitle: (err as Error).message,
-                                  tone: 'error',
-                                }),
-                              );
-                            },
-                          },
-                        ]
-                      : []),
-                  ])
-                }
-                className="crate-card crate-press group rounded-[8px] p-2 text-left hover:bg-desk"
-              >
-                <div className="relative aspect-square overflow-hidden rounded-lg bg-rail ring-1 ring-hairline-strong">
-                  <CoverImage
-                    src={mediaUrl(`/api/v1/artwork/album/${alb.id}?size=320`)}
-                    fallbackSrc={alb.cover_url}
-                    alt={alb.title}
-                    iconClassName="h-7 w-7"
-                    className="h-full w-full object-cover transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03]"
-                  />
-                  <span
-                    className={`absolute right-1.5 bottom-1.5 rounded px-1.5 py-0.5 font-mono-spec text-[11px] font-medium leading-none backdrop-blur-md ${
-                      alb.hires_count > 0 && alb.mp3_count === 0
-                        ? 'bg-black/80 text-[#e5bc69]'
-                        : alb.mp3_count > 0 && alb.flac_count === 0
-                          ? 'bg-black/80 text-[#eba04d]'
-                          : 'bg-black/80 text-[#74c390]'
-                    }`}
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+            {recentAlbums.map((alb) => {
+              const isLossy = alb.mp3_count > 0 && alb.flac_count === 0;
+              return (
+                <button
+                  key={alb.id}
+                  type="button"
+                  onClick={() => onOpenLocalAlbum(alb.id)}
+                  onContextMenu={(e) =>
+                    openCrateContextMenu(
+                      e,
+                      [
+                        {
+                          label: 'Open Album',
+                          icon: 'album',
+                          onSelect: () => onOpenLocalAlbum(alb.id),
+                        },
+                        { type: 'separator' },
+                        {
+                          label: 'Copy Album Title',
+                          icon: 'content_copy',
+                          onSelect: () =>
+                            void copyTextWithToast(
+                              `${alb.artist_name} — ${alb.title}`,
+                              'Copied album title',
+                            ),
+                        },
+                        ...(alb.folder_path
+                          ? [
+                              {
+                                label: 'Copy Folder Path',
+                                icon: 'content_copy',
+                                onSelect: () =>
+                                  void copyTextWithToast(alb.folder_path, 'Copied folder path'),
+                              },
+                            ]
+                          : []),
+                        ...(!isNativeMobile()
+                          ? [
+                              { type: 'separator' as const },
+                              {
+                                label: 'Reveal in Explorer',
+                                icon: 'folder_open',
+                                onSelect: () => {
+                                  void api.revealInExplorer({ album_id: alb.id }).catch((err) =>
+                                    pushToast({
+                                      title: 'Could not open Explorer',
+                                      subtitle: (err as Error).message,
+                                      tone: 'error',
+                                    }),
+                                  );
+                                },
+                              },
+                            ]
+                          : []),
+                      ],
+                      alb.title,
+                    )
+                  }
+                  style={{ borderRadius: 'var(--r-lg)' }}
+                  className="pd-press group flex flex-col p-2.5 text-left transition-colors hover:bg-[var(--pd-surface-2)]"
+                >
+                  <div
+                    style={{ borderRadius: 'var(--r-md)' }}
+                    className="relative aspect-square w-full overflow-hidden bg-[var(--pd-surface-2)]"
                   >
-                    {alb.quality_summary}
-                  </span>
-                </div>
-                <p className="mt-2 truncate text-[13.5px] font-medium text-ink">
-                  {alb.title}
-                </p>
-                <p className="truncate text-[12px] text-ink-2">{alb.artist_name}</p>
-              </button>
-            ))}
+                    <CoverImage
+                      src={mediaUrl(`/api/v1/artwork/album/${alb.id}?size=320`)}
+                      fallbackSrc={alb.cover_url}
+                      alt={alb.title}
+                      radius="md"
+                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                    />
+                    {/* Layer 1: Only actionable states speak; Layer 3: Studio Telemetry */}
+                    {isLossy ? (
+                      <span className="absolute bottom-2 right-2">
+                        <Badge tone="warn">Upgrade</Badge>
+                      </span>
+                    ) : studioTelemetry && alb.quality_summary ? (
+                      <span className="absolute bottom-2 right-2">
+                        <Badge tone={alb.hires_count > 0 ? 'hires' : 'ok'}>
+                          {alb.quality_summary}
+                        </Badge>
+                      </span>
+                    ) : null}
+                  </div>
+                  <p className="pd-body-md mt-2.5 truncate font-medium text-[var(--pd-ink-1)]">
+                    {alb.title}
+                  </p>
+                  <p className="pd-caption truncate text-[var(--pd-ink-2)]">{alb.artist_name}</p>
+                </button>
+              );
+            })}
           </div>
         )}
       </section>
 
-      {/* Finish These Records */}
-      <section className="space-y-3.5">
+      {/* Section 3: Finish These Records (Horizontal Scroll Rail — zero orphan rows) */}
+      <section className="space-y-4">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <h2 className="text-[17px] font-semibold tracking-tight text-ink">
-              Finish These Records
-            </h2>
-            <p className="text-[13px] text-ink-2">
-              Incomplete albums ready for single-peer Complete Pack hunting.
+            <h2 className="pd-heading-sm text-[var(--pd-ink-1)]">Finish These Records</h2>
+            <p className="pd-caption mt-0.5 text-[var(--pd-ink-2)]">
+              Incomplete albums ready for 1-click completion.
             </p>
           </div>
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="sm"
+            iconRight="arrow_forward"
             onClick={() => onOpenShelfTab('wanted')}
-            className="crate-press inline-flex items-center gap-1.5 text-[12px] text-ink-2 hover:text-ink"
           >
-            View All ({missing?.groups.length ?? 0})
-            <ArrowRight size={14} weight="regular" />
-          </button>
+            View All ({incompleteGroups.length})
+          </Button>
         </div>
 
         {incompleteGroups.length === 0 ? (
-          <div className="rounded-[8px] border border-hairline bg-rail px-5 py-8 text-center text-[13.5px] text-ink-2">
-            All tracked records are complete.{' '}
-            <button type="button" onClick={onOpenDig} className="underline hover:text-ink">
+          <Card radius="xl" padding="lg" className="flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <Icon name="check_circle" size={22} filled style={{ color: 'var(--pd-ok)' }} />
+              <div>
+                <p className="pd-body-md font-medium text-[var(--pd-ink-1)]">
+                  All tracked records are complete
+                </p>
+                <p className="pd-caption text-[var(--pd-ink-2)]">
+                  Search the catalog to discover and hunt new releases.
+                </p>
+              </div>
+            </div>
+            <Button variant="secondary" size="md" icon="search" onClick={onOpenDig}>
               Search Catalog
-            </button>{' '}
-            to discover and hunt new releases.
-          </div>
+            </Button>
+          </Card>
         ) : (
-          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
-            {incompleteGroups.map((group) => {
-              const pct =
-                group.total_count > 0
-                  ? Math.round((group.owned_count / group.total_count) * 100)
-                  : 0;
+          <div className="flex gap-4 overflow-x-auto pb-2">
+            {incompleteGroups.slice(0, 10).map((group) => {
               const albumJobs = findJobsForAlbum(jobs, {
                 catalogAlbumId: group.catalog_album_id,
                 artist: group.artist_name,
@@ -631,345 +850,105 @@ export function DeskPage({
                 artist: group.artist_name,
                 album: group.album_title,
               });
+              const isQueued =
+                Boolean(optimisticKeys[albKey]) ||
+                albumJobs.some(
+                  (j) =>
+                    j.status === 'queued' ||
+                    j.status === 'searching' ||
+                    j.status === 'downloading' ||
+                    j.status === 'verifying' ||
+                    j.status === 'importing',
+                );
 
               return (
-                <div
+                <Card
                   key={group.catalog_album_id}
-                  className="crate-card group flex flex-col justify-between rounded-[8px] border border-hairline bg-rail p-4 hover:border-hairline-strong hover:bg-desk"
+                  radius="lg"
+                  padding="md"
+                  onContextMenu={(e) =>
+                    openCrateContextMenu(
+                      e,
+                      [
+                        {
+                          label: 'Open Album',
+                          icon: 'album',
+                          onSelect: () =>
+                            onOpenCatalogAlbum(
+                              'deezer',
+                              group.catalog_album_id,
+                              group.local_album_id,
+                            ),
+                        },
+                        {
+                          label: `Grab ${group.tracks.length} Missing`,
+                          icon: 'download',
+                          onSelect: () => grabPack(group),
+                        },
+                        { type: 'separator' },
+                        {
+                          label: 'Copy Album Title',
+                          icon: 'content_copy',
+                          onSelect: () =>
+                            void copyTextWithToast(
+                              `${group.artist_name} — ${group.album_title}`,
+                              'Copied album title',
+                            ),
+                        },
+                      ],
+                      group.album_title,
+                    )
+                  }
+                  className="flex w-[300px] shrink-0 flex-col justify-between gap-4"
                 >
                   <button
                     type="button"
                     onClick={() =>
                       onOpenCatalogAlbum('deezer', group.catalog_album_id, group.local_album_id)
                     }
-                    className="crate-press flex items-center gap-3.5 text-left"
+                    className="flex items-center gap-3.5 text-left"
                   >
-                    <div className="h-15 w-15 shrink-0 overflow-hidden rounded-lg bg-desk ring-1 ring-hairline-strong">
+                    <div
+                      style={{ borderRadius: 'var(--r-sm)' }}
+                      className="h-14 w-14 shrink-0 overflow-hidden bg-[var(--pd-surface-3)]"
+                    >
                       <CoverImage
                         src={group.cover_url}
                         alt={group.album_title}
-                        iconClassName="h-6 w-6"
-                        className="h-full w-full object-cover transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03]"
+                        radius="sm"
+                        className="h-full w-full object-cover"
                       />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-[14.5px] font-medium text-ink">
+                      <p className="pd-body-md truncate font-medium text-[var(--pd-ink-1)]">
                         {group.album_title}
                       </p>
-                      <p className="truncate text-[13px] text-ink-2">{group.artist_name}</p>
-                      <div className="mt-2 flex items-center gap-2.5">
-                        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-ink/[0.08]">
-                          <div
-                            className="h-full rounded-full bg-sage"
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
-                        <span className="font-mono-spec text-[12px] text-ink-2">
-                          {group.owned_count}/{group.total_count}
-                        </span>
-                      </div>
+                      <p className="pd-caption truncate text-[var(--pd-ink-2)]">
+                        {group.artist_name}
+                      </p>
+                      <p className="pd-micro pd-tabular mt-1 text-[var(--pd-accent)]">
+                        {group.tracks.length} missing · {group.owned_count}/{group.total_count}{' '}
+                        owned
+                      </p>
                     </div>
                   </button>
 
-                  <div className="mt-3 border-t border-hairline pt-2.5">
-                    <InlineAlbumAction
-                      complete={false}
-                      ownedTracks={group.owned_count}
-                      totalTracks={group.total_count}
-                      missingCount={group.tracks.length}
-                      albumJobs={albumJobs}
-                      optimisticQueued={!!optimisticKeys[albKey]}
-                      variant="card"
-                      hideCount
-                      onGrabMissing={() => grabPack(group)}
-                    />
-                  </div>
-                </div>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    fullWidth
+                    icon={isQueued ? 'downloading' : 'download'}
+                    disabled={isQueued}
+                    onClick={() => grabPack(group)}
+                  >
+                    {isQueued ? 'Hunting…' : `Grab ${group.tracks.length} Missing`}
+                  </Button>
+                </Card>
               );
             })}
           </div>
         )}
       </section>
-
-      {/* Lossless Upgrade Spotlight */}
-      {upgradePreview.length > 0 && (
-        <section className="rounded-[8px] border border-hairline bg-rail p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3">
-            <div className="flex items-center gap-2">
-              <ArrowCircleUp size={18} weight="regular" className="text-amber" />
-              <div>
-                <h2 className="text-[15.5px] font-semibold text-ink">
-                  Lossless Upgrade Spotlight
-                </h2>
-                <p className="text-[12.5px] text-ink-2">
-                  MP3 tracks eligible for verified FLAC/WAV replacement ({audit?.mp3_tracks.length ?? 0} total).
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => onOpenShelfTab('lab')}
-              className="crate-press inline-flex items-center gap-1.5 text-[12px] text-ink-2 hover:text-ink"
-            >
-              Open Mastering Lab <ArrowRight size={14} weight="regular" />
-            </button>
-          </div>
-          <div className="divide-y divide-hairline">
-            {upgradePreview.map((tr) => {
-              const job = findJobForTrack(jobs, {
-                replaceLocalTrackId: tr.id,
-                artist: tr.artist_name,
-                track: tr.title,
-              });
-              const tKey = trackOptimisticKey({
-                replaceLocalTrackId: tr.id,
-                artist: tr.artist_name,
-                track: tr.title,
-              });
-              return (
-                <div
-                  key={tr.id}
-                  onContextMenu={(e) =>
-                    openCrateContextMenu(e, [
-                      {
-                        label: 'Copy Track Title',
-                        icon: <Copy size={14} weight="regular" />,
-                        onSelect: () =>
-                          void copyTextWithToast(`${tr.artist_name} — ${tr.title}`, 'Copied track'),
-                      },
-                      ...(tr.file_path
-                        ? [
-                            {
-                              label: 'Copy File Path',
-                              icon: <Copy size={14} weight="regular" />,
-                              onSelect: () =>
-                                void copyTextWithToast(tr.file_path, 'Copied file path'),
-                            },
-                          ]
-                        : []),
-                      ...(!isNativeMobile()
-                        ? [
-                            { type: 'separator' as const },
-                            {
-                              label: 'Reveal in Explorer',
-                              icon: <FolderOpen size={14} weight="regular" />,
-                              onSelect: () => {
-                                void api.revealInExplorer({ track_id: tr.id }).catch((err) =>
-                                  pushToast({
-                                    title: 'Could not open Explorer',
-                                    subtitle: (err as Error).message,
-                                    tone: 'error',
-                                  }),
-                                );
-                              },
-                            },
-                          ]
-                        : []),
-                    ])
-                  }
-                  className="flex min-h-[48px] flex-wrap items-center gap-3 py-2 transition-colors duration-150 hover:bg-desk"
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[14px] font-medium text-ink">{tr.title}</p>
-                    <p className="truncate text-[12.5px] text-ink-2">
-                      {tr.artist_name} · {tr.album_title}
-                    </p>
-                  </div>
-                  <QualityBadge
-                    tier={tr.quality_tier}
-                    codec={tr.codec}
-                    bitrateKbps={tr.bitrate_kbps}
-                  />
-                  <InlineTrackAction
-                    job={job}
-                    optimisticQueued={!!optimisticKeys[tKey]}
-                    idleLabel="Upgrade"
-                    onDownload={() =>
-                      enqueueMut.mutate({
-                        items: [
-                          {
-                            target_artist: tr.artist_name,
-                            target_album: tr.album_title,
-                            target_track: tr.title,
-                            target_track_number: tr.track_number,
-                            target_disc_number: tr.disc_number,
-                            target_duration_ms: tr.duration_ms,
-                            target_isrc: tr.isrc,
-                            replace_local_track_id: tr.id,
-                            require_selection: settings?.manual_source_selection ?? false,
-                          },
-                        ],
-                        openPickerIfManual: true,
-                      })
-                    }
-                    onChooseSource={() =>
-                      enqueueMut.mutate({
-                        items: [
-                          {
-                            target_artist: tr.artist_name,
-                            target_album: tr.album_title,
-                            target_track: tr.title,
-                            target_track_number: tr.track_number,
-                            target_disc_number: tr.disc_number,
-                            target_duration_ms: tr.duration_ms,
-                            target_isrc: tr.isrc,
-                            replace_local_track_id: tr.id,
-                            require_selection: true,
-                          },
-                        ],
-                        openPickerIfManual: true,
-                      })
-                    }
-                  />
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      )}
-
-      {/* Bottom Dual Panels: Active Hunts + Recent Verified Imports */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <section className="rounded-[8px] border border-hairline bg-rail p-5">
-          <div className="flex items-center justify-between border-b border-hairline pb-3">
-            <div className="flex items-center gap-2">
-              <HardwareLed tone={activeJobs.length > 0 ? 'active' : 'offline'} />
-              <h2 className="text-[15.5px] font-semibold text-ink">Active Hunts</h2>
-            </div>
-            <div className="flex items-center gap-3">
-              {activeJobs.length > 0 && (
-                <div className="flex items-center gap-2">
-                  <svg viewBox="0 0 120 28" className="h-5 w-20 overflow-visible" aria-hidden="true">
-                    <polyline
-                      fill="none"
-                      stroke="var(--crate-sage)"
-                      strokeWidth="1.75"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      points={sparkPoints}
-                    />
-                  </svg>
-                  <span className="font-mono-spec text-[11.5px] text-sage">
-                    {formatSpeed(totalLiveSpeed)}
-                  </span>
-                </div>
-              )}
-              <button
-                type="button"
-                onClick={() => setDrawerOpen(true)}
-                className="crate-press text-[12px] text-ink-2 hover:text-ink"
-              >
-                Tape Deck ({activeJobs.length})
-              </button>
-            </div>
-          </div>
-          {activeJobs.length === 0 ? (
-            <div className="flex items-center justify-between py-6 text-[13px] text-muted">
-              <span>Bench idle — no transfers in flight.</span>
-              <button
-                type="button"
-                onClick={onOpenDig}
-                className="crate-press inline-flex items-center gap-1.5 text-[12px] text-accent hover:underline"
-              >
-                <Play size={14} weight="fill" /> Start Digging
-              </button>
-            </div>
-          ) : (
-            <div className="divide-y divide-hairline">
-              {activeJobs.slice(0, 5).map((j) => (
-                <div
-                  key={j.id}
-                  onClick={() => setDrawerOpen(true)}
-                  className="flex min-h-[48px] cursor-pointer items-center justify-between gap-3 py-2 transition-colors duration-150 hover:bg-desk"
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[14px] font-medium text-ink">
-                      {j.target_track}
-                    </p>
-                    <p className="truncate text-[12.5px] text-ink-2">
-                      {j.target_artist} · {j.chosen_peer ?? 'Progressive Search'}
-                    </p>
-                  </div>
-                  <div className="text-right font-mono-spec text-[12px]">
-                    <p className="uppercase text-accent">{j.status}</p>
-                    {j.status === 'downloading' && (
-                      <p className="text-ink-2">
-                        {Math.round(j.progress || 0)}% · {formatSpeed(j.speed_bps)}
-                      </p>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-
-        <section className="rounded-[8px] border border-hairline bg-rail p-5">
-          <div className="flex items-center justify-between border-b border-hairline pb-3">
-            <div className="flex items-center gap-2">
-              <MasteringOscIcon className="h-4.5 w-4.5 text-brass" />
-              <h2 className="text-[15.5px] font-semibold text-ink">Recent Verified Imports</h2>
-            </div>
-            <span className="text-[12px] uppercase text-muted font-medium">
-              Click stamp for cert
-            </span>
-          </div>
-          {recentImports.length === 0 ? (
-            <div className="py-6 text-[13px] text-muted">
-              Completed downloads verified by DSP forensics appear here with clickable Mastering Certificates.
-            </div>
-          ) : (
-            <div className="divide-y divide-hairline">
-              {recentImports.map((j) => {
-                let report: ForensicsReport | null = null;
-                if (j.forensics_json) {
-                  try {
-                    report = JSON.parse(j.forensics_json) as ForensicsReport;
-                  } catch {
-                    // ignore
-                  }
-                }
-                const isHiRes =
-                  report?.verdict === 'Pass' &&
-                  ((report.bit_depth ?? 16) >= 24 || (report.sample_rate ?? 44100) > 48000);
-                return (
-                  <div key={j.id} className="flex min-h-[48px] items-center justify-between gap-3 py-2">
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[14px] font-medium text-ink">
-                        {j.target_track}
-                      </p>
-                      <p className="truncate text-[12.5px] text-ink-2">
-                        {j.target_artist} · {j.target_album}
-                      </p>
-                    </div>
-                    {report ? (
-                      <QualityBadge
-                        tier={isHiRes ? 'hires_verified' : 'cd_verified'}
-                        codec={report.codec}
-                        bitDepth={report.bit_depth}
-                        sampleRate={report.sample_rate}
-                        onClick={() =>
-                          openFromReport({
-                            title: j.target_track,
-                            artist: j.target_artist,
-                            album: j.target_album,
-                            peerSource: j.chosen_peer,
-                            report: report!,
-                          })
-                        }
-                      />
-                    ) : (
-                      <span className="inline-flex items-center gap-1 font-mono-spec text-[12px] text-sage">
-                        <MasterStampIcon className="h-3.5 w-3.5" /> VERIFIED
-                      </span>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </section>
-      </div>
     </div>
   );
 }
