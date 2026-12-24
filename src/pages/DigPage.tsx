@@ -36,7 +36,7 @@ import {
   Segmented,
   Select,
   Skeleton,
-  Toggle,
+  ToggleRow,
   copyTextWithToast,
   openCrateContextMenu,
 } from '../ui';
@@ -94,6 +94,7 @@ export function DigPage({
   onChangeSourceMode,
   onChangeQuery,
   onOpenCatalogArtist,
+  onOpenLocalArtist,
   onOpenCatalogAlbum,
   onOpenLocalAlbum,
 }: {
@@ -104,6 +105,7 @@ export function DigPage({
   onChangeSourceMode?: (mode: 'catalog' | 'peers') => void;
   onChangeQuery?: (query: string, mode: 'catalog' | 'peers') => void;
   onOpenCatalogArtist: (provider: string, id: string) => void;
+  onOpenLocalArtist?: (id: number) => void;
   onOpenCatalogAlbum: (provider: string, id: string, localAlbumId?: number | null) => void;
   onOpenLocalAlbum?: (id: number) => void;
 }) {
@@ -120,6 +122,7 @@ export function DigPage({
     (controlledSourceMode ?? 'catalog') === 'catalog' ? initialQuery : '',
   );
   const [peerResult, setPeerResult] = useState<SoulseekSearchResponse | null>(null);
+  const [peerVisibleCount, setPeerVisibleCount] = useState(80);
   const [playlistOpen, setPlaylistOpen] = useState(false);
   const [recentSearches, setRecentSearches] = useState<string[]>(loadRecentSearches);
 
@@ -212,7 +215,10 @@ export function DigPage({
 
   const peerSearchMut = useMutation({
     mutationFn: (q: string) => api.searchSoulseekDirect(q),
-    onSuccess: (res) => setPeerResult(res),
+    onSuccess: (res) => {
+      setPeerVisibleCount(80);
+      setPeerResult(res);
+    },
   });
 
   const lastPresetNonce = useRef<number | null>(null);
@@ -395,43 +401,48 @@ export function DigPage({
       </div>
 
       {/* Primary Search Bar (Uniform 44px lg height, full width, zero placeholder clipping) */}
-      <form onSubmit={submit} className="flex w-full max-w-4xl items-center gap-2">
-        <div className="min-w-0 flex-1">
-          <SearchInput
-            ref={inputRef}
-            size="lg"
-            wrapperClassName="w-full"
-            data-crate-search="true"
-            value={input}
-            onValueChange={setInput}
-            placeholder={
-              sourceMode === 'catalog'
-                ? 'Search artists, albums, or tracks…'
-                : 'Search raw Soulseek network peers…'
-            }
-          />
-        </div>
-        {sourceMode === 'peers' && (
+      <div className="space-y-1.5">
+        <form onSubmit={submit} className="flex w-full items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <SearchInput
+              ref={inputRef}
+              size="lg"
+              wrapperClassName="w-full"
+              data-crate-search="true"
+              value={input}
+              onValueChange={setInput}
+              placeholder={
+                sourceMode === 'catalog'
+                  ? 'Search artists, albums, or tracks…'
+                  : 'Search raw Soulseek network peers…'
+              }
+            />
+          </div>
+          {sourceMode === 'peers' && (
+            <Button
+              variant={proFiltersOpen || activeProFilterCount > 0 ? 'secondary' : 'ghost'}
+              size="lg"
+              icon="tune"
+              onClick={() => setProFiltersOpen((v) => !v)}
+            >
+              Filters{activeProFilterCount > 0 ? ` (${activeProFilterCount})` : ''}
+            </Button>
+          )}
           <Button
-            variant={proFiltersOpen || activeProFilterCount > 0 ? 'secondary' : 'ghost'}
+            type="submit"
+            variant="primary"
             size="lg"
-            icon="tune"
-            onClick={() => setProFiltersOpen((v) => !v)}
+            icon="search"
+            loading={isBusy}
+            disabled={input.trim().length < 2}
           >
-            Filters{activeProFilterCount > 0 ? ` (${activeProFilterCount})` : ''}
+            {sourceMode === 'catalog' ? 'Search' : 'Hunt Peers'}
           </Button>
+        </form>
+        {input.trim().length < 2 && (
+          <p className="pd-caption text-[var(--pd-ink-3)]">Type 2+ characters to search</p>
         )}
-        <Button
-          type="submit"
-          variant="primary"
-          size="lg"
-          icon="search"
-          loading={isBusy}
-          disabled={input.trim().length < 2}
-        >
-          {sourceMode === 'catalog' ? 'Search' : 'Hunt Peers'}
-        </Button>
-      </form>
+      </div>
 
       {/* Soulseek Pro Filters Panel (cleanly toggleable so casual users stay calm) */}
       {sourceMode === 'peers' && proFiltersOpen && (
@@ -494,18 +505,14 @@ export function DigPage({
                 placeholder="Match folder or filename…"
               />
             </div>
-            <label
-              style={{ borderRadius: 'var(--r-sm)' }}
-              className="flex h-8 cursor-pointer items-center gap-2 bg-[var(--pd-surface-3)] px-3"
-            >
-              <span className="pd-caption text-[var(--pd-ink-1)]">Free slots only</span>
-              <Toggle
-                checked={freeSlotsOnly}
-                onChange={setFreeSlotsOnly}
-                aria-label="Free slots only"
-              />
-            </label>
           </div>
+
+          <ToggleRow
+            title="Free slots only"
+            description="Hide peers with full upload queues so downloads start immediately."
+            checked={freeSlotsOnly}
+            onChange={setFreeSlotsOnly}
+          />
         </Card>
       )}
 
@@ -631,7 +638,7 @@ export function DigPage({
                       From Your Most Active Artists
                     </h2>
                     <span className="pd-caption text-[var(--pd-ink-3)]">
-                      Click to dig their catalog
+                      Open artist profile
                     </span>
                   </div>
                   <div className={`grid gap-4 ${gridClass}`}>
@@ -639,7 +646,11 @@ export function DigPage({
                       <button
                         key={ar.id}
                         type="button"
-                        onClick={() => runQuery(ar.display_name, 'catalog')}
+                        onClick={() =>
+                          onOpenLocalArtist
+                            ? onOpenLocalArtist(ar.id)
+                            : runQuery(ar.display_name, 'catalog')
+                        }
                         style={{ borderRadius: 'var(--r-lg)' }}
                         className="pd-press group flex flex-col p-2.5 text-left transition-colors hover:bg-[var(--pd-surface-2)] cursor-pointer"
                       >
@@ -1195,7 +1206,7 @@ export function DigPage({
               ) : (
                 <Card radius="xl" padding="none" className="overflow-hidden">
                   <div className="divide-y divide-[var(--pd-hairline)]">
-                    {filteredCandidates.slice(0, 80).map((c, idx) => {
+                    {filteredCandidates.slice(0, peerVisibleCount).map((c, idx) => {
                       const base = c.filename.split(/[\\/]/).pop() ?? c.filename;
                       const cleanName = base.replace(/\.[^.]+$/, '');
                       const job = findJobForTrack(jobs, {
@@ -1275,6 +1286,21 @@ export function DigPage({
                       );
                     })}
                   </div>
+                  {filteredCandidates.length > peerVisibleCount && (
+                    <div
+                      style={{ borderTop: '1px solid var(--pd-hairline)' }}
+                      className="flex items-center justify-center px-4 py-3"
+                    >
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        icon="expand_more"
+                        onClick={() => setPeerVisibleCount((n) => n + 80)}
+                      >
+                        Show more ({filteredCandidates.length - peerVisibleCount} remaining)
+                      </Button>
+                    </div>
+                  )}
                 </Card>
               )}
             </div>

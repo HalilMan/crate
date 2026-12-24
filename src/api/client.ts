@@ -147,6 +147,17 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify(body),
     }),
+  followCatalogArtist: (body: {
+    provider: string;
+    catalog_id: string;
+    name: string;
+    image_url?: string | null;
+    track_discography: boolean;
+  }) =>
+    apiFetch<LocalArtist>('/api/v1/library/artists/follow', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
   getAlbumDetail: (id: number) =>
     apiFetch<{ album: LocalAlbum; tracks: LocalTrack[] }>(`/api/v1/library/albums/${id}`),
   patchAlbum: (id: number, body: { auto_fill?: boolean }) =>

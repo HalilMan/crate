@@ -172,6 +172,14 @@
   ::-webkit-scrollbar-thumb:hover {
     background: var(--crate-ink-3);
   }
+
+  .pd-scrollbar-none {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .pd-scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 /* Custom hairline range slider (Mini Player volume) */

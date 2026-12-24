@@ -362,7 +362,7 @@ export function CommandPalette({
               setQuery(e.target.value);
               setSelectedIndex(0);
             }}
-            placeholder="Jump to album, artist, action, or press Enter to Search…"
+            placeholder="Search or jump to..."
             style={{ outline: 'none', boxShadow: 'none' }}
             className="pd-input-field selectable pd-body-md w-full bg-transparent text-[var(--pd-ink-1)] placeholder:text-[var(--pd-ink-3)] focus:outline-none"
           />

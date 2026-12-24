@@ -46,6 +46,9 @@ export interface PlayerTrack {
   coverUrl?: string | null;
   srcUrl: string;
   isPreview?: boolean;
+  localAlbumId?: number | null;
+  catalogProvider?: string | null;
+  catalogId?: string | null;
 }
 
 interface PlayerState {
@@ -164,7 +167,11 @@ function fmtSec(sec: number): string {
  * - Full transport cluster: Previous / Play-Pause / Next / Stop (square `stop`, no far-right `×`)
  * - Wide `flex-1` PD1 Slider + wheel-scrollable (`±5%`) Mute + Volume zone
  */
-export function MiniPlayerBar() {
+export function MiniPlayerBar({
+  onOpenAlbum,
+}: {
+  onOpenAlbum?: (track: PlayerTrack) => void;
+} = {}) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const volumeZoneRef = useRef<HTMLDivElement | null>(null);
   const {
@@ -284,12 +291,28 @@ export function MiniPlayerBar() {
         }}
         className="pd-glass pd-pop-in pointer-events-auto flex items-center gap-3"
       >
-        {/* 38x38 Cover Art + Title/Artist */}
+        {/* 38x38 Cover Art (rounded-8px --r-sm) + Clickable Title/Artist */}
         <div
+          onClick={() => {
+            if (onOpenAlbum && (current.localAlbumId || (current.catalogProvider && current.catalogId))) {
+              onOpenAlbum(current);
+            }
+          }}
           onContextMenu={(e) =>
             openCrateContextMenu(
               e,
               [
+                ...(onOpenAlbum &&
+                (current.localAlbumId || (current.catalogProvider && current.catalogId))
+                  ? [
+                      {
+                        label: 'Open Album',
+                        icon: 'album',
+                        onSelect: () => onOpenAlbum(current),
+                      },
+                      { type: 'separator' as const },
+                    ]
+                  : []),
                 {
                   label: 'Copy Track & Artist',
                   icon: 'content_copy',
@@ -309,13 +332,22 @@ export function MiniPlayerBar() {
               current.title,
             )
           }
-          className="flex min-w-0 w-[186px] shrink-0 items-center gap-2.5"
+          data-pd-tooltip={
+            onOpenAlbum && (current.localAlbumId || (current.catalogProvider && current.catalogId))
+              ? `Open ${current.album || 'album'}`
+              : undefined
+          }
+          className={`flex min-w-0 w-[186px] shrink-0 items-center gap-2.5 ${
+            onOpenAlbum && (current.localAlbumId || (current.catalogProvider && current.catalogId))
+              ? 'group/track cursor-pointer'
+              : ''
+          }`}
         >
           <div
             style={{
               width: '38px',
               height: '38px',
-              borderRadius: 'var(--r-pill)',
+              borderRadius: 'var(--r-sm)',
               boxShadow: '0 2px 10px var(--pd-accent-glow)',
             }}
             className="shrink-0 overflow-hidden bg-[var(--pd-surface-3)]"
@@ -323,7 +355,7 @@ export function MiniPlayerBar() {
             <CoverImage
               src={resolvedCover}
               alt={current.title}
-              radius="pill"
+              radius="sm"
               loading="eager"
               fallbackIconName="album"
               fallbackIconSize={18}
@@ -333,7 +365,7 @@ export function MiniPlayerBar() {
 
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
-              <p className="selectable pd-body-sm font-semibold truncate leading-tight text-[var(--pd-ink-1)]">
+              <p className="selectable pd-body-sm font-semibold truncate leading-tight text-[var(--pd-ink-1)] group-hover/track:underline">
                 {current.title}
               </p>
               {current.isPreview && (
@@ -437,7 +469,7 @@ export function MiniPlayerBar() {
         <div
           ref={volumeZoneRef}
           title={`Volume ${volPct}% — scroll mouse wheel to adjust`}
-          className="hidden sm:flex shrink-0 items-center gap-1.5 rounded-full px-2 py-1.5 -my-1.5 transition-colors hover:bg-[var(--pd-glass-hover)]"
+          className="flex shrink-0 items-center gap-1.5 rounded-full px-2 py-1.5 -my-1.5 transition-colors hover:bg-[var(--pd-glass-hover)]"
         >
           <button
             type="button"

@@ -946,6 +946,7 @@ function Shell() {
                     setDigFocusNonce((n) => n + 1);
                   }}
                   onOpenShelfTab={(sub) => pushView({ tab: 'shelf', sub })}
+                  onOpenDownloads={() => pushView({ tab: 'downloads' })}
                   onOpenLocalAlbum={(id) => pushView({ tab: 'album_local', id })}
                   onOpenCatalogAlbum={(provider, id, localAlbumId) =>
                     pushView({ tab: 'album_catalog', provider, id, localAlbumId })
@@ -969,6 +970,7 @@ function Shell() {
                   onOpenCatalogArtist={(provider, id) =>
                     pushView({ tab: 'artist_catalog', provider, id })
                   }
+                  onOpenLocalArtist={(id) => pushView({ tab: 'artist_local', id })}
                   onOpenCatalogAlbum={(provider, id, localAlbumId) =>
                     pushView({ tab: 'album_catalog', provider, id, localAlbumId })
                   }
@@ -1063,7 +1065,20 @@ function Shell() {
         </main>
 
         {/* Floating Frosted Mini Player Capsule (Centered over Right Content Pane) */}
-        <MiniPlayerBar />
+        <MiniPlayerBar
+          onOpenAlbum={(track) => {
+            if (track.localAlbumId) {
+              pushView({ tab: 'album_local', id: track.localAlbumId });
+            } else if (track.catalogProvider && track.catalogId) {
+              pushView({
+                tab: 'album_catalog',
+                provider: track.catalogProvider,
+                id: track.catalogId,
+                localAlbumId: track.localAlbumId ?? null,
+              });
+            }
+          }}
+        />
       </div>
 
       {/* Global Overlays & Modals */}

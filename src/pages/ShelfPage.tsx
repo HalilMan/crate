@@ -22,6 +22,7 @@ import {
   Button,
   Card,
   Checkbox,
+  ConfirmModal,
   CoverImage as PdCoverImage,
   EmptyState,
   IconButton,
@@ -73,7 +74,6 @@ export function ShelfPage({
   albumSort: controlledAlbumSort,
   collectionScope: controlledCollectionScope,
   searchText: controlledSearchText,
-  onChangeSubTab,
   onChangeCollectionView,
   onPatchCollectionState,
   onOpenLocalAlbum,
@@ -84,7 +84,7 @@ export function ShelfPage({
   albumSort?: AlbumSortMode;
   collectionScope?: CollectionFilter;
   searchText?: string;
-  onChangeSubTab: (t: 'collection' | 'wanted' | 'lab') => void;
+  onChangeSubTab?: (t: 'collection' | 'wanted' | 'lab') => void;
   onChangeCollectionView?: (v: ShelfViewMode) => void;
   onPatchCollectionState?: (patch: {
     albumSort?: AlbumSortMode;
@@ -139,6 +139,7 @@ export function ShelfPage({
 
   const [selectedMissing, setSelectedMissing] = useState<Record<string, boolean>>({});
   const [diagCopied, setDiagCopied] = useState(false);
+  const [confirmApproveSuspectOpen, setConfirmApproveSuspectOpen] = useState(false);
 
   useEffect(() => {
     if (!controlledCollectionView) {
@@ -272,7 +273,7 @@ export function ShelfPage({
 
   const filteredArtists = useMemo(() => {
     const q = searchText.trim().toLowerCase();
-    return artists.filter((a) => {
+    const list = artists.filter((a) => {
       if (q && !a.display_name.toLowerCase().includes(q)) return false;
       if (collectionScope === 'following') return a.track_discography;
       if (collectionScope === 'ignored') return a.is_local_only;
@@ -281,6 +282,13 @@ export function ShelfPage({
         return incompleteArtistNames.has(a.display_name.trim().toLowerCase());
       }
       return true;
+    });
+    // Always sort followed artists to the top, preserving alphabetical order within each group
+    return [...list].sort((a, b) => {
+      if (a.track_discography !== b.track_discography) {
+        return a.track_discography ? -1 : 1;
+      }
+      return a.display_name.localeCompare(b.display_name, undefined, { sensitivity: 'base' });
     });
   }, [artists, searchText, collectionScope, incompleteArtistNames]);
 
@@ -300,35 +308,112 @@ export function ShelfPage({
   };
 
   const gridClass = gridColsForCardSize(cardSize);
+  const unverifiedFlacCount = auditData?.unverified_flac_count ?? 0;
+
+  const pageHeading =
+    subTab === 'wanted'
+      ? {
+          title: 'Wanted',
+          subtitle: 'Missing tracks from albums you own and artists you follow.',
+        }
+      : subTab === 'lab'
+        ? {
+            title: 'Mastering',
+            subtitle:
+              'Spectral and bit-depth checks for your files. Replaced files go to your Trash folder.',
+          }
+        : {
+            title: 'Library',
+            subtitle: 'Your local albums and artists.',
+          };
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="pd-display-md text-[var(--pd-ink-1)]">Library</h1>
-          <p className="pd-body-sm mt-0.5 text-[var(--pd-ink-2)]">
-            Your local collection, wanted releases, and mastering lab.
-          </p>
+          <h1 className="pd-display-md text-[var(--pd-ink-1)]">{pageHeading.title}</h1>
+          <p className="pd-body-sm mt-0.5 text-[var(--pd-ink-2)]">{pageHeading.subtitle}</p>
         </div>
 
-        <Segmented<'collection' | 'wanted' | 'lab'>
-          size="md"
-          value={subTab}
-          onChange={onChangeSubTab}
-          options={[
-            {
-              value: 'collection',
-              label: 'Collection',
-              badge: collectionView === 'albums' ? albums.length : artists.length,
-            },
-            {
-              value: 'wanted',
-              label: 'Wanted',
-              badge: missingData?.total_missing_tracks ?? 0,
-            },
-            { value: 'lab', label: 'Mastering' },
-          ]}
-        />
+        {subTab === 'wanted' && (
+          <div className="flex flex-wrap items-center gap-2">
+            {suspectJobCount > 0 && (
+              <Button
+                size="md"
+                variant="secondary"
+                icon="check_circle"
+                loading={approveAllSuspectMut.isPending}
+                onClick={() => setConfirmApproveSuspectOpen(true)}
+              >
+                Approve Suspect ({suspectJobCount})
+              </Button>
+            )}
+            <Button
+              size="md"
+              variant="secondary"
+              icon="sensors"
+              loading={scanMissingMut.isPending}
+              onClick={() => scanMissingMut.mutate()}
+            >
+              Scan
+            </Button>
+            <Button
+              size="md"
+              variant="primary"
+              icon="download"
+              disabled={checkedMissingTracks.length === 0}
+              loading={enqueueMut.isPending}
+              onClick={() =>
+                enqueueMut.mutate({
+                  items: checkedMissingTracks.map((t) => toMissingInput(t)),
+                  toastTitle: `Queued ${checkedMissingTracks.length} tracks`,
+                  toastSubtitle: 'Hunting via Soulseek Complete Pack + failover',
+                })
+              }
+            >
+              Grab Selected ({checkedMissingTracks.length})
+            </Button>
+            <IconButton
+              size="md"
+              variant="secondary"
+              icon="more_horiz"
+              label="Wanted actions"
+              onClick={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                pdOpenCrateContextMenu(
+                  {
+                    preventDefault: () => {},
+                    stopPropagation: () => {},
+                    clientX: rect.left,
+                    clientY: rect.bottom + 6,
+                  } as unknown as MouseEvent,
+                  [
+                    {
+                      label: diagCopied ? 'Copied Diagnostics' : 'Copy Diagnostics',
+                      icon: diagCopied ? 'check' : 'content_paste',
+                      disabled: diagMut.isPending,
+                      onSelect: () => diagMut.mutate(),
+                    },
+                  ],
+                  'Wanted',
+                );
+              }}
+            />
+          </div>
+        )}
+
+        {subTab === 'lab' && (
+          <Button
+            size="md"
+            variant="primary"
+            icon="graphic_eq"
+            disabled={unverifiedFlacCount === 0}
+            loading={batchAuditMut.isPending}
+            onClick={() => batchAuditMut.mutate()}
+          >
+            Audit unverified ({unverifiedFlacCount})
+          </Button>
+        )}
       </div>
 
       {/* TAB 1: COLLECTION */}
@@ -514,22 +599,22 @@ export function ShelfPage({
                           radius="md"
                           className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                         />
-                        {/* 3-Layer Progressive Disclosure: Layer 1 calm, Layer 3 Studio Telemetry */}
-                        {missingCount > 0 ? (
-                          <span className="absolute bottom-2 right-2">
-                            <Badge tone="accent">{missingCount} missing</Badge>
-                          </span>
-                        ) : isLossy ? (
-                          <span className="absolute bottom-2 right-2">
-                            <Badge tone="warn">Upgrade</Badge>
-                          </span>
-                        ) : studioTelemetry && alb.quality_summary ? (
-                          <span className="absolute bottom-2 right-2">
-                            <Badge tone={alb.hires_count > 0 ? 'hires' : 'ok'}>
-                              {alb.quality_summary}
-                            </Badge>
-                          </span>
-                        ) : null}
+                        {/* 3-Layer Progressive Disclosure: stack missing + Upgrade cleanly without overlap */}
+                        {(missingCount > 0 ||
+                          isLossy ||
+                          (studioTelemetry && alb.quality_summary)) && (
+                          <div className="absolute inset-x-2 bottom-2 flex flex-wrap items-center justify-end gap-1.5">
+                            {missingCount > 0 && (
+                              <Badge tone="accent">{missingCount} missing</Badge>
+                            )}
+                            {isLossy && <Badge tone="warn">Upgrade</Badge>}
+                            {!missingCount && !isLossy && studioTelemetry && alb.quality_summary && (
+                              <Badge tone={alb.hires_count > 0 ? 'hires' : 'ok'}>
+                                {alb.quality_summary}
+                              </Badge>
+                            )}
+                          </div>
+                        )}
                       </div>
                       <p className="pd-body-md mt-2.5 truncate font-medium text-[var(--pd-ink-1)]">
                         {alb.title}
@@ -558,6 +643,20 @@ export function ShelfPage({
               icon="person"
               title="No artists match your filter"
               description="Try clearing your search or switching the collection scope."
+              action={
+                (searchText || collectionScope !== 'all') && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      setSearchText('');
+                      setCollectionScope('all');
+                    }}
+                  >
+                    Reset Filters
+                  </Button>
+                )
+              }
             />
           ) : (
             <div className={`grid gap-4 ${gridClass}`}>
@@ -601,20 +700,19 @@ export function ShelfPage({
                       fallbackIconName="person"
                       className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                     />
-                    {artist.is_local_only && (
-                      <span className="absolute left-2 top-2">
-                        <Badge tone="neutral" icon="visibility_off">
-                          Ignored
-                        </Badge>
-                      </span>
-                    )}
-                    {artist.track_discography && (
+                    {artist.track_discography ? (
                       <span className="absolute right-2 top-2">
                         <Badge tone="accent" icon="favorite">
                           Following
                         </Badge>
                       </span>
-                    )}
+                    ) : artist.is_local_only ? (
+                      <span className="absolute right-2 top-2">
+                        <Badge tone="neutral" icon="visibility_off">
+                          Ignored
+                        </Badge>
+                      </span>
+                    ) : null}
                   </div>
                   <p className="pd-body-md mt-2.5 truncate font-medium text-[var(--pd-ink-1)]">
                     {artist.display_name}
@@ -633,60 +731,6 @@ export function ShelfPage({
       {/* TAB 2: WANTED QUEUE */}
       {subTab === 'wanted' && (
         <div className="space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="pd-body-sm text-[var(--pd-ink-2)]">
-              Incomplete albums &amp; followed-artist releases cross-referenced with Noctis album pairing.
-            </p>
-            <div className="flex flex-wrap items-center gap-2">
-              {suspectJobCount > 0 && (
-                <Button
-                  size="md"
-                  variant="secondary"
-                  icon="check_circle"
-                  loading={approveAllSuspectMut.isPending}
-                  onClick={() => approveAllSuspectMut.mutate()}
-                >
-                  Approve Suspect ({suspectJobCount})
-                </Button>
-              )}
-              <Button
-                size="md"
-                variant="secondary"
-                icon="sensors"
-                loading={scanMissingMut.isPending}
-                onClick={() => scanMissingMut.mutate()}
-              >
-                Scan Missing Now
-              </Button>
-              <Button
-                size="md"
-                variant="ghost"
-                icon={diagCopied ? 'check' : 'content_paste'}
-                loading={diagMut.isPending}
-                onClick={() => diagMut.mutate()}
-              >
-                {diagCopied ? 'Copied Diagnostics' : 'Copy Diagnostics'}
-              </Button>
-              {checkedMissingTracks.length > 0 && (
-                <Button
-                  size="md"
-                  variant="primary"
-                  icon="download"
-                  loading={enqueueMut.isPending}
-                  onClick={() =>
-                    enqueueMut.mutate({
-                      items: checkedMissingTracks.map((t) => toMissingInput(t)),
-                      toastTitle: `Queued ${checkedMissingTracks.length} tracks`,
-                      toastSubtitle: 'Hunting via Soulseek Complete Pack + failover',
-                    })
-                  }
-                >
-                  Grab Selected ({checkedMissingTracks.length})
-                </Button>
-              )}
-            </div>
-          </div>
-
           {missingLoading ? (
             <div className="space-y-3">
               <Skeleton className="h-24 w-full" radius="xl" />
@@ -888,22 +932,6 @@ export function ShelfPage({
       {/* TAB 3: MASTERING LAB */}
       {subTab === 'lab' && (
         <div className="space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="pd-body-sm text-[var(--pd-ink-2)]">
-              Read-only FFT spectral &amp; 24-bit LSB integrity inspection. Replaced lossy or fake files move safely to{' '}
-              <code className="selectable text-[var(--pd-ink-1)]">.trash</code>.
-            </p>
-            <Button
-              size="md"
-              variant="primary"
-              icon="graphic_eq"
-              loading={batchAuditMut.isPending}
-              onClick={() => batchAuditMut.mutate()}
-            >
-              Audit 30 Unverified FLACs
-            </Button>
-          </div>
-
           {auditLoading || !auditData ? (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <Skeleton className="h-24 w-full" radius="xl" />
@@ -966,22 +994,20 @@ export function ShelfPage({
                         return (
                           <div
                             key={tr.id}
-                            className="flex min-h-[56px] flex-wrap items-center gap-3 px-5 py-2.5 transition-colors hover:bg-[var(--pd-surface-3)]/50"
+                            className="flex min-h-[64px] flex-wrap items-center gap-3 px-5 py-3 transition-colors hover:bg-[var(--pd-surface-3)]/50"
                           >
                             <div className="min-w-[180px] flex-1">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <p className="pd-body-md truncate font-medium text-[var(--pd-ink-1)]">
-                                  {tr.title}
-                                </p>
-                                <Badge tone="warn" icon="warning">
-                                  Suspect{specSuffix}
-                                </Badge>
-                              </div>
-                              <p className="pd-caption truncate text-[var(--pd-ink-2)]">
+                              <p className="pd-body-md truncate font-medium text-[var(--pd-ink-1)]">
+                                {tr.title}
+                              </p>
+                              <p className="pd-caption mt-0.5 truncate text-[var(--pd-ink-2)]">
                                 {tr.artist_name} · {tr.album_title}
                               </p>
                             </div>
-                            <div className="flex shrink-0 items-center gap-2">
+                            <div className="flex shrink-0 items-center justify-end gap-2">
+                              <Badge tone="warn" icon="warning">
+                                Suspect{specSuffix}
+                              </Badge>
                               <Button
                                 size="sm"
                                 variant="secondary"
@@ -1076,25 +1102,23 @@ export function ShelfPage({
                           ? `${tr.codec?.toUpperCase() || 'Lossy'}${
                               tr.bitrate_kbps ? ` ${tr.bitrate_kbps}k` : ''
                             }`
-                          : 'Upgrade';
+                          : null;
 
                         return (
                           <div
                             key={tr.id}
-                            className="flex min-h-[56px] flex-wrap items-center gap-3 px-5 py-2.5 transition-colors hover:bg-[var(--pd-surface-3)]/50"
+                            className="flex min-h-[60px] flex-wrap items-center gap-3 px-5 py-2.5 transition-colors hover:bg-[var(--pd-surface-3)]/50"
                           >
                             <div className="min-w-[180px] flex-1">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <p className="pd-body-md truncate font-medium text-[var(--pd-ink-1)]">
-                                  {tr.title}
-                                </p>
-                                <Badge tone="warn">{codecLabel}</Badge>
-                              </div>
-                              <p className="pd-caption truncate text-[var(--pd-ink-2)]">
+                              <p className="pd-body-md truncate font-medium text-[var(--pd-ink-1)]">
+                                {tr.title}
+                              </p>
+                              <p className="pd-caption mt-0.5 truncate text-[var(--pd-ink-2)]">
                                 {tr.artist_name} · {tr.album_title}
                               </p>
                             </div>
                             <div className="flex shrink-0 items-center gap-2">
+                              {codecLabel && <Badge tone="warn">{codecLabel}</Badge>}
                               <InlineTrackAction
                                 job={job}
                                 optimisticQueued={!!optimisticKeys[tKey]}
@@ -1126,6 +1150,19 @@ export function ShelfPage({
           )}
         </div>
       )}
+
+      <ConfirmModal
+        open={confirmApproveSuspectOpen}
+        onClose={() => setConfirmApproveSuspectOpen(false)}
+        onConfirm={() => {
+          setConfirmApproveSuspectOpen(false);
+          approveAllSuspectMut.mutate();
+        }}
+        title={`Approve ${suspectJobCount} suspect ${suspectJobCount === 1 ? 'file' : 'files'}?`}
+        description="These downloads failed spectral verification and may be upsampled or transcoded. Importing them anyway will add them to your library."
+        confirmLabel={`Import ${suspectJobCount} anyway`}
+        loading={approveAllSuspectMut.isPending}
+      />
     </div>
   );
 }

@@ -270,6 +270,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/v1/library/stats", get(routes::library::get_stats))
         .route("/api/v1/library/scan", post(routes::library::trigger_scan))
         .route("/api/v1/library/artists", get(routes::library::list_artists))
+        .route("/api/v1/library/artists/follow", post(routes::library::follow_catalog_artist))
         .route("/api/v1/library/artists/{id}", get(routes::library::get_artist_detail))
         .route("/api/v1/library/artists/{id}", patch(routes::library::patch_artist))
         .route("/api/v1/library/albums", get(routes::library::list_albums))

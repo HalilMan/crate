@@ -84,6 +84,10 @@
 - [ ] **Deeper Noctis Synergy:** Improved read-only Noctis paired-album sync, shared cover/lyrics naming standards, and optional local companion hooks.
 - [ ] **Long-Term Exploration:** Signed macOS desktop build (`.dmg` / universal binary) when needed.
 
+## Milestone `v2.6.0` / `v2.7.0` - Discovery & Personal Listening Stats
+- [ ] **Spotify-style Library-Based Home Recommendations:** Surface personalized album & artist recommendations on Home derived from your owned library, followed artists, and taste profile (similar artists, deep-cut eras, label mates, and lossless discovery rails).
+- [ ] **Persistent Stats Tracking & Stats Page ("Crate Wrapped"):** Track listening, digging, mastering upgrades, and collection growth persistently in SQLite, paired with a dedicated Stats page and seasonal/yearly Crate Wrapped recap.
+
 ---
 
 ## Live Audit Log

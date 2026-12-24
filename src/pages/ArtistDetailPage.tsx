@@ -103,6 +103,32 @@ export function ArtistDetailPage({
     },
   });
 
+  const followCatalogMut = useMutation({
+    mutationFn: (nextFollow: boolean) =>
+      api.followCatalogArtist({
+        provider: resolvedProvider ?? 'deezer',
+        catalog_id: resolvedCatalogId ?? '',
+        name: artistName,
+        image_url: catalogQuery.data?.artist.image_url ?? null,
+        track_discography: nextFollow,
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['library'] });
+      qc.invalidateQueries({ queryKey: ['catalog'] });
+      qc.invalidateQueries({ queryKey: ['missing'] });
+    },
+  });
+
+  const handleToggleFollow = () => {
+    if (effectiveLocalId) {
+      patchLocalMut.mutate({ track_discography: !isTracked });
+    } else if (catalogQuery.data?.artist) {
+      followCatalogMut.mutate(!isTracked);
+    }
+  };
+  const canFollow = Boolean(effectiveLocalId || catalogQuery.data?.artist);
+  const followPending = patchLocalMut.isPending || followCatalogMut.isPending;
+
   const grabAlbumMissing = async (alb: CatalogAlbumResult) => {
     const albKey = albumOptimisticKey({
       catalogAlbumId: alb.id,
@@ -186,12 +212,12 @@ export function ArtistDetailPage({
           openCrateContextMenu(
             e,
             [
-              ...(effectiveLocalId
+              ...(canFollow
                 ? [
                     {
                       label: isTracked ? 'Unfollow Artist' : 'Follow Artist',
                       icon: 'favorite',
-                      onSelect: () => patchLocalMut.mutate({ track_discography: !isTracked }),
+                      onSelect: handleToggleFollow,
                     },
                     { type: 'separator' as const },
                   ]
@@ -207,15 +233,12 @@ export function ArtistDetailPage({
         }
       >
         <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
-          <div
-            style={{ borderRadius: 'var(--r-lg)' }}
-            className="h-28 w-28 shrink-0 overflow-hidden bg-[var(--pd-surface-3)]"
-          >
+          <div className="h-28 w-28 shrink-0 overflow-hidden rounded-full bg-[var(--pd-surface-3)]">
             <CoverImage
               src={headerArtPrimary}
               fallbackSrc={headerArtFallback}
               alt={artistName}
-              radius="lg"
+              radius="pill"
               loading="eager"
               fallbackIconName="person"
               fallbackIconSize={36}
@@ -232,28 +255,32 @@ export function ArtistDetailPage({
                 tracks
               </p>
             )}
-            {effectiveLocalId && (
+            {(canFollow || effectiveLocalId) && (
               <div className="mt-4 flex flex-wrap items-center gap-2">
-                <Button
-                  size="sm"
-                  variant={isTracked ? 'primary' : 'secondary'}
-                  icon="favorite"
-                  iconFilled={isTracked}
-                  loading={patchLocalMut.isPending}
-                  onClick={() => patchLocalMut.mutate({ track_discography: !isTracked })}
-                  title="Follow this artist for new releases & missing discography tracking"
-                >
-                  {isTracked ? 'Following' : 'Follow'}
-                </Button>
-                <Button
-                  size="sm"
-                  variant={isLocalOnly ? 'secondary' : 'ghost'}
-                  icon="visibility_off"
-                  onClick={() => patchLocalMut.mutate({ is_local_only: !isLocalOnly })}
-                  title="Keep in your library without flagging missing tracks"
-                >
-                  {isLocalOnly ? 'Ignored in Missing' : 'Ignore in Missing'}
-                </Button>
+                {canFollow && (
+                  <Button
+                    size="sm"
+                    variant={isTracked ? 'primary' : 'secondary'}
+                    icon="favorite"
+                    iconFilled={isTracked}
+                    loading={followPending}
+                    onClick={handleToggleFollow}
+                    data-pd-tooltip="Follow this artist for new releases & missing discography tracking"
+                  >
+                    {isTracked ? 'Following' : 'Follow'}
+                  </Button>
+                )}
+                {effectiveLocalId && (
+                  <Button
+                    size="sm"
+                    variant={isLocalOnly ? 'secondary' : 'ghost'}
+                    icon="visibility_off"
+                    onClick={() => patchLocalMut.mutate({ is_local_only: !isLocalOnly })}
+                    data-pd-tooltip="Keep in your library without showing in Wanted"
+                  >
+                    {isLocalOnly ? 'Hidden from Wanted' : 'Hide from Wanted'}
+                  </Button>
+                )}
               </div>
             )}
           </div>

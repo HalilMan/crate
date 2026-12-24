@@ -19,6 +19,7 @@ import {
   Badge,
   Button,
   Card,
+  ConfirmModal,
   EmptyState,
   Icon,
   IconButton,
@@ -188,6 +189,8 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
   const [minimizeToTray, setMinimizeToTray] = useState(true);
   const [desktopNotif, setDesktopNotif] = useState(true);
   const [remoteAccessEnabled, setRemoteAccessEnabled] = useState(true);
+  const [confirmResetSidebarOpen, setConfirmResetSidebarOpen] = useState(false);
+  const [confirmResetPeer, setConfirmResetPeer] = useState<string | null>(null);
   const [customTitlebar, setCustomTitlebar] = useState(getInitialCustomTitlebar);
   const [appIcon, setAppIcon] = useState('icon1');
 
@@ -417,7 +420,7 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
       <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
         <nav
           aria-label="Settings categories"
-          className="flex shrink-0 gap-1 overflow-x-auto pb-1 lg:w-[228px] lg:flex-col lg:overflow-visible lg:pb-0"
+          className="pd-scrollbar-none flex shrink-0 gap-1 overflow-x-auto pb-1 lg:w-[228px] lg:flex-col lg:overflow-visible lg:pb-0"
         >
           {SETTINGS_CATEGORIES.map((cat) => {
             const active = activeSection === cat.id;
@@ -667,7 +670,7 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
                     size="sm"
                     variant="secondary"
                     icon="restart_alt"
-                    onClick={resetSidebarCustomization}
+                    onClick={() => setConfirmResetSidebarOpen(true)}
                   >
                     Reset Default Order
                   </Button>
@@ -1338,7 +1341,7 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
                         <Button
                           size="sm"
                           variant="ghost"
-                          onClick={() => unblockPeerMut.mutate(p.username)}
+                          onClick={() => setConfirmResetPeer(p.username)}
                         >
                           Reset
                         </Button>
@@ -1661,6 +1664,32 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
           )}
         </div>
       </div>
+
+      <ConfirmModal
+        open={confirmResetSidebarOpen}
+        onClose={() => setConfirmResetSidebarOpen(false)}
+        onConfirm={() => {
+          setConfirmResetSidebarOpen(false);
+          resetSidebarCustomization();
+        }}
+        title="Reset sidebar to default order?"
+        description="This restores the default navigation order and shows any hidden sidebar destinations."
+        confirmLabel="Reset Default Order"
+      />
+
+      <ConfirmModal
+        open={confirmResetPeer !== null}
+        onClose={() => setConfirmResetPeer(null)}
+        onConfirm={() => {
+          const peer = confirmResetPeer;
+          setConfirmResetPeer(null);
+          if (peer) unblockPeerMut.mutate(peer);
+        }}
+        title={confirmResetPeer ? `Reset reputation for ${confirmResetPeer}?` : 'Reset peer?'}
+        description="This clears any cooldown or failure history recorded for this Soulseek peer."
+        confirmLabel="Reset Peer"
+        loading={unblockPeerMut.isPending}
+      />
     </div>
   );
 }

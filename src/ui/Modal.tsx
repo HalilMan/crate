@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
+import { Button } from './Button';
 import { IconButton } from './IconButton';
 
 export interface ModalProps {
@@ -93,5 +94,57 @@ export function Modal({
         )}
       </div>
     </div>
+  );
+}
+
+export interface ConfirmModalProps {
+  open: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+  title: string;
+  description: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  danger?: boolean;
+  loading?: boolean;
+}
+
+export function ConfirmModal({
+  open,
+  onClose,
+  onConfirm,
+  title,
+  description,
+  confirmLabel = 'Confirm',
+  cancelLabel = 'Cancel',
+  danger = false,
+  loading = false,
+}: ConfirmModalProps) {
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={title}
+      maxWidth="sm"
+      footer={
+        <>
+          <Button size="sm" variant="ghost" onClick={onClose} disabled={loading}>
+            {cancelLabel}
+          </Button>
+          <Button
+            size="sm"
+            variant={danger ? 'danger' : 'primary'}
+            loading={loading}
+            onClick={() => {
+              onConfirm();
+            }}
+          >
+            {confirmLabel}
+          </Button>
+        </>
+      }
+    >
+      <p className="pd-body-sm text-[var(--pd-ink-2)]">{description}</p>
+    </Modal>
   );
 }

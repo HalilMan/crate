@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
 import type { LocalAlbumSummary, MissingAlbumGroup, RadarRelease } from '../api/types';
@@ -43,11 +43,13 @@ interface HighlightItem {
 export function DeskPage({
   onOpenDig,
   onOpenShelfTab,
+  onOpenDownloads,
   onOpenLocalAlbum,
   onOpenCatalogAlbum,
 }: {
   onOpenDig: () => void;
   onOpenShelfTab: (sub: 'collection' | 'wanted' | 'lab') => void;
+  onOpenDownloads?: () => void;
   onOpenLocalAlbum: (id: number) => void;
   onOpenCatalogAlbum: (provider: string, id: string, localAlbumId?: number | null) => void;
 }) {
@@ -58,6 +60,27 @@ export function DeskPage({
   const studioTelemetry = useUiPrefsStore((s) => s.studioTelemetry);
   const { data: jobs = [] } = useLiveDownloadJobs();
   const enqueueMut = useEnqueueDownloads();
+
+  const finishRailRef = useRef<HTMLDivElement | null>(null);
+  const [railCanScrollLeft, setRailCanScrollLeft] = useState(false);
+  const [railCanScrollRight, setRailCanScrollRight] = useState(false);
+
+  const updateRailScroll = useCallback(() => {
+    const el = finishRailRef.current;
+    if (!el) {
+      setRailCanScrollLeft(false);
+      setRailCanScrollRight(false);
+      return;
+    }
+    setRailCanScrollLeft(el.scrollLeft > 4);
+    setRailCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+  }, []);
+
+  const scrollFinishRail = (dir: -1 | 1) => {
+    const el = finishRailRef.current;
+    if (!el) return;
+    el.scrollBy({ left: dir * 340, behavior: 'smooth' });
+  };
 
   const { data: stats, isLoading: statsLoading } = useQuery({
     queryKey: ['library', 'stats'],
@@ -84,25 +107,6 @@ export function DeskPage({
     queryFn: api.getRadarDrops,
   });
 
-  const approveAllSuspectMut = useMutation({
-    mutationFn: api.approveAllSuspectJobs,
-    onSuccess: (res) => {
-      qc.invalidateQueries({ queryKey: ['downloads'] });
-      qc.invalidateQueries({ queryKey: ['library'] });
-      qc.invalidateQueries({ queryKey: ['missing'] });
-      qc.invalidateQueries({ queryKey: ['audit'] });
-      pushToast({ title: `Approved ${res.approved} suspect file${res.approved === 1 ? '' : 's'}` });
-    },
-  });
-
-  const retryFailedMut = useMutation({
-    mutationFn: api.retryFailedJobs,
-    onSuccess: (res) => {
-      qc.invalidateQueries({ queryKey: ['downloads'] });
-      pushToast({ title: `Retrying ${res.retried} failed job${res.retried === 1 ? '' : 's'}` });
-    },
-  });
-
   const refreshRadarMut = useMutation({
     mutationFn: api.refreshRadarDrops,
     onSuccess: (res) => {
@@ -122,9 +126,14 @@ export function DeskPage({
   const upgradeTracks = audit?.lossy_tracks ?? audit?.mp3_tracks ?? [];
   const radarReleases = radar?.releases ?? [];
 
-  const suspectCount = jobs.filter((j) => j.status === 'needs_review').length;
-  const failedCount = jobs.filter((j) => j.status === 'failed').length;
-  const awaitingCount = jobs.filter((j) => j.status === 'awaiting_selection').length;
+  useEffect(() => {
+    const el = finishRailRef.current;
+    if (!el) return;
+    updateRailScroll();
+    const ro = new ResizeObserver(updateRailScroll);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [incompleteGroups.length, updateRailScroll]);
 
   const grabRadarRelease = async (rel: RadarRelease) => {
     const albKey = albumOptimisticKey({
@@ -509,59 +518,6 @@ export function DeskPage({
 
   return (
     <div className="space-y-9">
-      {/* Attention Banner (only when actionable download issues exist) */}
-      {(suspectCount > 0 || failedCount > 0 || awaitingCount > 0) && (
-        <Card
-          radius="xl"
-          padding="md"
-          style={{
-            backgroundColor: 'color-mix(in srgb, var(--pd-warn) 10%, var(--pd-surface-2))',
-            border: '1px solid color-mix(in srgb, var(--pd-warn) 28%, transparent)',
-          }}
-          className="flex flex-wrap items-center justify-between gap-3"
-        >
-          <div className="flex items-center gap-2.5">
-            <Icon name="warning" size={20} filled style={{ color: 'var(--pd-warn)' }} />
-            <span className="pd-body-sm pd-tabular text-[var(--pd-ink-1)]">
-              {[
-                suspectCount > 0 ? `${suspectCount} suspect review` : null,
-                failedCount > 0 ? `${failedCount} failed` : null,
-                awaitingCount > 0 ? `${awaitingCount} awaiting source` : null,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            </span>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {suspectCount > 0 && (
-              <Button
-                size="sm"
-                variant="secondary"
-                icon="check_circle"
-                loading={approveAllSuspectMut.isPending}
-                onClick={() => approveAllSuspectMut.mutate()}
-              >
-                Approve Suspect ({suspectCount})
-              </Button>
-            )}
-            {failedCount > 0 && (
-              <Button
-                size="sm"
-                variant="secondary"
-                icon="refresh"
-                loading={retryFailedMut.isPending}
-                onClick={() => retryFailedMut.mutate()}
-              >
-                Retry Failed ({failedCount})
-              </Button>
-            )}
-            <Button size="sm" variant="ghost" onClick={() => setDrawerOpen(true)}>
-              Open Downloads
-            </Button>
-          </div>
-        </Card>
-      )}
-
       {/* Section 1: Crate Highlights Hero Rail */}
       <section className="space-y-4">
         <div className="flex items-end justify-between gap-3">
@@ -571,8 +527,8 @@ export function DeskPage({
               Fresh drops, records close to completion, and picks from your vault.
             </p>
           </div>
-          <Button variant="primary" size="md" icon="search" onClick={onOpenDig}>
-            Dig New Releases
+          <Button variant="ghost" size="md" icon="search" onClick={onOpenDig}>
+            Find music
           </Button>
         </div>
 
@@ -589,10 +545,10 @@ export function DeskPage({
               }}
               className="pd-highlight-card group relative flex min-h-[224px] cursor-pointer flex-col justify-between overflow-hidden text-white"
             >
-              {/* Softly layered full-bleed & tilted album cover art */}
+              {/* Softly layered full-bleed ambient cover art */}
               {card.coverSrc && (
                 <>
-                  <div className="pointer-events-none absolute inset-0 z-0 opacity-22 transition-transform duration-500 group-hover:scale-105">
+                  <div className="pointer-events-none absolute inset-0 z-0 opacity-[0.22] transition-transform duration-500 group-hover:scale-105">
                     <CoverImage
                       src={card.coverSrc}
                       fallbackSrc={card.coverFallback}
@@ -608,18 +564,6 @@ export function DeskPage({
                         'linear-gradient(180deg, rgba(12,12,16,0.22) 0%, rgba(12,12,16,0.68) 60%, rgba(12,12,16,0.92) 100%)',
                     }}
                   />
-                  <div
-                    style={{ borderRadius: 'var(--r-md)' }}
-                    className="pointer-events-none absolute -right-2 top-11 z-0 h-28 w-28 rotate-[7deg] overflow-hidden shadow-2xl ring-1 ring-white/15 transition-transform duration-300 group-hover:rotate-[4deg] group-hover:scale-[1.04]"
-                  >
-                    <CoverImage
-                      src={card.coverSrc}
-                      fallbackSrc={card.coverFallback}
-                      alt={card.title}
-                      radius="md"
-                      className="h-full w-full object-cover"
-                    />
-                  </div>
                 </>
               )}
 
@@ -647,26 +591,37 @@ export function DeskPage({
                 </button>
               </div>
 
-              {/* Bottom content: Cabinet Grotesk title + 1-click action */}
-              <div className="relative z-10 mt-auto pt-10 pr-24">
-                <h2 className="pd-display-md truncate text-white">{card.title}</h2>
-                <p className="pd-caption mt-1 truncate text-white/75">{card.subtitle}</p>
-                <div className="mt-3.5" onClick={(e) => e.stopPropagation()}>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    icon={card.actionIcon}
-                    onClick={card.onAction}
-                    style={{
-                      backgroundColor: 'rgba(255, 255, 255, 0.16)',
-                      color: '#FFFFFF',
-                      borderRadius: 'var(--r-pill)',
-                      backdropFilter: 'blur(12px)',
-                    }}
-                  >
-                    {card.actionLabel}
-                  </Button>
+              {/* Bottom content: clean flex layout with cover thumbnail (no magic pr-24 offsets) */}
+              <div className="relative z-10 mt-auto flex items-end justify-between gap-3 pt-8">
+                <div className="min-w-0 flex-1">
+                  <h2 className="pd-display-md truncate text-white">{card.title}</h2>
+                  <p className="pd-caption mt-1 truncate text-white/75">{card.subtitle}</p>
+                  <div className="mt-3.5" onClick={(e) => e.stopPropagation()}>
+                    <Button
+                      size="sm"
+                      variant="glassOnDark"
+                      icon={card.actionIcon}
+                      onClick={card.onAction}
+                    >
+                      {card.actionLabel}
+                    </Button>
+                  </div>
                 </div>
+
+                {card.coverSrc && (
+                  <div
+                    style={{ borderRadius: 'var(--r-md)' }}
+                    className="pointer-events-none h-20 w-20 shrink-0 rotate-[4deg] overflow-hidden shadow-2xl ring-1 ring-white/15 transition-transform duration-300 group-hover:rotate-[1deg] group-hover:scale-[1.04]"
+                  >
+                    <CoverImage
+                      src={card.coverSrc}
+                      fallbackSrc={card.coverFallback}
+                      alt={card.title}
+                      radius="md"
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+                )}
               </div>
             </div>
           ))}
@@ -688,7 +643,7 @@ export function DeskPage({
             iconRight="arrow_forward"
             onClick={() => onOpenShelfTab('collection')}
           >
-            Open Library
+            See all
           </Button>
         </div>
 
@@ -816,7 +771,7 @@ export function DeskPage({
             iconRight="arrow_forward"
             onClick={() => onOpenShelfTab('wanted')}
           >
-            View All ({incompleteGroups.length})
+            See all
           </Button>
         </div>
 
@@ -838,114 +793,177 @@ export function DeskPage({
             </Button>
           </Card>
         ) : (
-          <div className="flex gap-4 overflow-x-auto pb-2">
-            {incompleteGroups.slice(0, 10).map((group) => {
-              const albumJobs = findJobsForAlbum(jobs, {
-                catalogAlbumId: group.catalog_album_id,
-                artist: group.artist_name,
-                album: group.album_title,
-              });
-              const albKey = albumOptimisticKey({
-                catalogAlbumId: group.catalog_album_id,
-                artist: group.artist_name,
-                album: group.album_title,
-              });
-              const isQueued =
-                Boolean(optimisticKeys[albKey]) ||
-                albumJobs.some(
-                  (j) =>
-                    j.status === 'queued' ||
-                    j.status === 'searching' ||
-                    j.status === 'downloading' ||
-                    j.status === 'verifying' ||
-                    j.status === 'importing',
-                );
+          <div className="relative">
+            {railCanScrollLeft && (
+              <button
+                type="button"
+                aria-label="Scroll left"
+                data-pd-tooltip="Scroll left"
+                onClick={() => scrollFinishRail(-1)}
+                style={{ borderRadius: 'var(--r-pill)' }}
+                className="pd-glass pd-press absolute left-2 top-1/2 z-20 flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center text-[var(--pd-ink-1)] transition-transform hover:scale-105"
+              >
+                <Icon name="chevron_left" size={22} />
+              </button>
+            )}
+            {railCanScrollRight && (
+              <button
+                type="button"
+                aria-label="Scroll right"
+                data-pd-tooltip="Scroll right"
+                onClick={() => scrollFinishRail(1)}
+                style={{ borderRadius: 'var(--r-pill)' }}
+                className="pd-glass pd-press absolute right-2 top-1/2 z-20 flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center text-[var(--pd-ink-1)] transition-transform hover:scale-105"
+              >
+                <Icon name="chevron_right" size={22} />
+              </button>
+            )}
 
-              return (
-                <Card
-                  key={group.catalog_album_id}
-                  radius="lg"
-                  padding="md"
-                  onContextMenu={(e) =>
-                    openCrateContextMenu(
-                      e,
-                      [
-                        {
-                          label: 'Open Album',
-                          icon: 'album',
-                          onSelect: () =>
-                            onOpenCatalogAlbum(
-                              'deezer',
-                              group.catalog_album_id,
-                              group.local_album_id,
-                            ),
-                        },
-                        {
-                          label: `Grab ${group.tracks.length} Missing`,
-                          icon: 'download',
-                          onSelect: () => grabPack(group),
-                        },
-                        { type: 'separator' },
-                        {
-                          label: 'Copy Album Title',
-                          icon: 'content_copy',
-                          onSelect: () =>
-                            void copyTextWithToast(
-                              `${group.artist_name} — ${group.album_title}`,
-                              'Copied album title',
-                            ),
-                        },
-                      ],
-                      group.album_title,
-                    )
-                  }
-                  className="flex w-[300px] shrink-0 flex-col justify-between gap-4"
-                >
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onOpenCatalogAlbum('deezer', group.catalog_album_id, group.local_album_id)
+            <div
+              ref={finishRailRef}
+              onScroll={updateRailScroll}
+              className="pd-scrollbar-none flex gap-4 overflow-x-auto pb-1"
+            >
+              {incompleteGroups.slice(0, 10).map((group) => {
+                const albumJobs = findJobsForAlbum(jobs, {
+                  catalogAlbumId: group.catalog_album_id,
+                  artist: group.artist_name,
+                  album: group.album_title,
+                });
+                const albKey = albumOptimisticKey({
+                  catalogAlbumId: group.catalog_album_id,
+                  artist: group.artist_name,
+                  album: group.album_title,
+                });
+                const isQueued =
+                  Boolean(optimisticKeys[albKey]) ||
+                  albumJobs.some(
+                    (j) =>
+                      j.status === 'queued' ||
+                      j.status === 'searching' ||
+                      j.status === 'downloading' ||
+                      j.status === 'verifying' ||
+                      j.status === 'importing',
+                  );
+
+                return (
+                  <Card
+                    key={group.catalog_album_id}
+                    radius="lg"
+                    padding="md"
+                    onContextMenu={(e) =>
+                      openCrateContextMenu(
+                        e,
+                        [
+                          {
+                            label: 'Open Album',
+                            icon: 'album',
+                            onSelect: () =>
+                              onOpenCatalogAlbum(
+                                'deezer',
+                                group.catalog_album_id,
+                                group.local_album_id,
+                              ),
+                          },
+                          {
+                            label: `Grab ${group.tracks.length} Missing`,
+                            icon: 'download',
+                            onSelect: () => grabPack(group),
+                          },
+                          { type: 'separator' },
+                          {
+                            label: 'Copy Album Title',
+                            icon: 'content_copy',
+                            onSelect: () =>
+                              void copyTextWithToast(
+                                `${group.artist_name} — ${group.album_title}`,
+                                'Copied album title',
+                              ),
+                          },
+                        ],
+                        group.album_title,
+                      )
                     }
-                    className="flex items-center gap-3.5 text-left"
+                    className="flex w-[300px] shrink-0 flex-col justify-between gap-4"
                   >
-                    <div
-                      style={{ borderRadius: 'var(--r-sm)' }}
-                      className="h-14 w-14 shrink-0 overflow-hidden bg-[var(--pd-surface-3)]"
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onOpenCatalogAlbum('deezer', group.catalog_album_id, group.local_album_id)
+                      }
+                      className="flex cursor-pointer items-center gap-3.5 text-left"
                     >
-                      <CoverImage
-                        src={group.cover_url}
-                        alt={group.album_title}
-                        radius="sm"
-                        className="h-full w-full object-cover"
-                      />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="pd-body-md truncate font-medium text-[var(--pd-ink-1)]">
-                        {group.album_title}
-                      </p>
-                      <p className="pd-caption truncate text-[var(--pd-ink-2)]">
-                        {group.artist_name}
-                      </p>
-                      <p className="pd-micro pd-tabular mt-1 text-[var(--pd-accent)]">
-                        {group.tracks.length} missing · {group.owned_count}/{group.total_count}{' '}
-                        owned
-                      </p>
-                    </div>
-                  </button>
+                      <div
+                        style={{ borderRadius: 'var(--r-sm)' }}
+                        className="h-14 w-14 shrink-0 overflow-hidden bg-[var(--pd-surface-3)]"
+                      >
+                        <CoverImage
+                          src={group.cover_url}
+                          alt={group.album_title}
+                          radius="sm"
+                          className="h-full w-full object-cover"
+                        />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="pd-body-md truncate font-medium text-[var(--pd-ink-1)]">
+                          {group.album_title}
+                        </p>
+                        <p className="pd-caption truncate text-[var(--pd-ink-2)]">
+                          {group.artist_name}
+                        </p>
+                        <p className="pd-micro pd-tabular mt-1 text-[var(--pd-accent)]">
+                          {group.tracks.length} missing · {group.owned_count}/{group.total_count}{' '}
+                          owned
+                        </p>
+                      </div>
+                    </button>
 
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    fullWidth
-                    icon={isQueued ? 'downloading' : 'download'}
-                    disabled={isQueued}
-                    onClick={() => grabPack(group)}
-                  >
-                    {isQueued ? 'Hunting…' : `Grab ${group.tracks.length} Missing`}
-                  </Button>
-                </Card>
-              );
-            })}
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      fullWidth
+                      icon={isQueued ? 'downloading' : 'download'}
+                      onClick={() => {
+                        if (isQueued) {
+                          if (onOpenDownloads) onOpenDownloads();
+                          else setDrawerOpen(true);
+                        } else {
+                          grabPack(group);
+                        }
+                      }}
+                    >
+                      {isQueued ? 'Hunting…' : `Grab ${group.tracks.length} Missing`}
+                    </Button>
+                  </Card>
+                );
+              })}
+
+              {/* Trailing See all N card */}
+              <button
+                type="button"
+                onClick={() => onOpenShelfTab('wanted')}
+                style={{
+                  borderRadius: 'var(--r-lg)',
+                  backgroundColor: 'var(--pd-surface-2)',
+                  border: '1px solid var(--pd-hairline)',
+                }}
+                className="pd-press flex w-[180px] shrink-0 cursor-pointer flex-col items-center justify-center gap-2 p-5 text-center transition-colors hover:bg-[var(--pd-surface-3)]"
+              >
+                <span
+                  style={{
+                    borderRadius: 'var(--r-pill)',
+                    backgroundColor: 'var(--pd-surface-3)',
+                  }}
+                  className="flex h-10 w-10 items-center justify-center text-[var(--pd-ink-1)]"
+                >
+                  <Icon name="arrow_forward" size={20} />
+                </span>
+                <span className="pd-body-sm pd-tabular font-semibold text-[var(--pd-ink-1)]">
+                  See all {incompleteGroups.length}
+                </span>
+                <span className="pd-caption text-[var(--pd-ink-2)]">Open Wanted</span>
+              </button>
+            </div>
           </div>
         )}
       </section>

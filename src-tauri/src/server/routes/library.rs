@@ -310,6 +310,157 @@ pub async fn patch_artist(
 }
 
 #[derive(Deserialize)]
+pub struct FollowCatalogArtistBody {
+    pub provider: String,
+    pub catalog_id: String,
+    pub name: String,
+    pub image_url: Option<String>,
+    pub track_discography: bool,
+}
+
+pub async fn follow_catalog_artist(
+    State(st): State<AppState>,
+    Json(body): Json<FollowCatalogArtistBody>,
+) -> Result<Json<LocalArtist>, ApiError> {
+    let provider = body.provider.trim().to_lowercase();
+    let catalog_id = body.catalog_id.trim().to_string();
+    let name = body.name.trim().to_string();
+    if name.is_empty() {
+        return Err(ApiError(anyhow::anyhow!("Artist name is required")));
+    }
+    let image_url = body.image_url;
+    let track = body.track_discography;
+    let now = chrono::Utc::now().timestamp();
+
+    let artist = st
+        .db
+        .run(move |conn| {
+            let existing_id: Option<i64> = if provider == "deezer" && !catalog_id.is_empty() {
+                conn.query_row(
+                    "SELECT id FROM local_artists WHERE deezer_id = ?1 LIMIT 1",
+                    params![&catalog_id],
+                    |r| r.get(0),
+                )
+                .ok()
+            } else if provider == "itunes" && !catalog_id.is_empty() {
+                conn.query_row(
+                    "SELECT id FROM local_artists WHERE itunes_id = ?1 LIMIT 1",
+                    params![&catalog_id],
+                    |r| r.get(0),
+                )
+                .ok()
+            } else {
+                None
+            }
+            .or_else(|| {
+                conn.query_row(
+                    "SELECT id FROM local_artists WHERE LOWER(display_name) = LOWER(?1) OR LOWER(folder_name) = LOWER(?1) LIMIT 1",
+                    params![&name],
+                    |r| r.get(0),
+                )
+                .ok()
+            });
+
+            let deezer_id = if provider == "deezer" && !catalog_id.is_empty() {
+                Some(catalog_id.clone())
+            } else {
+                None
+            };
+            let itunes_id = if provider == "itunes" && !catalog_id.is_empty() {
+                Some(catalog_id.clone())
+            } else {
+                None
+            };
+
+            let id = if let Some(id) = existing_id {
+                conn.execute(
+                    "UPDATE local_artists
+                     SET track_discography = ?1,
+                         deezer_id = COALESCE(deezer_id, ?2),
+                         itunes_id = COALESCE(itunes_id, ?3),
+                         image_url = COALESCE(image_url, ?4),
+                         updated_at = ?5
+                     WHERE id = ?6",
+                    params![
+                        if track { 1 } else { 0 },
+                        deezer_id,
+                        itunes_id,
+                        image_url,
+                        now,
+                        id
+                    ],
+                )?;
+                id
+            } else {
+                let folder_name = name.clone();
+                let res = conn.execute(
+                    "INSERT INTO local_artists (folder_name, display_name, deezer_id, itunes_id, image_url, track_discography, is_local_only, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, ?7)",
+                    params![
+                        folder_name,
+                        &name,
+                        deezer_id,
+                        itunes_id,
+                        image_url,
+                        if track { 1 } else { 0 },
+                        now
+                    ],
+                );
+                match res {
+                    Ok(_) => conn.last_insert_rowid(),
+                    Err(_) => {
+                        let unique_folder = format!("{} ({}:{})", name, provider, catalog_id);
+                        conn.execute(
+                            "INSERT INTO local_artists (folder_name, display_name, deezer_id, itunes_id, image_url, track_discography, is_local_only, updated_at)
+                             VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, ?7)",
+                            params![
+                                unique_folder,
+                                &name,
+                                deezer_id,
+                                itunes_id,
+                                image_url,
+                                if track { 1 } else { 0 },
+                                now
+                            ],
+                        )?;
+                        conn.last_insert_rowid()
+                    }
+                }
+            };
+
+            let artist = conn.query_row(
+                "SELECT ar.id, ar.folder_name, ar.display_name, ar.deezer_id, ar.mbid, ar.itunes_id,
+                        ar.image_url, ar.banner_path, ar.track_discography, ar.is_local_only,
+                        (SELECT COUNT(*) FROM local_albums al WHERE al.artist_id = ar.id),
+                        (SELECT COUNT(*) FROM local_tracks t WHERE t.artist_id = ar.id),
+                        (SELECT COUNT(*) FROM local_tracks t WHERE t.artist_id = ar.id AND t.codec = 'mp3')
+                 FROM local_artists ar WHERE ar.id = ?1",
+                params![id],
+                |r| {
+                    Ok(LocalArtist {
+                        id: r.get(0)?,
+                        folder_name: r.get(1)?,
+                        display_name: r.get(2)?,
+                        deezer_id: r.get(3)?,
+                        mbid: r.get(4)?,
+                        itunes_id: r.get(5)?,
+                        image_url: r.get(6)?,
+                        banner_path: r.get(7)?,
+                        track_discography: r.get::<_, i64>(8)? != 0,
+                        is_local_only: r.get::<_, i64>(9)? != 0,
+                        album_count: r.get(10)?,
+                        track_count: r.get(11)?,
+                        mp3_count: r.get(12)?,
+                    })
+                },
+            )?;
+            Ok(artist)
+        })
+        .await?;
+    Ok(Json(artist))
+}
+
+#[derive(Deserialize)]
 pub struct AlbumsQuery {
     pub q: Option<String>,
     pub sort: Option<String>,

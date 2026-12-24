@@ -14,6 +14,7 @@ import {
   Badge,
   Button,
   Card,
+  ConfirmModal,
   CoverImage,
   EmptyState,
   Icon,
@@ -100,6 +101,9 @@ export function DownloadsPage() {
   const [search, setSearch] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
   const [collapsedAlbums, setCollapsedAlbums] = useState<Record<string, boolean>>({});
+  const [confirmAction, setConfirmAction] = useState<
+    null | 'clear_done' | 'clear_failed' | 'approve_suspect'
+  >(null);
 
   const { data: jobs = [] } = useLiveDownloadJobs();
 
@@ -391,7 +395,7 @@ export function DownloadsPage() {
       if (job.status === 'needs_review') {
         entries.push({
           type: 'item',
-          label: 'Approve & Import',
+          label: 'Import anyway',
           icon: 'check_circle',
           onSelect: () => approveMut.mutate(job.id),
         });
@@ -443,12 +447,6 @@ export function DownloadsPage() {
     const report = parseReport(job);
     const meta = statusMeta(job.status);
     const isPinned = !!pinnedJobIds[job.id];
-    const canNextPeer =
-      !!(job.chosen_peer || job.candidates_json) &&
-      (job.status === 'downloading' ||
-        job.status === 'queued' ||
-        job.status === 'failed' ||
-        job.status === 'needs_review');
     const showProgress =
       (job.status === 'downloading' || job.progress > 0) && job.status !== 'completed';
     const pct = Math.min(100, Math.max(0, Math.round(job.progress || 0)));
@@ -528,86 +526,94 @@ export function DownloadsPage() {
           )}
         </div>
 
-        {/* Uniform 32px (sm) Row Actions */}
-        <div className="flex shrink-0 items-center gap-2">
-          {report && (
+        {/* Calm fixed-width 32px (sm) Row Actions: one primary action + ••• menu so progress bars never shift */}
+        <div className="flex w-[184px] shrink-0 items-center justify-end gap-2">
+          {job.status === 'needs_review' ? (
             <Button
               size="sm"
               variant="secondary"
-              icon={report.verdict === 'Pass' ? 'verified' : 'graphic_eq'}
-              onClick={() =>
-                openFromReport({
-                  title: job.target_track,
-                  artist: job.target_artist,
-                  album: job.target_album,
-                  peerSource: job.chosen_peer,
-                  report,
-                })
-              }
+              icon="check_circle"
+              loading={approveMut.isPending}
+              onClick={() => approveMut.mutate(job.id)}
             >
-              Inspect
+              Import anyway
             </Button>
-          )}
-
-          {job.status !== 'completed' ? (
-            <>
-              <Button
-                size="sm"
-                variant="secondary"
-                icon="tune"
-                onClick={() => openPicker(job)}
-              >
-                Source
-              </Button>
-              {canNextPeer && (
-                <IconButton
-                  size="sm"
-                  variant="secondary"
-                  icon="skip_next"
-                  label="Switch to next best peer"
-                  disabled={nextPeerMut.isPending}
-                  onClick={() => nextPeerMut.mutate(job.id)}
-                />
-              )}
-              {(job.status === 'failed' || job.status === 'needs_review') && (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  icon="refresh"
-                  onClick={() => retryMut.mutate(job.id)}
-                >
-                  Retry
-                </Button>
-              )}
-              {job.status === 'needs_review' && (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  icon="check_circle"
-                  onClick={() => approveMut.mutate(job.id)}
-                >
-                  Import
-                </Button>
-              )}
-            </>
-          ) : (
+          ) : job.status === 'failed' ? (
             <Button
               size="sm"
               variant="secondary"
               icon="refresh"
-              loading={trashRepickMut.isPending}
-              onClick={() => trashRepickMut.mutate(job.id)}
+              loading={retryMut.isPending}
+              onClick={() => retryMut.mutate(job.id)}
             >
-              Repick
+              Retry
+            </Button>
+          ) : job.status === 'awaiting_selection' ? (
+            <Button
+              size="sm"
+              variant="secondary"
+              icon="tune"
+              onClick={() => openPicker(job)}
+            >
+              Pick Source
+            </Button>
+          ) : job.status === 'completed' ? (
+            report ? (
+              <Button
+                size="sm"
+                variant="secondary"
+                icon={report.verdict === 'Pass' ? 'verified' : 'graphic_eq'}
+                onClick={() =>
+                  openFromReport({
+                    title: job.target_track,
+                    artist: job.target_artist,
+                    album: job.target_album,
+                    peerSource: job.chosen_peer,
+                    report,
+                  })
+                }
+              >
+                Inspect
+              </Button>
+            ) : (
+              <Button
+                size="sm"
+                variant="secondary"
+                icon="refresh"
+                loading={trashRepickMut.isPending}
+                onClick={() => trashRepickMut.mutate(job.id)}
+              >
+                Repick
+              </Button>
+            )
+          ) : (
+            <Button
+              size="sm"
+              variant="secondary"
+              icon="tune"
+              onClick={() => openPicker(job)}
+            >
+              Source
             </Button>
           )}
 
           <IconButton
             size="sm"
             variant="ghost"
-            icon="close"
-            label={job.status === 'completed' ? 'Remove from list' : 'Cancel download'}
-            onClick={() => cancelMut.mutate(job.id)}
+            icon="more_horiz"
+            label="Download actions"
+            onClick={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              openJobContextMenu(
+                {
+                  preventDefault: () => {},
+                  stopPropagation: () => {},
+                  clientX: rect.left,
+                  clientY: rect.bottom + 6,
+                } as unknown as React.MouseEvent,
+                job,
+              );
+            }}
           />
         </div>
       </div>
@@ -638,7 +644,7 @@ export function DownloadsPage() {
               variant="primary"
               icon="check_circle"
               loading={approveAllSuspectMut.isPending}
-              onClick={() => approveAllSuspectMut.mutate()}
+              onClick={() => setConfirmAction('approve_suspect')}
             >
               Approve Suspect ({counts.suspect})
             </Button>
@@ -660,7 +666,7 @@ export function DownloadsPage() {
               variant="secondary"
               icon="clear_all"
               loading={clearDoneMut.isPending}
-              onClick={() => clearDoneMut.mutate()}
+              onClick={() => setConfirmAction('clear_done')}
             >
               Clear Done
             </Button>
@@ -670,7 +676,7 @@ export function DownloadsPage() {
               size="md"
               variant="ghost"
               loading={clearFailedMut.isPending}
-              onClick={() => clearFailedMut.mutate()}
+              onClick={() => setConfirmAction('clear_failed')}
             >
               Clear Failed
             </Button>
@@ -735,9 +741,19 @@ export function DownloadsPage() {
             size="md"
             variant={groupByAlbum ? 'secondary' : 'ghost'}
             icon="layers"
+            iconFilled={groupByAlbum}
+            aria-pressed={groupByAlbum}
+            style={
+              groupByAlbum
+                ? {
+                    backgroundColor: 'var(--pd-accent-soft)',
+                    color: 'var(--pd-accent)',
+                  }
+                : undefined
+            }
             onClick={() => setGroupByAlbum(!groupByAlbum)}
           >
-            {groupByAlbum ? 'Grouped' : 'Group by Album'}
+            Group by Album
           </Button>
         </div>
       </div>
@@ -873,6 +889,40 @@ export function DownloadsPage() {
           </div>
         </Card>
       )}
+
+      <ConfirmModal
+        open={confirmAction !== null}
+        onClose={() => setConfirmAction(null)}
+        onConfirm={() => {
+          const action = confirmAction;
+          setConfirmAction(null);
+          if (action === 'clear_done') clearDoneMut.mutate();
+          else if (action === 'clear_failed') clearFailedMut.mutate();
+          else if (action === 'approve_suspect') approveAllSuspectMut.mutate();
+        }}
+        title={
+          confirmAction === 'clear_done'
+            ? `Clear ${counts.done} completed ${counts.done === 1 ? 'download' : 'downloads'}?`
+            : confirmAction === 'clear_failed'
+              ? `Clear ${counts.failed} failed ${counts.failed === 1 ? 'download' : 'downloads'}?`
+              : `Import ${counts.suspect} suspect ${counts.suspect === 1 ? 'file' : 'files'} anyway?`
+        }
+        description={
+          confirmAction === 'clear_done'
+            ? 'This removes completed entries from the Downloads list. Your imported audio files stay untouched in your library.'
+            : confirmAction === 'clear_failed'
+              ? 'This removes failed download entries from the queue so you can start fresh.'
+              : 'These files failed spectral verification and may be upsampled or transcoded. Importing them anyway will add them to your library.'
+        }
+        confirmLabel={
+          confirmAction === 'clear_done'
+            ? 'Clear Done'
+            : confirmAction === 'clear_failed'
+              ? 'Clear Failed'
+              : `Import ${counts.suspect} anyway`
+        }
+        danger={confirmAction === 'clear_failed'}
+      />
     </div>
   );
 }

@@ -2,7 +2,7 @@ import { forwardRef, type ButtonHTMLAttributes, type CSSProperties, type ReactNo
 import { Icon } from './Icon';
 
 export type ControlSize = 'sm' | 'md' | 'lg';
-export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
+export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'glassOnDark';
 
 export const CONTROL_SIZE_MAP: Record<
   ControlSize,
@@ -64,11 +64,20 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
               color: 'var(--pd-err)',
               borderRadius: spec.radius,
             }
-          : {
-              backgroundColor: 'transparent',
-              color: 'var(--pd-ink-2)',
-              borderRadius: spec.radius,
-            };
+          : variant === 'glassOnDark'
+            ? {
+                backgroundColor: 'rgba(255, 255, 255, 0.16)',
+                color: '#FFFFFF',
+                borderColor: 'rgba(255, 255, 255, 0.24)',
+                borderRadius: 'var(--r-pill)',
+                backdropFilter: 'blur(12px)',
+                WebkitBackdropFilter: 'blur(12px)',
+              }
+            : {
+                backgroundColor: 'transparent',
+                color: 'var(--pd-ink-2)',
+                borderRadius: spec.radius,
+              };
 
   return (
     <button
