@@ -1,22 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import {
-  CircleNotch as Loader2,
-  CloudSlash as CloudOff,
-  DownloadSimple as Download,
-  MagnifyingGlass as Search,
-  Play,
-  Playlist as ListMusic,
-  SlidersHorizontal,
-  VinylRecord as Disc3,
-  X,
-} from '@phosphor-icons/react';
 import { api } from '../api/client';
-import type { CatalogAlbumResult, CatalogTrackResult, DownloadJob, SoulseekCandidate } from '../api/types';
+import type {
+  CatalogAlbumResult,
+  CatalogTrackResult,
+  DownloadJob,
+  SoulseekCandidate,
+} from '../api/types';
 import { usePlayerStore } from '../components/MiniPlayerBar';
 import { PlaylistImportModal } from '../components/PlaylistImportModal';
 import { QualityBadge } from '../components/QualityBadge';
-import { SegmentedControl } from '../components/SegmentedControl';
 import { mediaUrl, useConnectionStore } from '../state/connection';
 import {
   findJobForTrack,
@@ -25,7 +18,8 @@ import {
   useLiveDownloadJobs,
 } from '../state/downloadsUi';
 import { searchPublicCatalogOffline, useOfflineQueueStore } from '../state/offlineQueue';
-import { hapticMedium, hapticSuccess, hapticTap } from './mobileNative';
+import { Badge, Button, Card, CoverImage, Icon, IconButton, SearchInput, Segmented } from '../ui';
+import { hapticMedium } from './mobileNative';
 
 export function MobileDigTab({
   onOpenCatalogArtist,
@@ -76,7 +70,6 @@ export function MobileDigTab({
     e?.preventDefault();
     const trimmed = input.trim();
     if (!trimmed) return;
-    hapticTap();
     setSubmitted(trimmed);
     if (effectiveMode === 'peers') {
       peerSearchMut.mutate(trimmed);
@@ -98,7 +91,7 @@ export function MobileDigTab({
       require_selection: pick,
     };
     if (!isOnline) {
-      hapticSuccess();
+      hapticMedium();
       const added = await enqueueOffline([payload]);
       pushToast({
         title: added > 0 ? `Queued offline: ${tr.title}` : 'Already in offline queue',
@@ -130,7 +123,6 @@ export function MobileDigTab({
   };
 
   const openAlbum = (al: CatalogAlbumResult) => {
-    hapticTap();
     if (!isOnline) {
       onOpenOfflineAlbum(al.provider, al.id);
     } else {
@@ -143,115 +135,100 @@ export function MobileDigTab({
   return (
     <div className="space-y-4">
       <form onSubmit={handleSearch} className="space-y-2.5">
-        <div className="flex items-center gap-2 rounded-2xl border border-hairline bg-rail px-3.5 py-2.5 focus-within:border-accent/60">
-          <Search className="h-4.5 w-4.5 shrink-0 text-ink-2" />
-          <input
+        <div className="flex items-center gap-2">
+          <SearchInput
             ref={inputRef}
+            size="md"
             value={input}
-            onChange={(e) => setInput(e.target.value)}
+            onValueChange={(v) => {
+              setInput(v);
+              if (!v) setSubmitted('');
+            }}
             placeholder={
               effectiveMode === 'peers'
                 ? 'Direct Soulseek file query…'
-                : 'Artist, album, or track (typo-tolerant)…'
+                : 'Artist, album, or track…'
             }
-            className="min-w-0 flex-1 bg-transparent text-[15px] text-ink placeholder:text-muted focus:outline-none"
+            className="min-w-0 flex-1"
           />
-          {input && (
-            <button
-              type="button"
-              onClick={() => {
-                setInput('');
-                setSubmitted('');
-              }}
-              className="rounded-lg p-1 text-muted"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          )}
-          <button
-            type="submit"
-            className="crate-press shrink-0 rounded-xl bg-accent px-3 py-1.5 text-[11.5px] font-medium text-accent-ink"
-          >
+          <Button type="submit" variant="primary" size="md">
             Go
-          </button>
+          </Button>
         </div>
 
+        {/* Uniform locked 32px (sm) toolbar row */}
         <div className="flex items-center justify-between gap-2">
           {isOnline ? (
             <>
-              <SegmentedControl<'catalog' | 'peers'>
+              <Segmented<'catalog' | 'peers'>
                 size="sm"
                 value={mode}
-                onChange={(next) => {
-                  hapticTap();
-                  setMode(next);
-                }}
+                onChange={setMode}
                 options={[
                   { value: 'catalog', label: 'Catalog' },
                   { value: 'peers', label: 'Soulseek Peers' },
                 ]}
               />
-              <button
-                type="button"
-                onClick={() => {
-                  hapticTap();
-                  setPlaylistOpen(true);
-                }}
-                className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-hairline bg-rail px-2.5 py-1.5 text-[11px] text-ink"
+              <Button
+                variant="secondary"
+                size="sm"
+                icon="playlist_play"
+                onClick={() => setPlaylistOpen(true)}
               >
-                <ListMusic className="h-3.5 w-3.5 text-sage" />
                 Playlist
-              </button>
+              </Button>
             </>
           ) : (
-            <div className="inline-flex items-center gap-1.5 rounded-xl border border-brass/30 bg-brass/10 px-3 py-1.5 text-[11px] uppercase text-brass font-medium">
-              <CloudOff className="h-3.5 w-3.5" /> Offline Catalog Mode
-            </div>
+            <Badge tone="warn" icon="cloud_off">
+              Offline Catalog Mode
+            </Badge>
           )}
         </div>
       </form>
 
       {effectiveMode === 'catalog' && catalogQuery.isFetching && (
-        <div className="flex items-center justify-center gap-2 py-10 text-[12px] text-ink-2">
-          <Loader2 className="h-4 w-4 animate-spin text-accent" />
-          Searching {isOnline ? 'Crate Catalog' : 'Deezer / iTunes'}…
+        <div className="flex items-center justify-center gap-2 py-10 text-[var(--pd-ink-2)]">
+          <Icon name="progress_activity" size={20} className="animate-spin text-[var(--pd-accent)]" />
+          <span className="pd-body-sm">
+            Searching {isOnline ? 'Crate Catalog' : 'Deezer / iTunes'}…
+          </span>
         </div>
       )}
 
       {effectiveMode === 'catalog' && data && !catalogQuery.isFetching && (
         <div className="space-y-5">
           {data.corrected_query && (
-            <div className="rounded-xl border border-brass/30 bg-brass/10 px-3.5 py-2 text-[12.5px] text-ink">
-              Showing results for <span className="font-semibold text-brass">{data.corrected_query}</span>
-            </div>
+            <Card
+              padding="sm"
+              style={{
+                backgroundColor: 'color-mix(in srgb, var(--pd-warn) 10%, var(--pd-surface-2))',
+              }}
+              className="pd-body-sm text-[var(--pd-ink-1)]"
+            >
+              Showing results for{' '}
+              <span className="font-semibold text-[var(--pd-warn)]">{data.corrected_query}</span>
+            </Card>
           )}
 
           {data.artists.length > 0 && isOnline && (
             <section className="space-y-2">
-              <h3 className=" text-[11.5px] uppercase tracking-wider text-ink-2">
-                Artists
-              </h3>
+              <h3 className="pd-heading-sm text-[var(--pd-ink-1)]">Artists</h3>
               <div className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1">
                 {data.artists.map((ar) => (
                   <button
                     key={ar.id}
                     type="button"
-                    onClick={() => {
-                      hapticTap();
-                      onOpenCatalogArtist(ar.provider, ar.id);
-                    }}
-                    className="crate-press flex w-24 shrink-0 flex-col items-center text-center"
+                    onClick={() => onOpenCatalogArtist(ar.provider, ar.id)}
+                    className="pd-press flex w-24 shrink-0 flex-col items-center text-center"
                   >
-                    <div className="h-20 w-20 overflow-hidden rounded-full border border-hairline bg-rail">
-                      {ar.image_url ? (
-                        <img src={ar.image_url} alt={ar.name} className="h-full w-full object-cover" />
-                      ) : (
-                        <div className="flex h-full w-full items-center justify-center text-muted">
-                          <Disc3 className="h-6 w-6" />
-                        </div>
-                      )}
-                    </div>
-                    <p className="mt-1.5 w-full truncate text-[12.5px] font-medium text-ink">
+                    <CoverImage
+                      src={ar.image_url}
+                      alt={ar.name}
+                      radius="pill"
+                      fallbackIcon="person"
+                      className="h-20 w-20"
+                    />
+                    <p className="pd-caption mt-1.5 w-full truncate font-medium text-[var(--pd-ink-1)]">
                       {ar.name}
                     </p>
                   </button>
@@ -262,31 +239,27 @@ export function MobileDigTab({
 
           {data.albums.length > 0 && (
             <section className="space-y-2">
-              <h3 className=" text-[11.5px] uppercase tracking-wider text-ink-2">
-                Releases
-              </h3>
+              <h3 className="pd-heading-sm text-[var(--pd-ink-1)]">Releases</h3>
               <div className="grid grid-cols-2 gap-3">
                 {data.albums.slice(0, 8).map((al) => (
-                  <button
+                  <Card
                     key={`${al.provider}-${al.id}`}
-                    type="button"
+                    padding="none"
+                    interactive
                     onClick={() => openAlbum(al)}
-                    className="crate-press rounded-2xl border border-hairline bg-rail p-2 text-left"
+                    className="p-2 text-left"
                   >
-                    <div className="aspect-square overflow-hidden rounded-xl bg-desk">
-                      {al.cover_url ? (
-                        <img src={al.cover_url} alt={al.title} className="h-full w-full object-cover" />
-                      ) : (
-                        <div className="flex h-full w-full items-center justify-center text-muted">
-                          <Disc3 className="h-7 w-7" />
-                        </div>
-                      )}
-                    </div>
-                    <p className="mt-2 truncate text-[13.5px] font-medium text-ink">
+                    <CoverImage
+                      src={al.cover_url}
+                      alt={al.title}
+                      radius="md"
+                      className="aspect-square w-full"
+                    />
+                    <p className="pd-body-sm mt-2 truncate font-medium text-[var(--pd-ink-1)]">
                       {al.title}
                     </p>
-                    <p className="truncate text-[12px] text-ink-2">{al.artist_name}</p>
-                  </button>
+                    <p className="pd-caption truncate text-[var(--pd-ink-2)]">{al.artist_name}</p>
+                  </Card>
                 ))}
               </div>
             </section>
@@ -294,9 +267,7 @@ export function MobileDigTab({
 
           {data.tracks.length > 0 && (
             <section className="space-y-2">
-              <h3 className=" text-[11.5px] uppercase tracking-wider text-ink-2">
-                Tracks
-              </h3>
+              <h3 className="pd-heading-sm text-[var(--pd-ink-1)]">Tracks</h3>
               <div className="space-y-2">
                 {data.tracks.map((tr) => {
                   const job = isOnline
@@ -308,14 +279,20 @@ export function MobileDigTab({
                     : undefined;
                   const active =
                     job &&
-                    ['queued', 'awaiting_selection', 'searching', 'downloading', 'verifying', 'importing'].includes(
-                      job.status,
-                    );
+                    [
+                      'queued',
+                      'awaiting_selection',
+                      'searching',
+                      'downloading',
+                      'verifying',
+                      'importing',
+                    ].includes(job.status);
 
                   return (
-                    <div
+                    <Card
                       key={`${tr.provider}-${tr.id}`}
-                      className="flex items-center gap-2.5 rounded-2xl border border-hairline bg-rail p-2.5"
+                      padding="none"
+                      className="flex items-center gap-2.5 p-2.5"
                     >
                       <button
                         type="button"
@@ -340,21 +317,27 @@ export function MobileDigTab({
                           }
                         }}
                         disabled={!tr.local_track_id && !tr.preview_url}
-                        className="relative h-11 w-11 shrink-0 overflow-hidden rounded-xl bg-desk"
+                        className="relative h-11 w-11 shrink-0 overflow-hidden rounded-[8px] bg-[var(--pd-surface-3)]"
                       >
                         {tr.cover_url && (
-                          <img src={tr.cover_url} alt={tr.title} className="h-full w-full object-cover" />
+                          <img
+                            src={tr.cover_url}
+                            alt={tr.title}
+                            className="h-full w-full object-cover"
+                          />
                         )}
                         {(tr.local_track_id || tr.preview_url) && (
-                          <span className="absolute inset-0 flex items-center justify-center bg-black/35 text-ink">
-                            <Play className="h-4 w-4 translate-x-0.5" />
+                          <span className="absolute inset-0 flex items-center justify-center bg-black/40 text-white">
+                            <Icon name="play_arrow" size={20} filled />
                           </span>
                         )}
                       </button>
 
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-[14px] font-medium text-ink">{tr.title}</p>
-                        <p className="truncate text-[12px] text-ink-2">
+                        <p className="pd-body-md truncate font-medium text-[var(--pd-ink-1)]">
+                          {tr.title}
+                        </p>
+                        <p className="pd-caption truncate text-[var(--pd-ink-2)]">
                           {tr.artist_name} · {tr.album_title}
                         </p>
                       </div>
@@ -362,40 +345,35 @@ export function MobileDigTab({
                       {tr.local_track_id && isOnline ? (
                         <QualityBadge tier={tr.local_quality_tier} codec={tr.local_codec} />
                       ) : active && job ? (
-                        <button
-                          type="button"
-                          onClick={() => onOpenPicker(job)}
-                          className="crate-press shrink-0 rounded-xl border border-accent/40 bg-accent/15 px-3 py-2 text-[11px] text-accent"
-                        >
+                        <Button variant="secondary" size="sm" onClick={() => onOpenPicker(job)}>
                           {job.status === 'downloading'
                             ? `${Math.round(job.progress * 100)}%`
                             : job.status === 'awaiting_selection'
                               ? 'Pick'
                               : job.status}
-                        </button>
+                        </Button>
                       ) : (
                         <div className="flex shrink-0 items-center gap-1.5">
-                          <button
-                            type="button"
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            icon="download"
                             onClick={() => void grabTrack(tr, false)}
-                            className="crate-press flex h-10 items-center gap-1 rounded-xl bg-accent px-3 text-[11.5px] font-medium text-accent-ink"
                           >
-                            <Download className="h-3.5 w-3.5" />
                             {isOnline ? 'Grab' : 'Queue'}
-                          </button>
+                          </Button>
                           {isOnline && (
-                            <button
-                              type="button"
+                            <IconButton
+                              icon="tune"
+                              size="sm"
+                              variant="secondary"
                               onClick={() => void grabTrack(tr, true)}
-                              className="crate-press flex h-10 w-10 items-center justify-center rounded-xl border border-hairline bg-desk text-ink-2"
-                              aria-label="Pick source"
-                            >
-                              <SlidersHorizontal className="h-4 w-4" />
-                            </button>
+                              label="Pick source"
+                            />
                           )}
                         </div>
                       )}
-                    </div>
+                    </Card>
                   );
                 })}
               </div>
@@ -407,40 +385,42 @@ export function MobileDigTab({
       {effectiveMode === 'peers' && (
         <div className="space-y-2.5">
           {peerSearchMut.isPending && (
-            <div className="flex items-center justify-center gap-2 py-10 text-[12px] text-ink-2">
-              <Loader2 className="h-4 w-4 animate-spin text-accent" />
-              Querying Soulseek peers…
+            <div className="flex items-center justify-center gap-2 py-10 text-[var(--pd-ink-2)]">
+              <Icon
+                name="progress_activity"
+                size={20}
+                className="animate-spin text-[var(--pd-accent)]"
+              />
+              <span className="pd-body-sm">Querying Soulseek peers…</span>
             </div>
           )}
           {peerSearchMut.data && (
-            <p className="text-[11.5px] uppercase text-ink-2 font-medium">
-              {peerSearchMut.data.candidates.length} ranked results · {peerSearchMut.data.swarm_ceiling_label}
+            <p className="pd-caption pd-tabular text-[var(--pd-ink-2)]">
+              {peerSearchMut.data.candidates.length} ranked results ·{' '}
+              {peerSearchMut.data.swarm_ceiling_label}
             </p>
           )}
           {(peerSearchMut.data?.candidates ?? []).map((c, idx) => (
-            <div
+            <Card
               key={`${c.username}-${c.filename}-${idx}`}
-              className="flex items-center justify-between gap-2.5 rounded-2xl border border-hairline bg-rail p-3"
+              padding="sm"
+              className="flex items-center justify-between gap-2.5"
             >
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[13.5px] font-medium text-ink">
+                <p className="pd-body-sm truncate font-medium text-[var(--pd-ink-1)]">
                   {c.filename.split(/[/\\]/).pop()}
                 </p>
-                <p className="truncate font-mono-spec text-[11.5px] text-ink-2">
+                <p className="pd-caption pd-tabular truncate text-[var(--pd-ink-2)]">
                   {c.username} · {c.codec.toUpperCase()}
-                  {c.bit_depth ? ` ${c.bit_depth}B` : ''}
-                  {c.sample_rate ? `/${Math.round(c.sample_rate / 1000)}K` : ''} ·{' '}
-                  {c.has_free_slot ? 'OPEN' : `Q${c.queue_length}`}
+                  {c.bit_depth ? ` ${c.bit_depth}b` : ''}
+                  {c.sample_rate ? `/${Math.round(c.sample_rate / 1000)}k` : ''} ·{' '}
+                  {c.has_free_slot ? 'Open' : `Q${c.queue_length}`}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => grabPeerCandidate(c)}
-                className="crate-press shrink-0 rounded-xl bg-accent px-3.5 py-2 text-[11.5px] font-medium text-accent-ink"
-              >
+              <Button variant="secondary" size="sm" onClick={() => grabPeerCandidate(c)}>
                 Grab
-              </button>
-            </div>
+              </Button>
+            </Card>
           ))}
         </div>
       )}

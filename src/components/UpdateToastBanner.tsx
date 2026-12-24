@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { DownloadSimple, X } from '@phosphor-icons/react';
+import { Icon } from '../ui';
 import { useUiPrefsStore } from '../state/uiPrefs';
 import { useUpdaterStore } from '../state/updater';
 
@@ -40,7 +40,7 @@ export function UpdateToastBanner({ onViewUpdate }: { onViewUpdate: () => void }
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-start gap-2.5 min-w-0">
           <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-brass/15 text-brass">
-            <DownloadSimple size={14} weight="regular" />
+            <Icon name="download" size={16} />
           </div>
           <div className="min-w-0">
             <p className="text-[13px] font-semibold text-ink">
@@ -57,7 +57,7 @@ export function UpdateToastBanner({ onViewUpdate }: { onViewUpdate: () => void }
           className="rounded-lg p-1 text-muted hover:bg-hover hover:text-ink"
           aria-label="Close update notice"
         >
-          <X size={14} weight="regular" />
+          <Icon name="close" size={16} />
         </button>
       </div>
 

@@ -1,18 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { App as CapApp } from '@capacitor/app';
-import { CaretLeft as ChevronLeft, Warning as AlertTriangle } from '@phosphor-icons/react';
 import { useBackendWebSocket } from '../api/ws';
 import type { DownloadJob } from '../api/types';
 import { useCandidatePickerStore } from '../components/CandidatePickerModal';
-import {
-  CrateMarkIcon,
-  DeskIcon,
-  DigIcon,
-  HardwareLed,
-  RotaryDialIcon,
-  ShelfIcon,
-  TransferTapeIcon,
-} from '../components/icons/CrateIcons';
 import { MiniPlayerBar } from '../components/MiniPlayerBar';
 import { QuickTourOverlay } from '../components/QuickTourOverlay';
 import { ToastHost } from '../components/ToastHost';
@@ -23,17 +13,12 @@ import { useDownloadsUiStore, useLiveDownloadJobs } from '../state/downloadsUi';
 import { useOfflineQueueStore } from '../state/offlineQueue';
 import { useUiPrefsStore } from '../state/uiPrefs';
 import { APP_VERSION, useUpdaterStore } from '../state/updater';
+import { Icon, IconButton } from '../ui';
 import { MobileAlbumView, MobileArtistView } from './MobileDetailViews';
 import { MobileDeckTab } from './MobileDeckTab';
 import { MobileDeskTab } from './MobileDeskTab';
 import { MobileDigTab } from './MobileDigTab';
-import {
-  hapticError,
-  hapticSuccess,
-  hapticTap,
-  initMobileNative,
-  notifyMobile,
-} from './mobileNative';
+import { initMobileNative, notifyMobile } from './mobileNative';
 import {
   MobileCertSheet,
   MobilePickSourceSheet,
@@ -125,7 +110,6 @@ export function MobileShell() {
       if (ok && useOfflineQueueStore.getState().items.length > 0) {
         const res = await flushToPc();
         if (res.synced > 0) {
-          hapticSuccess();
           pushToast({
             title: `Synced ${res.synced} queued track${res.synced === 1 ? '' : 's'}`,
             subtitle: 'Sent to PC Soulseek queue',
@@ -169,7 +153,7 @@ export function MobileShell() {
     ),
   ).length;
 
-  // Watch transfer state transitions for haptics & native notifications
+  // Watch transfer state transitions for native notifications
   const prevStatusesRef = useRef<Map<string, DownloadJob['status']>>(new Map());
   useEffect(() => {
     const prev = prevStatusesRef.current;
@@ -178,19 +162,15 @@ export function MobileShell() {
         const old = prev.get(j.id);
         if (old && old !== j.status) {
           if (j.status === 'completed') {
-            hapticSuccess();
             void notifyMobile(
               `Imported: ${j.target_track}`,
               `${j.target_artist} · Verified in library`,
             );
           } else if (j.status === 'awaiting_selection') {
-            hapticTap();
             void notifyMobile(
               `Pick Source: ${j.target_track}`,
               `${j.target_artist} needs manual peer selection`,
             );
-          } else if (j.status === 'failed') {
-            hapticError();
           }
         }
       }
@@ -207,7 +187,6 @@ export function MobileShell() {
 
   const switchRootTab = useCallback(
     (tab: 'desk' | 'dig' | 'shelf' | 'deck', shelfSub: MobileShelfSub = 'albums') => {
-      hapticTap();
       if (tab === 'shelf') {
         setStack([{ tab: 'shelf', sub: shelfSub }]);
       } else {
@@ -255,7 +234,7 @@ export function MobileShell() {
   }, [activePickerJob, closeAnyPicker, certTarget, settingsOpen]);
 
   if (!hydrated) {
-    return <div className="min-h-[100dvh] bg-canvas" />;
+    return <div className="min-h-[100dvh] bg-[var(--pd-surface-0)]" />;
   }
 
   if (isNativeMobile() && (!serverBaseUrl || !authToken)) {
@@ -263,7 +242,6 @@ export function MobileShell() {
   }
 
   if (!isNativeMobile() && (!serverBaseUrl || authError) && authToken === null) {
-    // Web access through Caddy without a saved token
     const host = window.location.hostname.toLowerCase();
     const isLocal = host === 'localhost' || host === '127.0.0.1' || host === '';
     if (!isLocal) {
@@ -282,56 +260,63 @@ export function MobileShell() {
         : currentView.tab;
 
   return (
-    <div className="min-h-[100dvh] bg-canvas text-ink safe-top">
-      {/* Sticky OLED Header */}
-      <header className="sticky top-0 z-30 border-b border-hairline bg-rail/95 px-4 py-2.5 backdrop-blur-xl">
+    <div className="min-h-[100dvh] bg-[var(--pd-surface-0)] text-[var(--pd-ink-1)] safe-top">
+      {/* Sticky Top Header */}
+      <header
+        style={{
+          backgroundColor: 'var(--pd-surface-1)',
+          borderBottom: '1px solid var(--pd-hairline)',
+        }}
+        className="sticky top-0 z-30 px-4 py-2.5"
+      >
         <div className="mx-auto flex max-w-lg items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             {canBack ? (
-              <button
-                type="button"
-                onClick={() => {
-                  hapticTap();
-                  goBack();
-                }}
-                className="crate-press flex h-9 w-9 items-center justify-center rounded-xl border border-hairline bg-desk text-ink"
-                aria-label="Back"
-              >
-                <ChevronLeft className="h-4.5 w-4.5" />
-              </button>
+              <IconButton
+                icon="arrow_back"
+                size="sm"
+                variant="secondary"
+                onClick={goBack}
+                label="Back"
+              />
             ) : (
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-hairline bg-desk">
-                <CrateMarkIcon className="h-5 w-5" />
-              </div>
+              <img
+                src="/app-icons/icon1.png"
+                alt="Crate"
+                className="h-8 w-8 rounded-[8px] object-cover"
+              />
             )}
-            <span className="text-[17px] font-semibold tracking-[-0.025em] text-ink">
-              Crate
-            </span>
+            <span className="pd-heading-sm text-[var(--pd-ink-1)]">Crate</span>
           </div>
 
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => {
-                hapticTap();
-                setSettingsOpen(true);
+              onClick={() => setSettingsOpen(true)}
+              style={{
+                height: 'var(--pd-h-sm)',
+                borderRadius: 'var(--r-pill)',
+                backgroundColor: isOnline
+                  ? 'color-mix(in srgb, var(--pd-ok) 12%, transparent)'
+                  : 'var(--pd-surface-2)',
+                color: isOnline ? 'var(--pd-ok)' : 'var(--pd-ink-2)',
+                border: '1px solid var(--pd-hairline)',
               }}
-              className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-hairline bg-desk px-2.5 py-1.5 text-[11px] text-ink-2"
+              className="pd-press pd-micro inline-flex items-center gap-1.5 px-3"
             >
-              <HardwareLed tone={isOnline ? 'online' : 'offline'} />
-              <span>{isOnline ? 'ONLINE' : 'OFFLINE'}</span>
+              <span
+                className="h-2 w-2 rounded-full"
+                style={{ backgroundColor: isOnline ? 'var(--pd-ok)' : 'var(--pd-ink-3)' }}
+              />
+              <span>{isOnline ? 'PC Online' : 'PC Offline'}</span>
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                hapticTap();
-                setSettingsOpen(true);
-              }}
-              className="crate-press flex h-9 w-9 items-center justify-center rounded-xl border border-hairline bg-desk text-ink-2"
-              aria-label="Settings"
-            >
-              <RotaryDialIcon className="h-4 w-4" />
-            </button>
+            <IconButton
+              icon="settings"
+              size="sm"
+              variant="secondary"
+              onClick={() => setSettingsOpen(true)}
+              label="Settings"
+            />
           </div>
         </div>
       </header>
@@ -341,14 +326,16 @@ export function MobileShell() {
         {authError && (
           <button
             type="button"
-            onClick={() => {
-              hapticTap();
-              setSettingsOpen(true);
+            onClick={() => setSettingsOpen(true)}
+            style={{
+              borderRadius: 'var(--r-lg)',
+              backgroundColor: 'color-mix(in srgb, var(--pd-err) 12%, transparent)',
+              border: '1px solid color-mix(in srgb, var(--pd-err) 35%, transparent)',
             }}
-            className="crate-press mb-3 flex w-full items-center gap-2.5 rounded-2xl border border-accent/45 bg-accent/15 px-3.5 py-2.5 text-left"
+            className="pd-press mb-3 flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left"
           >
-            <AlertTriangle className="h-4 w-4 shrink-0 text-accent" />
-            <span className="text-[12.5px] font-medium text-ink">
+            <Icon name="warning" size={18} filled className="shrink-0 text-[var(--pd-err)]" />
+            <span className="pd-body-sm font-medium text-[var(--pd-ink-1)]">
               Access token rejected (401) — tap to Re-Pair
             </span>
           </button>
@@ -445,17 +432,25 @@ export function MobileShell() {
       <MiniPlayerBar />
       <ToastHost />
 
-      {/* Thumb-Reachable 4-Tab Bottom Navigation */}
-      <nav className="fixed bottom-0 left-0 right-0 z-30 border-t border-hairline bg-rail/95 px-2 pt-1.5 pb-1.5 backdrop-blur-xl safe-bottom">
-        <div className="mx-auto grid max-w-lg grid-cols-4">
+      {/* PD1 4-Tab Frosted Bottom Navigation */}
+      <nav
+        aria-label="Primary navigation"
+        className="pd-glass fixed bottom-0 left-0 right-0 z-30 border-x-0 border-b-0 px-2 pt-1.5 pb-1.5 safe-bottom"
+      >
+        <div className="mx-auto grid max-w-lg grid-cols-4 gap-1">
           {(
             [
-              { id: 'desk', label: 'Desk', icon: DeskIcon, badge: 0 },
-              { id: 'dig', label: 'Dig', icon: DigIcon, badge: 0 },
-              { id: 'shelf', label: 'Shelf', icon: ShelfIcon, badge: 0 },
-              { id: 'deck', label: 'Deck', icon: TransferTapeIcon, badge: activeCount + offlineItems.length },
+              { id: 'desk', label: 'Home', icon: 'home', badge: 0 },
+              { id: 'dig', label: 'Search', icon: 'search', badge: 0 },
+              { id: 'shelf', label: 'Library', icon: 'library_music', badge: 0 },
+              {
+                id: 'deck',
+                label: 'Downloads',
+                icon: 'download',
+                badge: activeCount + offlineItems.length,
+              },
             ] as const
-          ).map(({ id, label, icon: Icon, badge }) => {
+          ).map(({ id, label, icon, badge }) => {
             const active = activeRoot === id;
             return (
               <button
@@ -463,19 +458,29 @@ export function MobileShell() {
                 data-tour-id={id}
                 type="button"
                 onClick={() => switchRootTab(id)}
-                className={`crate-press relative flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[11.5px] font-medium ${
-                  active ? 'text-accent' : 'text-ink-2'
-                }`}
+                style={{
+                  borderRadius: 'var(--r-md)',
+                  color: active ? 'var(--pd-accent)' : 'var(--pd-ink-2)',
+                  backgroundColor: active ? 'var(--pd-accent-soft)' : 'transparent',
+                }}
+                className="pd-press relative flex flex-col items-center justify-center gap-0.5 py-1.5 transition-colors"
               >
-                <div className="relative">
-                  <Icon className="h-5 w-5" />
+                <div className="relative flex items-center justify-center">
+                  <Icon name={icon} size={22} filled={active} />
                   {badge > 0 && (
-                    <span className="absolute -right-2.5 -top-1 rounded-full bg-accent px-1 font-mono-spec text-[9.5px] leading-4 text-accent-ink">
+                    <span
+                      style={{
+                        borderRadius: 'var(--r-pill)',
+                        backgroundColor: 'var(--pd-accent)',
+                        color: 'var(--pd-accent-ink)',
+                      }}
+                      className="pd-micro pd-tabular absolute -right-3 -top-1 inline-flex h-4 min-w-4 items-center justify-center px-1 text-[10px]"
+                    >
                       {badge}
                     </span>
                   )}
                 </div>
-                <span>{label}</span>
+                <span className="text-[11px] font-medium leading-tight">{label}</span>
               </button>
             );
           })}

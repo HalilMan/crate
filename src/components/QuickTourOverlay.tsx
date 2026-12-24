@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, X } from '@phosphor-icons/react';
+import { Icon } from '../ui';
 import { useUiPrefsStore } from '../state/uiPrefs';
 
 export const TOUR_SEEN_KEY = 'crate.tour_seen.v1';
@@ -152,7 +152,7 @@ export function QuickTourOverlay() {
             className="crate-press rounded-lg p-1 text-muted hover:bg-hover hover:text-ink"
             aria-label="Skip tour"
           >
-            <X size={16} weight="regular" />
+            <Icon name="close" size={16} />
           </button>
         </div>
 
@@ -173,7 +173,7 @@ export function QuickTourOverlay() {
                 onClick={() => setTourStep(tourStep - 1)}
                 className="crate-press inline-flex h-[28px] items-center gap-1 rounded-[6px] border border-hairline bg-desk px-2.5 text-[12px] font-medium text-ink hover:border-hairline-strong hover:bg-hover"
               >
-                <ArrowLeft size={14} weight="regular" />
+                <Icon name="arrow_back" size={14} />
                 Back
               </button>
             )}
@@ -184,7 +184,7 @@ export function QuickTourOverlay() {
                 className="crate-press inline-flex h-[28px] items-center gap-1 rounded-[6px] bg-accent px-3 text-[12px] font-medium text-accent-ink hover:bg-accent/90"
               >
                 Next
-                <ArrowRight size={14} weight="regular" />
+                <Icon name="arrow_forward" size={14} />
               </button>
             ) : (
               <button
@@ -192,7 +192,7 @@ export function QuickTourOverlay() {
                 onClick={finish}
                 className="crate-press inline-flex h-[28px] items-center gap-1 rounded-[6px] bg-sage px-3 text-[12px] font-medium text-canvas hover:bg-sage/90"
               >
-                <Check size={14} weight="regular" />
+                <Icon name="check" size={14} />
                 Done
               </button>
             )}

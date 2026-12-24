@@ -1,4 +1,4 @@
-import { X } from '@phosphor-icons/react';
+import { Icon } from '../ui';
 import { useDownloadsUiStore } from '../state/downloadsUi';
 
 export function ToastHost() {
@@ -44,7 +44,7 @@ export function ToastHost() {
               className="shrink-0 rounded-md p-1 text-muted transition-colors duration-150 hover:bg-hover hover:text-ink"
               aria-label="Dismiss"
             >
-              <X size={14} weight="regular" />
+              <Icon name="close" size={14} />
             </button>
           </div>
         );

@@ -1,13 +1,6 @@
 import type { ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import {
-  ArrowCounterClockwise,
-  Check,
-  CircleNotch,
-  DownloadSimple,
-  SkipForward,
-  SlidersHorizontal,
-} from '@phosphor-icons/react';
+import { Icon } from '../ui';
 import { api } from '../api/client';
 import type { DownloadJob, ForensicsReport } from '../api/types';
 import { formatSpeed, useDownloadsUiStore } from '../state/downloadsUi';
@@ -86,7 +79,7 @@ export function InlineTrackAction({
       <>
         {ownedSlot ?? (
           <span className="inline-flex h-[24px] items-center gap-1 text-[12px] font-medium text-sage">
-            <Check size={14} weight="regular" /> Owned
+            <Icon name="check" size={14} /> Owned
           </span>
         )}
       </>
@@ -119,7 +112,7 @@ export function InlineTrackAction({
     }
     return (
       <span className="inline-flex h-[24px] items-center gap-1 text-[12px] font-medium text-sage">
-        <Check size={14} weight="regular" /> Owned
+        <Icon name="check" size={14} /> Owned
       </span>
     );
   }
@@ -127,7 +120,7 @@ export function InlineTrackAction({
   if (!job && optimisticQueued) {
     return (
       <span className="inline-flex h-[28px] items-center gap-1.5 rounded-[6px] border border-hairline bg-desk px-2.5 text-[12px] font-medium text-ink-2">
-        <CircleNotch size={14} weight="regular" className="animate-spin text-accent" />
+        <Icon name="progress_activity" size={14} className="animate-spin text-accent" />
         Queued
       </span>
     );
@@ -141,7 +134,7 @@ export function InlineTrackAction({
         className="crate-press inline-flex h-[28px] items-center gap-1.5 rounded-[6px] border border-hairline bg-desk px-2.5 text-[12px] font-medium text-ink-2 hover:border-hairline-strong hover:text-ink"
         title="Queued — click to pick Soulseek source manually"
       >
-        <CircleNotch size={14} weight="regular" className="animate-spin text-accent" />
+        <Icon name="progress_activity" size={14} className="animate-spin text-accent" />
         Queued
       </button>
     );
@@ -151,7 +144,7 @@ export function InlineTrackAction({
     return (
       <div className="flex items-center gap-1.5">
         <span className="inline-flex h-[28px] items-center gap-1.5 rounded-[6px] border border-hairline bg-desk px-2.5 text-[12px] font-medium text-ink">
-          <CircleNotch size={14} weight="regular" className="animate-spin text-accent" />
+          <Icon name="progress_activity" size={14} className="animate-spin text-accent" />
           Searching
         </span>
         <button
@@ -160,7 +153,7 @@ export function InlineTrackAction({
           className="crate-press flex h-[28px] w-[28px] items-center justify-center rounded-[6px] border border-hairline bg-desk text-ink-2 hover:border-hairline-strong hover:text-ink"
           title="Pick Source"
         >
-          <SlidersHorizontal size={14} weight="regular" />
+          <Icon name="tune" size={14} />
         </button>
       </div>
     );
@@ -195,7 +188,7 @@ export function InlineTrackAction({
             className="crate-press flex h-[28px] w-[28px] items-center justify-center rounded-[6px] border border-hairline bg-desk text-ink-2 hover:border-hairline-strong hover:text-ink disabled:opacity-40"
             title="Skip current peer and try next fastest source"
           >
-            <SkipForward size={14} weight="regular" />
+            <Icon name="skip_next" size={14} />
           </button>
         )}
         <button
@@ -204,7 +197,7 @@ export function InlineTrackAction({
           className="crate-press flex h-[28px] w-[28px] items-center justify-center rounded-[6px] border border-hairline bg-desk text-ink-2 hover:border-hairline-strong hover:text-ink"
           title="Pick Source"
         >
-          <SlidersHorizontal size={14} weight="regular" />
+          <Icon name="tune" size={14} />
         </button>
       </div>
     );
@@ -213,7 +206,7 @@ export function InlineTrackAction({
   if (job?.status === 'verifying') {
     return (
       <span className="inline-flex h-[28px] items-center gap-1.5 rounded-[6px] border border-brass/30 bg-brass/10 px-2.5 text-[12px] font-medium text-brass">
-        <CircleNotch size={14} weight="regular" className="animate-spin" />
+        <Icon name="progress_activity" size={14} className="animate-spin" />
         FFT Check
       </span>
     );
@@ -222,7 +215,7 @@ export function InlineTrackAction({
   if (job?.status === 'importing') {
     return (
       <span className="inline-flex h-[28px] items-center gap-1.5 rounded-[6px] border border-sage/30 bg-sage/10 px-2.5 text-[12px] font-medium text-sage">
-        <CircleNotch size={14} weight="regular" className="animate-spin" />
+        <Icon name="progress_activity" size={14} className="animate-spin" />
         Filing
       </span>
     );
@@ -260,7 +253,7 @@ export function InlineTrackAction({
           }`}
           title={job.error_msg ?? 'Click to inspect certificate or pick source'}
         >
-          <SlidersHorizontal size={14} weight="regular" />
+          <Icon name="tune" size={14} />
           {isWarn ? 'Suspect · Cert' : 'Pick Source'}
         </button>
         {isWarn && (
@@ -271,7 +264,7 @@ export function InlineTrackAction({
             className="crate-press inline-flex h-[28px] items-center gap-1 rounded-[6px] border border-sage/35 bg-sage/15 px-2.5 text-[12px] font-medium text-sage hover:bg-sage hover:text-canvas disabled:opacity-40"
             title="Approve & import verified audio into your library"
           >
-            <Check size={14} weight="regular" />
+            <Icon name="check" size={14} />
             {approveMut.isPending ? 'Importing…' : 'Approve'}
           </button>
         )}
@@ -283,7 +276,7 @@ export function InlineTrackAction({
             className="crate-press flex h-[28px] w-[28px] items-center justify-center rounded-[6px] border border-hairline bg-desk text-ink-2 hover:border-hairline-strong hover:text-ink disabled:opacity-40"
             title="Retry automatic search"
           >
-            <ArrowCounterClockwise size={14} weight="regular" />
+            <Icon name="refresh" size={14} />
           </button>
         )}
       </div>
@@ -299,7 +292,7 @@ export function InlineTrackAction({
           className="crate-press inline-flex h-[28px] items-center gap-1 rounded-[6px] border border-hairline bg-transparent px-2 text-[12px] font-medium text-ink-2 hover:border-hairline-strong hover:bg-desk hover:text-ink"
           title="Choose Soulseek source"
         >
-          <SlidersHorizontal size={14} weight="regular" />
+          <Icon name="tune" size={14} />
           <span className="hidden md:inline">Source</span>
         </button>
       )}
@@ -308,7 +301,7 @@ export function InlineTrackAction({
         onClick={onDownload}
         className="crate-press inline-flex h-[28px] items-center gap-1.5 rounded-[6px] border border-hairline bg-desk px-2.5 text-[12px] font-medium text-ink-2 hover:border-hairline-strong hover:bg-hover hover:text-ink"
       >
-        <DownloadSimple size={14} weight="regular" />
+        <Icon name="download" size={14} />
         {idleLabel}
       </button>
     </div>
@@ -361,7 +354,7 @@ export function InlineAlbumAction({
   if (optimisticQueued && activeJobs.length === 0) {
     return (
       <span className="inline-flex h-[28px] items-center gap-1.5 text-[12px] font-medium text-ink-2">
-        <CircleNotch size={14} weight="regular" className="animate-spin text-accent" />
+        <Icon name="progress_activity" size={14} className="animate-spin text-accent" />
         Queuing…
       </span>
     );
@@ -412,7 +405,7 @@ export function InlineAlbumAction({
             : 'h-[28px]'
         }`}
       >
-        <CircleNotch size={14} weight="regular" className="animate-spin" />
+        <Icon name="progress_activity" size={14} className="animate-spin" />
         FFT Check ({verifyingJobs.length})
       </button>
     );
@@ -433,7 +426,7 @@ export function InlineAlbumAction({
             : 'h-[28px]'
         }`}
       >
-        <CircleNotch size={14} weight="regular" className="animate-spin text-accent" />
+        <Icon name="progress_activity" size={14} className="animate-spin text-accent" />
         {label}
       </button>
     );
@@ -442,7 +435,7 @@ export function InlineAlbumAction({
   if (complete) {
     return (
       <span className="inline-flex h-[24px] items-center gap-1 text-[12px] font-medium text-sage">
-        <Check size={14} weight="regular" />
+        <Icon name="check" size={14} />
         {variant === 'header' ? 'Complete in Archive' : 'Complete'}
       </span>
     );
@@ -456,7 +449,7 @@ export function InlineAlbumAction({
           onClick={() => openPicker(failedOrAwait[0]!)}
           className="crate-press inline-flex h-[28px] items-center gap-1 rounded-[6px] border border-hairline bg-desk px-2 text-[12px] font-medium text-ink-2 hover:border-hairline-strong hover:text-ink"
         >
-          <SlidersHorizontal size={14} weight="regular" />
+          <Icon name="tune" size={14} />
           Source ({failedOrAwait.length})
         </button>
         <button
@@ -464,7 +457,7 @@ export function InlineAlbumAction({
           onClick={onGrabMissing}
           className="crate-press inline-flex h-[28px] items-center gap-1 rounded-[6px] border border-hairline bg-desk px-2 text-[12px] font-medium text-ink hover:border-hairline-strong hover:bg-hover"
         >
-          <DownloadSimple size={14} weight="regular" /> Retry
+          <Icon name="download" size={14} /> Retry
         </button>
       </div>
     );
@@ -484,7 +477,7 @@ export function InlineAlbumAction({
           onClick={onGrabMissing}
           className={`crate-press inline-flex h-[34px] items-center gap-1.5 rounded-[6px] px-3.5 text-[13px] font-medium ${grabCls}`}
         >
-          <DownloadSimple size={15} weight="regular" />
+          <Icon name="download" size={16} />
           Grab Pack ({count})
         </button>
         {failedOrAwait.length > 0 && (
@@ -493,7 +486,7 @@ export function InlineAlbumAction({
             onClick={() => openPicker(failedOrAwait[0]!)}
             className="crate-press inline-flex h-[34px] items-center gap-1.5 rounded-[6px] border border-hairline bg-desk px-3 text-[13px] font-medium text-ink-2 hover:border-hairline-strong hover:text-ink"
           >
-            <SlidersHorizontal size={15} weight="regular" />
+            <Icon name="tune" size={16} />
             Pick Source ({failedOrAwait.length})
           </button>
         )}
@@ -520,7 +513,7 @@ export function InlineAlbumAction({
         className="crate-press inline-flex h-[28px] items-center gap-1.5 rounded-[6px] border border-hairline bg-desk px-2.5 text-[12px] font-medium text-ink-2 hover:border-hairline-strong hover:bg-hover hover:text-ink"
         title="Hunt missing tracks from single fastest peer"
       >
-        <DownloadSimple size={14} weight="regular" /> Grab
+        <Icon name="download" size={14} /> Grab
       </button>
     </div>
   );

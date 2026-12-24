@@ -1,26 +1,12 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import {
-  ArrowsClockwise as RefreshCw,
-  CaretDown as ChevronDown,
-  CaretRight as ChevronRight,
-  CheckCircle as CheckCircle2,
-  CircleNotch as Loader2,
-  CloudSlash as CloudOff,
-  MagnifyingGlass as Search,
-  SkipForward,
-  SlidersHorizontal,
-  Stack as Layers,
-  Trash as Trash2,
-  X,
-} from '@phosphor-icons/react';
 import { api } from '../api/client';
 import type { DownloadJob, ForensicsReport } from '../api/types';
-import { SegmentedControl } from '../components/SegmentedControl';
 import { useConnectionStore } from '../state/connection';
 import { formatSpeed, useLiveDownloadJobs } from '../state/downloadsUi';
 import { useOfflineQueueStore } from '../state/offlineQueue';
-import { hapticError, hapticMedium, hapticTap } from './mobileNative';
+import { Badge, Button, Card, EmptyState, Icon, IconButton, SearchInput, Segmented } from '../ui';
+import { hapticMedium } from './mobileNative';
 import type { MobileCertPayload } from './MobileSheets';
 
 type DeckFilter = 'active' | 'action' | 'done' | 'all';
@@ -58,32 +44,39 @@ function SwipeableDeckRow({
     startX: number;
     startY: number;
     axis: 'none' | 'x' | 'y';
-    crossed: boolean;
   } | null>(null);
 
   const THRESHOLD = 78;
 
   return (
-    <div className="relative overflow-hidden rounded-2xl">
-      <div className="pointer-events-none absolute inset-0 flex items-center justify-between px-4 font-mono-spec text-[11px] uppercase">
+    <div style={{ borderRadius: 'var(--r-lg)' }} className="relative overflow-hidden">
+      <div className="pd-micro pointer-events-none absolute inset-0 flex items-center justify-between px-4">
         <span
-          className={`rounded-lg px-2 py-1 transition-opacity ${
-            dx > 18 && rightLabel
-              ? dx >= THRESHOLD
-                ? 'bg-sage/25 text-sage opacity-100'
-                : 'text-ink-2 opacity-85'
-              : 'opacity-0'
+          style={{
+            borderRadius: 'var(--r-sm)',
+            backgroundColor:
+              dx >= THRESHOLD
+                ? 'color-mix(in srgb, var(--pd-ok) 20%, transparent)'
+                : 'transparent',
+            color: dx >= THRESHOLD ? 'var(--pd-ok)' : 'var(--pd-ink-2)',
+          }}
+          className={`px-2 py-1 transition-opacity ${
+            dx > 18 && rightLabel ? 'opacity-100' : 'opacity-0'
           }`}
         >
           {rightLabel}
         </span>
         <span
-          className={`rounded-lg px-2 py-1 transition-opacity ${
-            dx < -18 && leftLabel
-              ? dx <= -THRESHOLD
-                ? 'bg-accent/25 text-accent opacity-100'
-                : 'text-ink-2 opacity-85'
-              : 'opacity-0'
+          style={{
+            borderRadius: 'var(--r-sm)',
+            backgroundColor:
+              dx <= -THRESHOLD
+                ? 'color-mix(in srgb, var(--pd-err) 20%, transparent)'
+                : 'transparent',
+            color: dx <= -THRESHOLD ? 'var(--pd-err)' : 'var(--pd-ink-2)',
+          }}
+          className={`px-2 py-1 transition-opacity ${
+            dx < -18 && leftLabel ? 'opacity-100' : 'opacity-0'
           }`}
         >
           {leftLabel}
@@ -93,7 +86,7 @@ function SwipeableDeckRow({
         onTouchStart={(e) => {
           const t = e.touches[0];
           if (!t) return;
-          touchRef.current = { startX: t.clientX, startY: t.clientY, axis: 'none', crossed: false };
+          touchRef.current = { startX: t.clientX, startY: t.clientY, axis: 'none' };
           setSwiping(true);
         }}
         onTouchMove={(e) => {
@@ -115,13 +108,6 @@ function SwipeableDeckRow({
           if (cur.axis !== 'x') return;
           const clamped = Math.max(leftLabel ? -112 : -18, Math.min(rightLabel ? 112 : 18, rawDx));
           setDx(clamped);
-          const nowCrossed = Math.abs(clamped) >= THRESHOLD;
-          if (nowCrossed && !cur.crossed) {
-            cur.crossed = true;
-            hapticTap();
-          } else if (!nowCrossed && cur.crossed) {
-            cur.crossed = false;
-          }
         }}
         onTouchEnd={() => {
           const cur = touchRef.current;
@@ -145,7 +131,7 @@ function SwipeableDeckRow({
         }}
         style={{
           transform: dx !== 0 ? `translateX(${dx.toFixed(1)}px)` : undefined,
-          transition: swiping ? 'none' : 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)',
+          transition: swiping ? 'none' : 'transform 180ms cubic-bezier(0.2, 0.9, 0.2, 1)',
         }}
       >
         {children}
@@ -335,38 +321,36 @@ export function MobileDeckTab({
           leftLabel="Remove"
           onSwipeLeft={() => cancelMut.mutate(j.id)}
         >
-          <div className="flex h-10 items-center gap-2 rounded-xl border border-hairline bg-rail px-3">
+          <Card padding="none" className="flex h-11 items-center gap-2 px-3">
             <span
-              className={`h-2 w-2 shrink-0 rounded-full ${
-                j.status === 'completed'
-                  ? 'bg-sage'
-                  : j.status === 'failed' || j.status === 'needs_review'
-                    ? 'bg-accent'
-                    : 'bg-brass'
-              }`}
+              className="h-2 w-2 shrink-0 rounded-full"
+              style={{
+                backgroundColor:
+                  j.status === 'completed'
+                    ? 'var(--pd-ok)'
+                    : j.status === 'failed' || j.status === 'needs_review'
+                      ? 'var(--pd-err)'
+                      : 'var(--pd-warn)',
+              }}
             />
-            <p className="min-w-0 flex-1 truncate text-[13px] text-ink">
-              {j.target_track} <span className="text-muted">— {j.target_artist}</span>
+            <p className="pd-body-sm min-w-0 flex-1 truncate text-[var(--pd-ink-1)]">
+              {j.target_track} <span className="text-[var(--pd-ink-3)]">— {j.target_artist}</span>
             </p>
-            <span className="shrink-0 font-mono-spec text-[11px] text-ink-2">
+            <span className="pd-micro pd-tabular shrink-0 text-[var(--pd-ink-2)]">
               {j.status === 'downloading'
                 ? `${pct}%`
                 : j.speed_bps > 0
                   ? formatSpeed(j.speed_bps)
-                  : j.status.slice(0, 6)}
+                  : j.status.replace('_', ' ')}
             </span>
-            <button
-              type="button"
-              onClick={() => {
-                hapticTap();
-                onOpenPicker(j);
-              }}
-              className="p-1.5 text-ink-2"
-              aria-label="Pick source"
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5" />
-            </button>
-          </div>
+            <IconButton
+              icon="tune"
+              size="sm"
+              variant="ghost"
+              onClick={() => onOpenPicker(j)}
+              label="Pick source"
+            />
+          </Card>
         </SwipeableDeckRow>
       );
     }
@@ -385,138 +369,136 @@ export function MobileDeckTab({
         leftLabel="Remove"
         onSwipeLeft={() => cancelMut.mutate(j.id)}
       >
-        <div className="rounded-2xl border border-hairline bg-rail p-3 space-y-2">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <p className="truncate text-[14px] font-medium text-ink">{j.target_track}</p>
-            <p className="truncate text-[12px] text-ink-2">
-              {j.target_artist} · {j.target_album}
-            </p>
-          </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            {j.status === 'completed' && report && (
-              <button
-                type="button"
-                onClick={() => {
-                  hapticTap();
-                  onOpenCert({
-                    title: j.target_track,
-                    artist: j.target_artist,
-                    album: j.target_album,
-                    peerSource: j.chosen_peer,
-                    report: report!,
-                  });
-                }}
-                className="rounded-lg border border-brass/35 bg-brass/15 px-2 py-0.5 text-[10.5px] text-brass"
+        <Card padding="sm" className="space-y-2">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <p className="pd-body-md truncate font-medium text-[var(--pd-ink-1)]">
+                {j.target_track}
+              </p>
+              <p className="pd-caption truncate text-[var(--pd-ink-2)]">
+                {j.target_artist} · {j.target_album}
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              {j.status === 'completed' && report && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onOpenCert({
+                      title: j.target_track,
+                      artist: j.target_artist,
+                      album: j.target_album,
+                      peerSource: j.chosen_peer,
+                      report: report!,
+                    })
+                  }
+                >
+                  <Badge tone="ok" icon="verified">
+                    {report.bit_depth ? `${report.bit_depth}b` : report.codec.toUpperCase()}
+                  </Badge>
+                </button>
+              )}
+              <Badge
+                tone={
+                  j.status === 'completed'
+                    ? 'ok'
+                    : j.status === 'failed'
+                      ? 'err'
+                      : j.status === 'needs_review' || j.status === 'awaiting_selection'
+                        ? 'warn'
+                        : 'neutral'
+                }
               >
-                {report.bit_depth ? `${report.bit_depth}B` : report.codec.toUpperCase()} CERT
-              </button>
-            )}
-            <span className="text-[11px] uppercase text-ink-2 font-medium">
-              {j.status === 'downloading' ? `${pct}%` : j.status.replace('_', ' ')}
-            </span>
+                {j.status === 'downloading' ? `${pct}%` : j.status.replace('_', ' ')}
+              </Badge>
+            </div>
           </div>
-        </div>
 
-        {j.status === 'downloading' && (
-          <div className="flex items-center gap-2">
-            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-ink/[0.08]">
-              <div
-                className="h-full rounded-full bg-accent"
-                style={{ width: `${Math.max(4, pct)}%` }}
+          {j.status === 'downloading' && (
+            <div className="flex items-center gap-2">
+              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--pd-surface-3)]">
+                <div
+                  className="h-full rounded-full bg-[var(--pd-accent)]"
+                  style={{ width: `${Math.max(4, pct)}%` }}
+                />
+              </div>
+              <span className="pd-micro pd-tabular text-[var(--pd-ok)]">
+                {formatSpeed(j.speed_bps)}
+              </span>
+            </div>
+          )}
+
+          {j.error_msg && <p className="pd-caption line-clamp-2 text-[var(--pd-warn)]">{j.error_msg}</p>}
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+            <span className="pd-caption truncate text-[var(--pd-ink-3)]">
+              {j.chosen_peer ? `Peer: ${j.chosen_peer}` : 'Auto peer'}
+            </span>
+            <div className="flex items-center gap-1.5">
+              <Button variant="secondary" size="sm" icon="tune" onClick={() => onOpenPicker(j)}>
+                Pick
+              </Button>
+              {j.status !== 'completed' && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  icon="skip_next"
+                  onClick={() => nextPeerMut.mutate(j.id)}
+                >
+                  Next
+                </Button>
+              )}
+              {(j.status === 'failed' || j.status === 'awaiting_selection') && (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  icon="refresh"
+                  loading={retryMut.isPending}
+                  onClick={() => {
+                    hapticMedium();
+                    retryMut.mutate(j.id);
+                  }}
+                >
+                  Retry
+                </Button>
+              )}
+              {j.status === 'needs_review' && (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  icon="check_circle"
+                  onClick={() => {
+                    hapticMedium();
+                    approveMut.mutate(j.id);
+                  }}
+                >
+                  Approve
+                </Button>
+              )}
+              {j.status === 'completed' && (
+                <Button
+                  variant="danger"
+                  size="sm"
+                  icon="delete"
+                  onClick={() => {
+                    hapticMedium();
+                    trashRepickMut.mutate(j.id);
+                  }}
+                  title="Wrong song? Trash & Re-Pick"
+                >
+                  Wrong?
+                </Button>
+              )}
+              <IconButton
+                icon="close"
+                size="sm"
+                variant="ghost"
+                onClick={() => cancelMut.mutate(j.id)}
+                label="Remove job"
               />
             </div>
-            <span className="font-mono-spec text-[11px] text-sage">
-              {formatSpeed(j.speed_bps)}
-            </span>
           </div>
-        )}
-
-        {j.error_msg && <p className="line-clamp-2 text-[12px] text-amber">{j.error_msg}</p>}
-
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-          <span className="truncate font-mono-spec text-[11px] text-muted">
-            {j.chosen_peer ? `Peer: ${j.chosen_peer}` : 'Auto peer'}
-          </span>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => {
-                hapticTap();
-                onOpenPicker(j);
-              }}
-              className="crate-press inline-flex items-center gap-1 rounded-xl border border-hairline bg-desk px-2.5 py-1.5 text-[11px] text-ink"
-            >
-              <SlidersHorizontal className="h-3 w-3" /> Pick
-            </button>
-            {j.status !== 'completed' && (
-              <button
-                type="button"
-                onClick={() => {
-                  hapticTap();
-                  nextPeerMut.mutate(j.id);
-                }}
-                className="crate-press inline-flex items-center gap-1 rounded-xl border border-hairline bg-desk px-2.5 py-1.5 text-[11px] text-ink-2"
-              >
-                <SkipForward className="h-3 w-3" /> Next
-              </button>
-            )}
-            {(j.status === 'failed' || j.status === 'awaiting_selection') && (
-              <button
-                type="button"
-                onClick={() => {
-                  hapticMedium();
-                  retryMut.mutate(j.id);
-                }}
-                className="crate-press inline-flex items-center gap-1 rounded-xl bg-accent px-2.5 py-1.5 text-[11px] text-accent-ink"
-              >
-                {retryMut.isPending ? (
-                  <Loader2 className="h-3 w-3 animate-spin" />
-                ) : (
-                  <RefreshCw className="h-3 w-3" />
-                )}
-                Retry
-              </button>
-            )}
-            {j.status === 'needs_review' && (
-              <button
-                type="button"
-                onClick={() => {
-                  hapticMedium();
-                  approveMut.mutate(j.id);
-                }}
-                className="crate-press inline-flex items-center gap-1 rounded-xl bg-sage px-2.5 py-1.5 text-[11px] text-canvas"
-              >
-                <CheckCircle2 className="h-3 w-3" /> Approve
-              </button>
-            )}
-            {j.status === 'completed' && (
-              <button
-                type="button"
-                onClick={() => {
-                  hapticError();
-                  trashRepickMut.mutate(j.id);
-                }}
-                title="Wrong song? Trash & Re-Pick"
-                className="crate-press inline-flex items-center gap-1 rounded-xl border border-accent/35 bg-accent/10 px-2.5 py-1.5 text-[11px] text-accent"
-              >
-                <Trash2 className="h-3 w-3" /> Wrong?
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                hapticTap();
-                cancelMut.mutate(j.id);
-              }}
-              className="rounded-xl p-1.5 text-muted"
-              aria-label="Remove job"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
-      </div>
+        </Card>
       </SwipeableDeckRow>
     );
   };
@@ -525,119 +507,94 @@ export function MobileDeckTab({
     <div className="space-y-4">
       {/* Offline Queue Block */}
       {offlineItems.length > 0 && (
-        <div className="rounded-2xl border border-brass/35 bg-rail p-3.5 space-y-2.5">
+        <Card
+          padding="sm"
+          style={{
+            borderColor: 'color-mix(in srgb, var(--pd-warn) 35%, transparent)',
+          }}
+          className="space-y-2.5"
+        >
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <CloudOff className="h-4 w-4 text-brass" />
-              <span className="font-mono-spec text-[12px] font-medium uppercase text-brass">
-                Offline Queue ({offlineItems.length})
-              </span>
-            </div>
+            <Badge tone="warn" icon="cloud_off">
+              Offline Queue ({offlineItems.length})
+            </Badge>
             {isOnline && (
-              <button
-                type="button"
+              <Button
+                variant="primary"
+                size="sm"
                 onClick={() => {
                   hapticMedium();
                   void flushToPc();
                 }}
-                className="crate-press rounded-xl bg-accent px-3 py-1.5 text-[11px] font-medium text-accent-ink"
               >
                 Push to PC
-              </button>
+              </Button>
             )}
           </div>
           <div className="space-y-1.5">
             {offlineItems.map((it) => (
               <div
                 key={it.id}
-                className="flex items-center justify-between gap-2 rounded-xl bg-canvas px-3 py-2"
+                style={{ borderRadius: 'var(--r-md)', backgroundColor: 'var(--pd-surface-0)' }}
+                className="flex items-center justify-between gap-2 px-3 py-2"
               >
                 <div className="min-w-0">
-                  <p className="truncate text-[13px] font-medium text-ink">
+                  <p className="pd-body-sm truncate font-medium text-[var(--pd-ink-1)]">
                     {it.input.target_track}
                   </p>
-                  <p className="truncate text-[11.5px] text-ink-2">
+                  <p className="pd-caption truncate text-[var(--pd-ink-2)]">
                     {it.input.target_artist} · {it.input.target_album}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    hapticTap();
-                    void removeOffline(it.id);
-                  }}
-                  className="p-1.5 text-muted"
-                  aria-label="Remove offline item"
-                >
-                  <X className="h-4 w-4" />
-                </button>
+                <IconButton
+                  icon="close"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => void removeOffline(it.id)}
+                  label="Remove offline item"
+                />
               </div>
             ))}
           </div>
-        </div>
+        </Card>
       )}
 
-      {/* Filter & Density Controls */}
+      {/* Uniform Locked 32px Filter & Toolbar Controls */}
       <div className="space-y-2.5">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {(
-            [
-              { id: 'active', label: `Active · ${counts.active}` },
-              { id: 'action', label: `Action · ${counts.action}` },
-              { id: 'done', label: `Done · ${counts.done}` },
-              { id: 'all', label: `All · ${counts.all}` },
-            ] as const
-          ).map((pill) => (
-            <button
-              key={pill.id}
-              type="button"
-              onClick={() => {
-                hapticTap();
-                setFilter(pill.id);
-              }}
-              className={`crate-press rounded-xl px-3 py-1.5 text-[11px] ${
-                filter === pill.id
-                  ? 'bg-accent text-accent-ink'
-                  : 'border border-hairline bg-rail text-ink-2'
-              }`}
-            >
-              {pill.label}
-            </button>
-          ))}
-        </div>
+        <Segmented<DeckFilter>
+          size="sm"
+          fullWidth
+          value={filter}
+          onChange={setFilter}
+          options={[
+            { value: 'active', label: 'Active', badge: counts.active },
+            { value: 'action', label: 'Action', badge: counts.action },
+            { value: 'done', label: 'Done', badge: counts.done },
+            { value: 'all', label: 'All', badge: counts.all },
+          ]}
+        />
 
+        {/* Uniform locked 32px (sm) sibling row: SearchInput + Group + 1L/2L */}
         <div className="flex items-center gap-2">
-          <div className="flex min-w-0 flex-1 items-center gap-2 rounded-2xl border border-hairline bg-rail px-3 py-2">
-            <Search className="h-4 w-4 shrink-0 text-muted" />
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Filter track or peer…"
-              className="min-w-0 flex-1 bg-transparent text-[13.5px] text-ink placeholder:text-muted focus:outline-none"
-            />
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              hapticTap();
-              setGroupByAlbum((v) => !v);
-            }}
-            aria-label="Group by album"
-            className={`crate-press rounded-xl border p-2 ${
-              groupByAlbum
-                ? 'border-accent/40 bg-accent/15 text-ink'
-                : 'border-hairline bg-rail text-ink-2'
-            }`}
-          >
-            <Layers className="h-4 w-4" />
-          </button>
-          <SegmentedControl<'micro' | 'compact'>
+          <SearchInput
+            size="sm"
+            value={search}
+            onValueChange={setSearch}
+            placeholder="Filter track or peer…"
+            className="min-w-0 flex-1"
+          />
+          <IconButton
+            icon="layers"
+            size="sm"
+            variant="secondary"
+            active={groupByAlbum}
+            onClick={() => setGroupByAlbum((v) => !v)}
+            label="Group by album"
+          />
+          <Segmented<'micro' | 'compact'>
             size="sm"
             value={density}
-            onChange={(d) => {
-              hapticTap();
-              setDensity(d);
-            }}
+            onChange={setDensity}
             options={[
               { value: 'micro', label: '1L' },
               { value: 'compact', label: '2L' },
@@ -648,41 +605,43 @@ export function MobileDeckTab({
         {isOnline && (counts.action > 0 || counts.done > 0 || counts.suspect > 0) && (
           <div className="flex flex-wrap gap-2">
             {counts.suspect > 0 && (
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+                size="sm"
+                icon="check_circle"
+                loading={approveAllSuspectMut.isPending}
                 onClick={() => {
                   hapticMedium();
                   approveAllSuspectMut.mutate();
                 }}
-                disabled={approveAllSuspectMut.isPending}
-                className="crate-press flex-1 rounded-xl border border-sage/35 bg-sage/15 px-3 py-2 text-[11px] text-sage"
+                className="flex-1"
               >
                 Approve Suspect ({counts.suspect})
-              </button>
+              </Button>
             )}
             {counts.action > 0 && (
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+                size="sm"
+                icon="refresh"
                 onClick={() => {
                   hapticMedium();
                   retryFailedMut.mutate();
                 }}
-                className="crate-press flex-1 rounded-xl border border-hairline bg-rail py-2 text-[11px] text-ink"
+                className="flex-1"
               >
                 Retry Failed
-              </button>
+              </Button>
             )}
             {counts.done > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  hapticTap();
-                  clearDoneMut.mutate();
-                }}
-                className="crate-press flex-1 rounded-xl border border-hairline bg-rail py-2 text-[11px] text-ink-2"
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => clearDoneMut.mutate()}
+                className="flex-1"
               >
                 Clear Done
-              </button>
+              </Button>
             )}
           </div>
         )}
@@ -690,57 +649,69 @@ export function MobileDeckTab({
 
       {/* Transfers List */}
       {!isOnline ? (
-        <p className="py-6 text-center text-[12px] text-muted">
-          PC OFFLINE — LIVE TRANSFERS APPEAR WHEN PC WAKES
-        </p>
+        <EmptyState
+          icon="cloud_off"
+          title="PC Offline"
+          description="Live transfers appear when your PC wakes up."
+        />
       ) : filtered.length === 0 ? (
-        <p className="py-8 text-center text-[12px] text-muted">
-          NO JOBS IN THIS VIEW
-        </p>
+        <EmptyState
+          icon="download"
+          title="No jobs in this view"
+          description="Queue tracks from Search or Library to start downloading."
+        />
       ) : grouped ? (
         <div className="space-y-3">
           {grouped.map(([key, grp]) => {
             const isCollapsed = !!collapsedAlbums[key];
             const pct = Math.round(grp.avgProgress * 100);
             return (
-              <div
-                key={key}
-                className="overflow-hidden rounded-2xl border border-hairline bg-rail"
-              >
-                <div className="flex items-center gap-2.5 bg-desk p-2.5">
+              <Card key={key} padding="none" className="overflow-hidden">
+                <div
+                  style={{ backgroundColor: 'var(--pd-surface-3)' }}
+                  className="flex items-center gap-2.5 p-2.5"
+                >
                   <button
                     type="button"
-                    onClick={() => {
-                      hapticTap();
-                      setCollapsedAlbums((prev) => ({ ...prev, [key]: !prev[key] }));
-                    }}
+                    onClick={() =>
+                      setCollapsedAlbums((prev) => ({ ...prev, [key]: !prev[key] }))
+                    }
                     className="flex min-w-0 flex-1 items-center gap-2 text-left"
                   >
-                    {isCollapsed ? (
-                      <ChevronRight className="h-4 w-4 shrink-0 text-muted" />
-                    ) : (
-                      <ChevronDown className="h-4 w-4 shrink-0 text-muted" />
-                    )}
+                    <Icon
+                      name={isCollapsed ? 'chevron_right' : 'expand_more'}
+                      size={18}
+                      className="shrink-0 text-[var(--pd-ink-2)]"
+                    />
                     {grp.coverUrl && (
-                      <img src={grp.coverUrl} alt="" className="h-8 w-8 shrink-0 rounded object-cover" />
+                      <img
+                        src={grp.coverUrl}
+                        alt=""
+                        className="h-8 w-8 shrink-0 rounded-[6px] object-cover"
+                      />
                     )}
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-[13px] font-medium text-ink">
+                      <p className="pd-body-sm truncate font-medium text-[var(--pd-ink-1)]">
                         {grp.album || 'Singles'}
                       </p>
-                      <div className="mt-0.5 flex items-center gap-2 font-mono-spec text-[10.5px] text-ink-2">
-                        <span>{grp.completed}/{grp.items.length}</span>
+                      <div className="pd-micro pd-tabular mt-0.5 flex items-center gap-2 text-[var(--pd-ink-2)]">
+                        <span>
+                          {grp.completed}/{grp.items.length}
+                        </span>
                         <span>{pct}%</span>
                         {grp.totalSpeedBps > 0 && (
-                          <span className="text-sage">{formatSpeed(grp.totalSpeedBps)}</span>
+                          <span className="text-[var(--pd-ok)]">
+                            {formatSpeed(grp.totalSpeedBps)}
+                          </span>
                         )}
                       </div>
                     </div>
                   </button>
                   <div className="flex shrink-0 items-center gap-1">
                     {grp.suspectIds.length > 0 && (
-                      <button
-                        type="button"
+                      <Button
+                        variant="secondary"
+                        size="sm"
                         onClick={async () => {
                           hapticMedium();
                           await Promise.all(grp.suspectIds.map((id) => api.approveSuspectJob(id)));
@@ -748,42 +719,42 @@ export function MobileDeckTab({
                           qc.invalidateQueries({ queryKey: ['library'] });
                           qc.invalidateQueries({ queryKey: ['missing'] });
                         }}
-                        className="rounded-lg bg-sage/20 px-2 py-1 font-mono-spec text-[10px] uppercase text-sage"
                       >
                         Keep {grp.suspectIds.length}
-                      </button>
+                      </Button>
                     )}
                     {grp.retryIds.length > 0 && (
-                      <button
-                        type="button"
+                      <Button
+                        variant="primary"
+                        size="sm"
                         onClick={async () => {
                           hapticMedium();
                           await Promise.all(grp.retryIds.map((id) => api.retryJob(id)));
                           qc.invalidateQueries({ queryKey: ['downloads'] });
                         }}
-                        className="rounded-lg bg-accent/20 px-2 py-1 text-[10px] text-accent"
                       >
                         Retry {grp.retryIds.length}
-                      </button>
+                      </Button>
                     )}
                     {grp.cancellableIds.length > 0 && (
-                      <button
-                        type="button"
+                      <IconButton
+                        icon="close"
+                        size="sm"
+                        variant="ghost"
                         onClick={async () => {
-                          hapticTap();
+                          hapticMedium();
                           await Promise.all(grp.cancellableIds.map((id) => api.cancelJob(id)));
                           qc.invalidateQueries({ queryKey: ['downloads'] });
                         }}
-                        className="rounded-lg p-1 text-ink-2"
-                        aria-label="Cancel album"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
+                        label="Cancel album"
+                      />
                     )}
                   </div>
                 </div>
-                {!isCollapsed && <div className="space-y-2 p-2">{grp.items.map(renderJobCard)}</div>}
-              </div>
+                {!isCollapsed && (
+                  <div className="space-y-2 p-2">{grp.items.map(renderJobCard)}</div>
+                )}
+              </Card>
             );
           })}
         </div>

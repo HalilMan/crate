@@ -1,15 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  CheckCircle as CheckCircle2,
-  CloudSlash as CloudOff,
-  DownloadSimple as Download,
-  EyeSlash as EyeOff,
-  Heart,
-  LinkSimple as Link2,
-  Play,
-  SlidersHorizontal,
-  VinylRecord as Disc3,
-} from '@phosphor-icons/react';
 import { api } from '../api/client';
 import type { DownloadJob, ForensicsReport } from '../api/types';
 import { usePlayerStore } from '../components/MiniPlayerBar';
@@ -23,7 +12,8 @@ import {
   useLiveDownloadJobs,
 } from '../state/downloadsUi';
 import { getPublicAlbumOffline, useOfflineQueueStore } from '../state/offlineQueue';
-import { hapticMedium, hapticSuccess, hapticTap } from './mobileNative';
+import { Badge, Button, Card, CoverImage, Icon, IconButton } from '../ui';
+import { hapticMedium } from './mobileNative';
 import type { MobileCertPayload } from './MobileSheets';
 
 function fmtMs(ms?: number | null): string {
@@ -108,7 +98,7 @@ export function MobileAlbumView({
       cover_url: catAlbum?.cover_url,
     }));
     if (!isOnline) {
-      hapticSuccess();
+      hapticMedium();
       const added = await enqueueOffline(inputs);
       pushToast({
         title: `Queued ${added} track${added === 1 ? '' : 's'} offline`,
@@ -126,51 +116,46 @@ export function MobileAlbumView({
 
   return (
     <div className="space-y-4">
-      <div className="flex gap-3.5 rounded-[8px] border border-hairline bg-rail p-3.5">
-        <div className="h-24 w-24 shrink-0 overflow-hidden rounded-[8px] bg-desk ring-1 ring-hairline-strong">
-          {coverSrc ? (
-            <img src={coverSrc} alt={title} className="h-full w-full object-cover" />
-          ) : (
-            <div className="flex h-full w-full items-center justify-center text-muted">
-              <Disc3 className="h-8 w-8" />
-            </div>
-          )}
-        </div>
+      <Card padding="md" className="flex gap-3.5">
+        <CoverImage src={coverSrc} alt={title} radius="md" className="h-24 w-24 shrink-0" />
         <div className="min-w-0 flex-1">
-          <h1 className="line-clamp-2 text-[18px] font-semibold leading-tight tracking-[-0.02em] text-ink">
-            {title}
-          </h1>
+          <h1 className="pd-heading-sm selectable line-clamp-2 text-[var(--pd-ink-1)]">{title}</h1>
           <button
             type="button"
             disabled={!localArtistId || !onOpenLocalArtist}
             onClick={() => localArtistId && onOpenLocalArtist?.(localArtistId)}
-            className="mt-0.5 truncate text-[13.5px] text-ink-2 disabled:opacity-100"
+            className="pd-body-sm mt-0.5 truncate text-[var(--pd-ink-2)] disabled:opacity-100"
           >
             {artistName}
           </button>
-          <p className="mt-1 font-mono-spec text-[11.5px] text-muted">
+          <p className="pd-caption pd-tabular mt-1 text-[var(--pd-ink-3)]">
             {catTracks.length > 0
-              ? `${catTracks.length - missingTracks.length}/${catTracks.length} OWNED`
-              : `${localQuery.data?.tracks.length ?? 0} LOCAL TRACKS`}
+              ? `${catTracks.length - missingTracks.length}/${catTracks.length} owned`
+              : `${localQuery.data?.tracks.length ?? 0} local tracks`}
           </p>
 
           {(missingTracks.length > 0 || (!isOnline && catTracks.length > 0)) && (
-            <button
-              type="button"
+            <Button
+              variant="primary"
+              size="sm"
+              icon={isOnline ? 'download' : 'cloud_off'}
+              className="mt-2.5"
               onClick={() => void handleGrabMissing()}
-              className="crate-press mt-2.5 inline-flex items-center gap-1.5 rounded-xl bg-accent px-3.5 py-2 text-[11.5px] font-medium text-accent-ink"
             >
-              {isOnline ? <Download className="h-3.5 w-3.5" /> : <CloudOff className="h-3.5 w-3.5" />}
-              {isOnline ? `Grab Missing (${missingTracks.length})` : `Queue Album Offline (${catTracks.length})`}
-            </button>
+              {isOnline
+                ? `Grab Missing (${missingTracks.length})`
+                : `Queue Album Offline (${catTracks.length})`}
+            </Button>
           )}
           {isOnline && catTracks.length > 0 && missingTracks.length === 0 && (
-            <span className="mt-2.5 inline-flex items-center gap-1 font-mono-spec text-[11.5px] text-sage">
-              <CheckCircle2 className="h-3.5 w-3.5" /> Complete
-            </span>
+            <div className="mt-2.5">
+              <Badge tone="ok" icon="check_circle">
+                Complete
+              </Badge>
+            </div>
           )}
         </div>
-      </div>
+      </Card>
 
       {catalogQuery.isLoading && <TrackListSkeleton rows={6} />}
 
@@ -186,14 +171,20 @@ export function MobileAlbumView({
               : undefined;
             const active =
               job &&
-              ['queued', 'awaiting_selection', 'searching', 'downloading', 'verifying', 'importing'].includes(
-                job.status,
-              );
+              [
+                'queued',
+                'awaiting_selection',
+                'searching',
+                'downloading',
+                'verifying',
+                'importing',
+              ].includes(job.status);
 
             return (
-              <div
+              <Card
                 key={t.id}
-                className="flex items-center gap-2.5 rounded-2xl border border-hairline bg-rail px-3 py-2.5"
+                padding="none"
+                className="flex items-center gap-2.5 px-3 py-2.5"
               >
                 <button
                   type="button"
@@ -218,22 +209,23 @@ export function MobileAlbumView({
                       });
                     }
                   }}
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-desk text-[12px] text-ink-2"
+                  style={{ borderRadius: 'var(--r-sm)' }}
+                  className="pd-caption pd-tabular flex h-8 w-8 shrink-0 items-center justify-center bg-[var(--pd-surface-3)] text-[var(--pd-ink-2)]"
                 >
                   {t.local_track_id || t.preview_url ? (
-                    <Play className="h-3.5 w-3.5 translate-x-0.5 text-accent" />
+                    <Icon name="play_arrow" size={18} filled className="text-[var(--pd-accent)]" />
                   ) : (
                     t.track_number
                   )}
                 </button>
 
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[14px] font-medium text-ink">{t.title}</p>
-                  <div className="flex items-center gap-2 font-mono-spec text-[11px] text-muted">
+                  <p className="pd-body-md truncate font-medium text-[var(--pd-ink-1)]">{t.title}</p>
+                  <div className="pd-caption pd-tabular flex items-center gap-2 text-[var(--pd-ink-3)]">
                     <span>{fmtMs(t.duration_ms)}</span>
                     {t.shared_from_album_title && (
-                      <span className="inline-flex items-center gap-1 truncate text-ink-2">
-                        <Link2 className="h-3 w-3 text-accent" />
+                      <span className="inline-flex items-center gap-1 truncate text-[var(--pd-ink-2)]">
+                        <Icon name="link" size={14} className="text-[var(--pd-accent)]" />
                         {t.shared_from_album_title}
                       </span>
                     )}
@@ -244,7 +236,6 @@ export function MobileAlbumView({
                   <button
                     type="button"
                     onClick={async () => {
-                      hapticTap();
                       try {
                         const res = await api.auditLocalTrack(t.local_track_id!);
                         onOpenCert({
@@ -261,21 +252,19 @@ export function MobileAlbumView({
                     <QualityBadge tier={t.local_quality_tier} codec={t.local_codec} />
                   </button>
                 ) : active && job ? (
-                  <button
-                    type="button"
-                    onClick={() => onOpenPicker(job)}
-                    className="crate-press shrink-0 rounded-xl border border-accent/40 bg-accent/15 px-3 py-2 text-[11px] text-accent"
-                  >
+                  <Button variant="secondary" size="sm" onClick={() => onOpenPicker(job)}>
                     {job.status === 'downloading'
                       ? `${Math.round(job.progress * 100)}%`
                       : job.status === 'awaiting_selection'
                         ? 'Pick'
                         : job.status}
-                  </button>
+                  </Button>
                 ) : (
                   <div className="flex shrink-0 items-center gap-1.5">
-                    <button
-                      type="button"
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      icon="download"
                       onClick={async () => {
                         const item = {
                           target_artist: t.artist_name || artistName,
@@ -290,7 +279,7 @@ export function MobileAlbumView({
                           cover_url: catAlbum?.cover_url,
                         };
                         if (!isOnline) {
-                          hapticSuccess();
+                          hapticMedium();
                           await enqueueOffline([item]);
                           pushToast({ title: `Queued offline: ${t.title}`, subtitle: artistName });
                         } else {
@@ -298,16 +287,15 @@ export function MobileAlbumView({
                           enqueueMut.mutate({ items: [item] });
                         }
                       }}
-                      className="crate-press flex h-9 items-center gap-1 rounded-xl bg-accent px-3 font-mono-spec text-[11px] font-medium uppercase text-accent-ink"
                     >
-                      <Download className="h-3.5 w-3.5" />
                       {isOnline ? 'Grab' : 'Queue'}
-                    </button>
+                    </Button>
                     {isOnline && (
-                      <button
-                        type="button"
+                      <IconButton
+                        icon="tune"
+                        size="sm"
+                        variant="secondary"
                         onClick={() => {
-                          hapticTap();
                           enqueueMut.mutate({
                             items: [
                               {
@@ -327,27 +315,28 @@ export function MobileAlbumView({
                             openPickerIfManual: true,
                           });
                         }}
-                        className="crate-press flex h-9 w-9 items-center justify-center rounded-xl border border-hairline bg-desk text-ink-2"
-                        aria-label="Pick source"
-                      >
-                        <SlidersHorizontal className="h-3.5 w-3.5" />
-                      </button>
+                        label="Pick source"
+                      />
                     )}
                   </div>
                 )}
-              </div>
+              </Card>
             );
           })}
         </div>
       ) : (
         <div className="space-y-2">
           {(localQuery.data?.tracks ?? []).map((t) => (
-            <div
+            <Card
               key={t.id}
-              className="flex items-center gap-2.5 rounded-2xl border border-hairline bg-rail px-3 py-2.5"
+              padding="none"
+              className="flex items-center gap-2.5 px-3 py-2.5"
             >
-              <button
-                type="button"
+              <IconButton
+                icon="play_arrow"
+                filled
+                size="sm"
+                variant="secondary"
                 onClick={() =>
                   playTrack({
                     title: t.title,
@@ -357,20 +346,17 @@ export function MobileAlbumView({
                     srcUrl: mediaUrl(`/api/v1/stream/local/${t.id}`) ?? '',
                   })
                 }
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-desk"
-              >
-                <Play className="h-3.5 w-3.5 translate-x-0.5 text-accent" />
-              </button>
+                label={`Play ${t.title}`}
+              />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[14px] font-medium text-ink">{t.title}</p>
-                <p className="font-mono-spec text-[11px] text-muted">
+                <p className="pd-body-md truncate font-medium text-[var(--pd-ink-1)]">{t.title}</p>
+                <p className="pd-caption pd-tabular text-[var(--pd-ink-3)]">
                   #{t.track_number ?? '—'} · {fmtMs(t.duration_ms)}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={async () => {
-                  hapticTap();
                   let rep: ForensicsReport | null = null;
                   if (t.audit_json) {
                     try {
@@ -388,7 +374,7 @@ export function MobileAlbumView({
               >
                 <QualityBadge tier={t.quality_tier} codec={t.codec} />
               </button>
-            </div>
+            </Card>
           ))}
         </div>
       )}
@@ -435,122 +421,101 @@ export function MobileArtistView({
     },
   });
 
-  const artistName = localQuery.data?.artist.display_name ?? catalogQuery.data?.artist.name ?? 'Artist';
+  const artistName =
+    localQuery.data?.artist.display_name ?? catalogQuery.data?.artist.name ?? 'Artist';
   const isTracked =
-    localQuery.data?.artist.track_discography ?? catalogQuery.data?.artist.track_discography ?? false;
+    localQuery.data?.artist.track_discography ??
+    catalogQuery.data?.artist.track_discography ??
+    false;
   const isLocalOnly = localQuery.data?.artist.is_local_only ?? false;
   const headerArt = effectiveLocalId
     ? mediaUrl(`/api/v1/artwork/artist/${effectiveLocalId}`)
     : (catalogQuery.data?.artist.image_url ?? null);
 
   const releases = catalogQuery.data
-    ? [
-        ...catalogQuery.data.albums,
-        ...catalogQuery.data.eps,
-        ...catalogQuery.data.singles,
-      ]
+    ? [...catalogQuery.data.albums, ...catalogQuery.data.eps, ...catalogQuery.data.singles]
     : [];
 
   return (
     <div className="space-y-4">
       {catalogQuery.isLoading && !localQuery.data && !catalogQuery.data ? (
-        <div className="flex items-center gap-3.5 rounded-2xl border border-hairline bg-rail p-4">
-          <SkeletonBox className="h-20 w-20 shrink-0 rounded-2xl" />
+        <Card padding="md" className="flex items-center gap-3.5">
+          <SkeletonBox className="h-20 w-20 shrink-0 rounded-[12px]" />
           <div className="flex-1 space-y-2">
             <SkeletonBox className="h-5 w-40 rounded" />
             <SkeletonBox className="h-3.5 w-28 rounded" />
           </div>
-        </div>
+        </Card>
       ) : (
-        <div className="flex items-center gap-3.5 rounded-[8px] border border-hairline bg-rail p-4">
-        <div className="h-20 w-20 shrink-0 overflow-hidden rounded-[8px] bg-desk ring-1 ring-hairline-strong">
-          {headerArt ? (
-            <img src={headerArt} alt={artistName} className="h-full w-full object-cover" />
-          ) : (
-            <div className="flex h-full w-full items-center justify-center text-muted">
-              <Disc3 className="h-7 w-7" />
-            </div>
-          )}
-        </div>
-        <div className="min-w-0 flex-1">
-          <h1 className="truncate text-[20px] font-semibold tracking-[-0.02em] text-ink">
-            {artistName}
-          </h1>
-          {localQuery.data && (
-            <p className="mt-0.5 font-mono-spec text-[11.5px] text-ink-2">
-              {localQuery.data.artist.album_count} RELEASES · {localQuery.data.artist.track_count} TRACKS
-            </p>
-          )}
-          {effectiveLocalId && (
-            <div className="mt-2.5 flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  hapticTap();
-                  patchMut.mutate({ track_discography: !isTracked });
-                }}
-                className={`crate-press inline-flex h-[28px] items-center gap-1.5 rounded-[6px] px-2.5 text-[12px] font-medium ${
-                  isTracked
-                    ? 'bg-accent text-accent-ink'
-                    : 'border border-hairline bg-desk text-ink'
-                }`}
-              >
-                <Heart size={14} weight={isTracked ? 'fill' : 'regular'} />
-                {isTracked ? 'Following' : 'Follow'}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  hapticTap();
-                  patchMut.mutate({ is_local_only: !isLocalOnly });
-                }}
-                className={`crate-press inline-flex h-[28px] items-center gap-1.5 rounded-[6px] px-2.5 text-[12px] font-medium ${
-                  isLocalOnly
-                    ? 'border border-amber/40 bg-amber/15 text-amber'
-                    : 'border border-hairline bg-desk text-ink-2'
-                }`}
-              >
-                <EyeOff className="h-3.5 w-3.5" />
-                {isLocalOnly ? 'Ignored' : 'Ignore'}
-              </button>
-            </div>
-          )}
-        </div>
-      </div>
+        <Card padding="md" className="flex items-center gap-3.5">
+          <CoverImage
+            src={headerArt}
+            alt={artistName}
+            radius="md"
+            fallbackIcon="person"
+            className="h-20 w-20 shrink-0"
+          />
+          <div className="min-w-0 flex-1">
+            <h1 className="pd-display-md selectable truncate text-[var(--pd-ink-1)]">
+              {artistName}
+            </h1>
+            {localQuery.data && (
+              <p className="pd-caption pd-tabular mt-0.5 text-[var(--pd-ink-2)]">
+                {localQuery.data.artist.album_count} releases · {localQuery.data.artist.track_count}{' '}
+                tracks
+              </p>
+            )}
+            {effectiveLocalId && (
+              <div className="mt-2.5 flex flex-wrap gap-2">
+                <Button
+                  variant={isTracked ? 'primary' : 'secondary'}
+                  size="sm"
+                  icon="favorite"
+                  iconFilled={isTracked}
+                  onClick={() => patchMut.mutate({ track_discography: !isTracked })}
+                >
+                  {isTracked ? 'Following' : 'Follow'}
+                </Button>
+                <Button
+                  variant={isLocalOnly ? 'danger' : 'secondary'}
+                  size="sm"
+                  icon="visibility_off"
+                  onClick={() => patchMut.mutate({ is_local_only: !isLocalOnly })}
+                >
+                  {isLocalOnly ? 'Ignored' : 'Ignore'}
+                </Button>
+              </div>
+            )}
+          </div>
+        </Card>
       )}
 
       {localQuery.data && localQuery.data.albums.length > 0 && (
         <section className="space-y-2">
-          <h2 className=" text-[11.5px] uppercase tracking-wider text-ink-2">
-            In Your Shelf
-          </h2>
+          <h2 className="pd-heading-sm text-[var(--pd-ink-1)]">In Your Library</h2>
           <div className="grid grid-cols-2 gap-3">
             {localQuery.data.albums.map((alb) => (
-              <button
+              <Card
                 key={alb.id}
-                type="button"
-                onClick={() => {
-                  hapticTap();
-                  onOpenLocalAlbum(alb.id);
-                }}
-                className="crate-press rounded-2xl border border-hairline bg-rail p-2 text-left"
+                padding="none"
+                interactive
+                onClick={() => onOpenLocalAlbum(alb.id)}
+                className="p-2 text-left"
               >
-                <div className="aspect-square overflow-hidden rounded-xl bg-desk">
-                  <img
-                    src={mediaUrl(`/api/v1/artwork/album/${alb.id}`) ?? ''}
-                    alt={alb.title}
-                    className="h-full w-full object-cover"
-                    onError={(e) => {
-                      e.currentTarget.style.display = 'none';
-                    }}
-                  />
-                </div>
-                <p className="mt-2 truncate text-[13.5px] font-medium text-ink">{alb.title}</p>
-                <p className="font-mono-spec text-[11px] text-ink-2">
-                  {alb.effective_owned_tracks ?? alb.owned_tracks}
-                  {alb.expected_tracks ? `/${alb.expected_tracks}` : ''} TRK
+                <CoverImage
+                  src={mediaUrl(`/api/v1/artwork/album/${alb.id}`)}
+                  alt={alb.title}
+                  radius="md"
+                  className="aspect-square w-full"
+                />
+                <p className="pd-body-sm mt-2 truncate font-medium text-[var(--pd-ink-1)]">
+                  {alb.title}
                 </p>
-              </button>
+                <p className="pd-caption pd-tabular text-[var(--pd-ink-2)]">
+                  {alb.effective_owned_tracks ?? alb.owned_tracks}
+                  {alb.expected_tracks ? `/${alb.expected_tracks}` : ''} tracks
+                </p>
+              </Card>
             ))}
           </div>
         </section>
@@ -558,35 +523,30 @@ export function MobileArtistView({
 
       {releases.length > 0 && (
         <section className="space-y-2">
-          <h2 className=" text-[11.5px] uppercase tracking-wider text-ink-2">
-            Discography
-          </h2>
+          <h2 className="pd-heading-sm text-[var(--pd-ink-1)]">Discography</h2>
           <div className="grid grid-cols-2 gap-3">
             {releases.map((rel) => (
-              <button
+              <Card
                 key={rel.id}
-                type="button"
-                onClick={() => {
-                  hapticTap();
-                  onOpenCatalogAlbum(rel.provider, rel.id, rel.local_album_id);
-                }}
-                className="crate-press rounded-2xl border border-hairline bg-rail p-2 text-left"
+                padding="none"
+                interactive
+                onClick={() => onOpenCatalogAlbum(rel.provider, rel.id, rel.local_album_id)}
+                className="p-2 text-left"
               >
-                <div className="aspect-square overflow-hidden rounded-xl bg-desk">
-                  {rel.cover_url ? (
-                    <img src={rel.cover_url} alt={rel.title} className="h-full w-full object-cover" />
-                  ) : (
-                    <div className="flex h-full w-full items-center justify-center text-muted">
-                      <Disc3 className="h-7 w-7" />
-                    </div>
-                  )}
-                </div>
-                <p className="mt-2 truncate text-[13.5px] font-medium text-ink">{rel.title}</p>
-                <p className="text-[11px] uppercase text-ink-2 font-medium">
+                <CoverImage
+                  src={rel.cover_url}
+                  alt={rel.title}
+                  radius="md"
+                  className="aspect-square w-full"
+                />
+                <p className="pd-body-sm mt-2 truncate font-medium text-[var(--pd-ink-1)]">
+                  {rel.title}
+                </p>
+                <p className="pd-caption pd-tabular text-[var(--pd-ink-2)]">
                   {rel.release_type}
                   {rel.track_count ? ` · ${rel.owned_tracks}/${rel.track_count}` : ''}
                 </p>
-              </button>
+              </Card>
             ))}
           </div>
         </section>

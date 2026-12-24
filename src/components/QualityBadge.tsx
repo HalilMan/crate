@@ -1,4 +1,4 @@
-import { SealCheck, Warning } from '@phosphor-icons/react';
+import { Icon } from '../ui';
 import type { QualityTier } from '../api/types';
 import { useCertificateModalStore } from './MasteringCertificateModal';
 
@@ -94,9 +94,9 @@ export function QualityBadge({
 
   const iconEl =
     icon === 'verified' ? (
-      <SealCheck size={12} weight="fill" className="shrink-0" />
+      <Icon name="verified" size={14} filled className="shrink-0" />
     ) : icon === 'suspect' ? (
-      <Warning size={12} weight="fill" className="shrink-0" />
+      <Icon name="warning" size={14} filled className="shrink-0" />
     ) : null;
 
   if (clickable) {

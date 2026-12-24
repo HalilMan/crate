@@ -1,28 +1,14 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  ArrowsClockwise as RefreshCw,
-  Check,
-  CircleNotch as Loader2,
-  DownloadSimple as ArrowDownToLine,
-  MagnifyingGlass as Search,
-  Pause,
-  Play,
-  Plugs as Unplug,
-  QrCode,
-} from '@phosphor-icons/react';
 import { api } from '../api/client';
 import type { DownloadJob, ForensicsReport, SoulseekCandidate } from '../api/types';
 import { sanitizeSoulseekQuery } from '../components/CandidatePickerModal';
-import { HardwareLed, MasterStampIcon } from '../components/icons/CrateIcons';
 import { useConnectionStore } from '../state/connection';
 import { useOfflineQueueStore } from '../state/offlineQueue';
-import {
-  SURFACE_THEMES,
-  useUiPrefsStore,
-} from '../state/uiPrefs';
+import { SURFACE_THEMES, useUiPrefsStore } from '../state/uiPrefs';
 import { APP_VERSION, useUpdaterStore } from '../state/updater';
-import { hapticMedium, hapticTap } from './mobileNative';
+import { Badge, Button, Card, Icon, SearchInput, ToggleRow } from '../ui';
+import { hapticMedium } from './mobileNative';
 import { MobileSheet } from './MobileSheet';
 import { PairingScreen } from './PairingScreen';
 
@@ -97,68 +83,62 @@ function PickSourceBody({ job, onClose }: { job: DownloadJob; onClose: () => voi
           e.preventDefault();
           const cleaned = sanitizeSoulseekQuery(input);
           if (cleaned) {
-            hapticTap();
             setActiveQuery(cleaned);
             setRefreshNonce((n) => n + 1);
           }
         }}
         className="flex items-center gap-2"
       >
-        <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-hairline bg-canvas px-3 py-2">
-          <Search className="h-4 w-4 shrink-0 text-muted" />
-          <input
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            className="min-w-0 flex-1 bg-transparent text-[13.5px] text-ink focus:outline-none"
-          />
-        </div>
-        <button
-          type="submit"
-          className="crate-press shrink-0 rounded-xl bg-accent px-3.5 py-2 text-[11.5px] font-medium text-accent-ink"
-        >
+        <SearchInput
+          size="md"
+          value={input}
+          onValueChange={setInput}
+          className="min-w-0 flex-1"
+        />
+        <Button type="submit" variant="primary" size="md">
           Search
-        </button>
+        </Button>
       </form>
 
       {isFetching ? (
-        <div className="flex items-center justify-center gap-2 py-8 text-[12px] text-ink-2">
-          <Loader2 className="h-4 w-4 animate-spin text-accent" /> Searching Soulseek peers…
+        <div className="flex items-center justify-center gap-2 py-8 text-[var(--pd-ink-2)]">
+          <Icon name="progress_activity" size={20} className="animate-spin text-[var(--pd-accent)]" />
+          <span className="pd-body-sm">Searching Soulseek peers…</span>
         </div>
       ) : candidates.length === 0 ? (
-        <p className="py-6 text-center text-[13px] text-ink-2">
+        <p className="pd-body-sm py-6 text-center text-[var(--pd-ink-2)]">
           No candidates yet — try editing the query above (strip punctuation or artist).
         </p>
       ) : (
         <div className="space-y-2">
           {candidates.map((c, idx) => (
-            <button
+            <Card
               key={`${c.username}-${c.filename}-${idx}`}
-              type="button"
-              disabled={selectMut.isPending}
+              padding="sm"
+              interactive
               onClick={() => {
+                if (selectMut.isPending) return;
                 hapticMedium();
                 selectMut.mutate(c);
               }}
-              className="crate-press flex w-full items-center justify-between gap-3 rounded-2xl border border-hairline bg-desk p-3 text-left"
+              className="flex w-full items-center justify-between gap-3 text-left"
             >
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[13.5px] font-medium text-ink">
+                <p className="pd-body-sm truncate font-medium text-[var(--pd-ink-1)]">
                   {c.filename.split(/[/\\]/).pop()}
                 </p>
-                <p className="truncate font-mono-spec text-[11px] text-ink-2">
+                <p className="pd-caption pd-tabular truncate text-[var(--pd-ink-2)]">
                   {c.username} · {c.codec.toUpperCase()}
-                  {c.bit_depth ? ` ${c.bit_depth}B` : ''}
-                  {c.sample_rate ? `/${Math.round(c.sample_rate / 1000)}K` : ''} ·{' '}
-                  {c.has_free_slot ? 'OPEN' : `Q${c.queue_length}`} ·{' '}
+                  {c.bit_depth ? ` ${c.bit_depth}b` : ''}
+                  {c.sample_rate ? `/${Math.round(c.sample_rate / 1000)}k` : ''} ·{' '}
+                  {c.has_free_slot ? 'Open' : `Q${c.queue_length}`} ·{' '}
                   {c.upload_speed_bps >= 1048576
-                    ? `${(c.upload_speed_bps / 1048576).toFixed(1)} MB/S`
-                    : `${Math.round(c.upload_speed_bps / 1024)} KB/S`}
+                    ? `${(c.upload_speed_bps / 1048576).toFixed(1)} MB/s`
+                    : `${Math.round(c.upload_speed_bps / 1024)} KB/s`}
                 </p>
               </div>
-              <span className="shrink-0 rounded-xl bg-accent px-3 py-1.5 font-mono-spec text-[11px] font-medium uppercase text-accent-ink">
-                Pick
-              </span>
-            </button>
+              <Badge tone="accent">Pick</Badge>
+            </Card>
           ))}
         </div>
       )}
@@ -186,7 +166,10 @@ export function MobileCertSheet({
   const plotH = h - padT - padB;
   const dbToY = (db: number) => padT + (-Math.max(-110, Math.min(0, db)) / 110) * plotH;
   const pts = bins
-    .map((db, i) => `${(padL + (i / Math.max(1, bins.length - 1)) * plotW).toFixed(1)},${dbToY(db).toFixed(1)}`)
+    .map(
+      (db, i) =>
+        `${(padL + (i / Math.max(1, bins.length - 1)) * plotW).toFixed(1)},${dbToY(db).toFixed(1)}`,
+    )
     .join(' ');
   const cutoffX =
     report.detected_cutoff_hz && report.max_freq_hz > 0
@@ -194,48 +177,46 @@ export function MobileCertSheet({
       : null;
 
   return (
-    <MobileSheet
-      open={true}
-      onClose={onClose}
-      title={cert.title}
-      subtitle="DSP MASTERING CERTIFICATE"
-    >
+    <MobileSheet open={true} onClose={onClose} title={cert.title} subtitle="Mastering Certificate">
       <div className="space-y-4">
-        <div className="flex items-center justify-between gap-2 rounded-2xl border border-hairline bg-desk p-3.5">
-          <div>
-            <p className="text-[14px] font-medium text-ink">
+        <Card padding="sm" className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="pd-body-md truncate font-medium text-[var(--pd-ink-1)]">
               {cert.artist ?? '—'} {cert.album ? `· ${cert.album}` : ''}
             </p>
-            <p className="text-[11.5px] uppercase text-ink-2 font-medium">
+            <p className="pd-caption pd-tabular text-[var(--pd-ink-2)]">
               {report.codec.toUpperCase()}
-              {report.bit_depth ? ` · ${report.bit_depth}-BIT` : ''}
-              {report.sample_rate ? ` / ${(report.sample_rate / 1000).toFixed(1)} KHZ` : ''}
+              {report.bit_depth ? ` · ${report.bit_depth}-bit` : ''}
+              {report.sample_rate ? ` / ${(report.sample_rate / 1000).toFixed(1)} kHz` : ''}
             </p>
           </div>
-          <span
-            className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1 font-mono-spec text-[11px] font-medium uppercase ${
-              report.verdict === 'Pass'
-                ? 'bg-sage/15 text-sage'
-                : report.verdict === 'Suspect'
-                  ? 'bg-amber/15 text-amber'
-                  : 'bg-accent/15 text-accent'
-            }`}
+          <Badge
+            tone={
+              report.verdict === 'Pass' ? 'ok' : report.verdict === 'Suspect' ? 'warn' : 'err'
+            }
+            icon="verified"
           >
-            <MasterStampIcon className="h-3.5 w-3.5" />
             {report.verdict}
-          </span>
-        </div>
+          </Badge>
+        </Card>
 
-        <div className="rounded-2xl border border-hairline bg-canvas p-2.5">
+        <div
+          style={{
+            borderRadius: 'var(--r-lg)',
+            border: '1px solid var(--pd-hairline)',
+            backgroundColor: 'var(--pd-surface-0)',
+          }}
+          className="p-2.5"
+        >
           <svg viewBox={`0 0 ${w} ${h}`} className="w-full">
-            <polyline fill="none" stroke="var(--crate-brass)" strokeWidth="1.8" points={pts} />
+            <polyline fill="none" stroke="var(--pd-warn)" strokeWidth="1.8" points={pts} />
             {cutoffX !== null && (
               <line
                 x1={cutoffX}
                 x2={cutoffX}
                 y1={padT}
                 y2={h - padB}
-                stroke="var(--crate-accent)"
+                stroke="var(--pd-accent)"
                 strokeDasharray="3 3"
                 strokeWidth="1.3"
               />
@@ -243,24 +224,30 @@ export function MobileCertSheet({
           </svg>
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5 font-mono-spec text-[11.5px]">
-          <div className="rounded-xl border border-hairline bg-desk p-3">
-            <p className="text-muted">CUTOFF FREQ</p>
-            <p className="mt-0.5 text-ink">
-              {report.detected_cutoff_hz ? `${(report.detected_cutoff_hz / 1000).toFixed(1)} kHz` : 'Full Band'}
+        <div className="grid grid-cols-2 gap-2.5">
+          <Card padding="sm">
+            <p className="pd-caption text-[var(--pd-ink-3)]">Cutoff Frequency</p>
+            <p className="pd-body-md pd-tabular mt-0.5 font-medium text-[var(--pd-ink-1)]">
+              {report.detected_cutoff_hz
+                ? `${(report.detected_cutoff_hz / 1000).toFixed(1)} kHz`
+                : 'Full Band'}
             </p>
-          </div>
-          <div className="rounded-xl border border-hairline bg-desk p-3">
-            <p className="text-muted">FLAC MD5 / LSB</p>
-            <p className="mt-0.5 text-ink">
-              {report.md5_valid === false ? 'MISMATCH' : report.md5_valid ? 'VERIFIED OK' : 'CHECKED'}
+          </Card>
+          <Card padding="sm">
+            <p className="pd-caption text-[var(--pd-ink-3)]">FLAC MD5 / LSB</p>
+            <p className="pd-body-md mt-0.5 font-medium text-[var(--pd-ink-1)]">
+              {report.md5_valid === false
+                ? 'Mismatch'
+                : report.md5_valid
+                  ? 'Verified OK'
+                  : 'Checked'}
             </p>
-          </div>
+          </Card>
         </div>
 
         {cert.peerSource && (
-          <p className="font-mono-spec text-[11.5px] text-muted">
-            Peer Source: <span className="text-ink-2">{cert.peerSource}</span>
+          <p className="pd-caption text-[var(--pd-ink-3)]">
+            Peer Source: <span className="selectable text-[var(--pd-ink-2)]">{cert.peerSource}</span>
           </p>
         )}
       </div>
@@ -288,12 +275,7 @@ export function MobileSettingsSheet({
     openWhatsNew,
   } = useUiPrefsStore();
   const offlineCount = useOfflineQueueStore((s) => s.items.length);
-  const {
-    androidChecking,
-    androidUpdate,
-    androidError,
-    checkAndroid,
-  } = useUpdaterStore();
+  const { androidChecking, androidUpdate, androidError, checkAndroid } = useUpdaterStore();
   const [repairing, setRepairing] = useState(false);
 
   const isOnline = pcStatus === 'online';
@@ -313,6 +295,10 @@ export function MobileSettingsSheet({
     onSuccess: () => qc.invalidateQueries({ queryKey: ['library'] }),
   });
 
+  const headerSubtitle = repairing
+    ? 'Scan QR or enter Caddy URL'
+    : serverBaseUrl || (isOnline ? 'Local connection' : 'Not paired');
+
   return (
     <MobileSheet
       open={open}
@@ -321,100 +307,79 @@ export function MobileSettingsSheet({
         onClose();
       }}
       title={repairing ? 'Update Pairing' : 'Companion Settings'}
-      subtitle={serverBaseUrl || 'UNPAIRED'}
+      subtitle={headerSubtitle}
     >
       {repairing ? (
         <PairingScreen isModal onCancel={() => setRepairing(false)} />
       ) : (
         <div className="space-y-4">
-          <div className="rounded-2xl border border-hairline bg-desk p-3.5 space-y-3">
+          <Card padding="md" className="space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <HardwareLed tone={isOnline ? 'online' : 'offline'} />
-                <span className="text-[12px] uppercase text-ink font-medium">
-                  {isOnline ? 'PC Connected' : 'PC Offline'}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  hapticTap();
-                  void checkHealth();
-                }}
-                className="crate-press rounded-lg border border-hairline bg-rail px-2.5 py-1 text-[11px] text-ink-2"
-              >
+              <Badge tone={isOnline ? 'ok' : 'neutral'} icon={isOnline ? 'wifi' : 'cloud_off'}>
+                {isOnline ? 'PC Connected' : 'PC Offline'}
+              </Badge>
+              <Button variant="secondary" size="sm" onClick={() => void checkHealth()}>
                 Ping
-              </button>
+              </Button>
             </div>
-            <p className="truncate font-mono-spec text-[11.5px] text-ink-2">
-              {serverBaseUrl || 'No Caddy URL saved'}
+            <p className="pd-caption selectable truncate text-[var(--pd-ink-2)]">
+              {serverBaseUrl || (isOnline ? 'Connected via local origin' : 'No Caddy URL saved')}
             </p>
             <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  hapticTap();
-                  setRepairing(true);
-                }}
-                className="crate-press flex items-center justify-center gap-1.5 rounded-xl bg-accent py-2.5 text-[11.5px] text-accent-ink"
+              <Button
+                variant="primary"
+                size="sm"
+                icon="qr_code_scanner"
+                fullWidth
+                onClick={() => setRepairing(true)}
               >
-                <QrCode className="h-3.5 w-3.5" /> Re-Pair / QR
-              </button>
-              <button
-                type="button"
+                Re-Pair / QR
+              </Button>
+              <Button
+                variant="danger"
+                size="sm"
+                icon="link_off"
+                fullWidth
                 onClick={() => {
-                  hapticTap();
+                  hapticMedium();
                   void clearConnection();
                   onClose();
                 }}
-                className="crate-press flex items-center justify-center gap-1.5 rounded-xl border border-hairline bg-rail py-2.5 text-[11.5px] text-ink-2"
               >
-                <Unplug className="h-3.5 w-3.5" /> Disconnect
-              </button>
+                Disconnect
+              </Button>
             </div>
-          </div>
+          </Card>
 
           {isOnline && (
-            <div className="rounded-2xl border border-hairline bg-desk p-3.5 space-y-2.5">
-              <p className="text-[11.5px] uppercase text-ink-2 font-medium">
-                Desktop Controls
-              </p>
+            <Card padding="md" className="space-y-2.5">
+              <p className="pd-caption font-semibold text-[var(--pd-ink-2)]">Desktop Controls</p>
               <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    hapticTap();
-                    pauseMut.mutate();
-                  }}
-                  className="crate-press flex items-center justify-center gap-1.5 rounded-xl border border-hairline bg-rail py-2.5 text-[11px] text-ink"
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  icon={slskd?.paused_by_user ? 'play_arrow' : 'pause'}
+                  fullWidth
+                  onClick={() => pauseMut.mutate()}
                 >
-                  {slskd?.paused_by_user ? (
-                    <>
-                      <Play className="h-3.5 w-3.5 text-sage" /> Resume slskd
-                    </>
-                  ) : (
-                    <>
-                      <Pause className="h-3.5 w-3.5 text-amber" /> Pause slskd
-                    </>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    hapticTap();
-                    scanMut.mutate();
-                  }}
-                  className="crate-press flex items-center justify-center gap-1.5 rounded-xl border border-hairline bg-rail py-2.5 text-[11px] text-ink"
+                  {slskd?.paused_by_user ? 'Resume slskd' : 'Pause slskd'}
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  icon="refresh"
+                  fullWidth
+                  onClick={() => scanMut.mutate()}
                 >
-                  <RefreshCw className="h-3.5 w-3.5" /> Scan Disk
-                </button>
+                  Scan Disk
+                </Button>
               </div>
-            </div>
+            </Card>
           )}
 
-          <div className="rounded-[8px] border border-hairline bg-desk p-3.5 space-y-3.5">
+          <Card padding="md" className="space-y-3">
             <div>
-              <span className="text-[13px] font-semibold text-ink">Surface Theme</span>
+              <span className="pd-body-sm font-semibold text-[var(--pd-ink-1)]">Surface Theme</span>
               <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
                 {SURFACE_THEMES.map((t) => {
                   const active = theme === t.id;
@@ -422,25 +387,27 @@ export function MobileSettingsSheet({
                     <button
                       key={t.id}
                       type="button"
-                      onClick={() => {
-                        hapticTap();
-                        setTheme(t.id);
+                      onClick={() => setTheme(t.id)}
+                      style={{
+                        borderRadius: 'var(--r-md)',
+                        border: active
+                          ? '1px solid var(--pd-accent)'
+                          : '1px solid var(--pd-hairline)',
+                        backgroundColor: active ? 'var(--pd-accent-soft)' : 'var(--pd-surface-3)',
                       }}
-                      className={`crate-press flex items-center justify-between gap-2 rounded-[6px] border px-2.5 py-2 text-left text-[12px] font-medium ${
-                        active
-                          ? 'border-accent bg-accent/12 text-ink'
-                          : 'border-hairline bg-rail text-ink-2'
-                      }`}
+                      className="pd-press flex items-center justify-between gap-2 px-3 py-2 text-left"
                     >
                       <span className="flex min-w-0 items-center gap-2">
                         <span
                           className="h-4 w-4 shrink-0 rounded-[4px] border border-black/20"
                           style={{ backgroundColor: t.canvas }}
                         />
-                        <span className="truncate">{t.label}</span>
+                        <span className="pd-caption truncate font-medium text-[var(--pd-ink-1)]">
+                          {t.label}
+                        </span>
                       </span>
                       <span
-                        className="h-2.5 w-2.5 shrink-0 rounded-[2px]"
+                        className="h-2.5 w-2.5 shrink-0 rounded-full"
                         style={{ backgroundColor: t.accent }}
                       />
                     </button>
@@ -449,30 +416,36 @@ export function MobileSettingsSheet({
               </div>
             </div>
 
-            <label className="flex items-center justify-between text-[13px] font-medium text-ink">
-              Reduce Motion
-              <input
-                type="checkbox"
+            <div className="-mx-2">
+              <ToggleRow
+                title="Reduce Motion"
+                description="Collapse spring animations to quick fades"
+                icon="animation"
                 checked={reduceMotion}
-                onChange={(e) => setReduceMotion(e.target.checked)}
-                className="h-4 w-4 accent-[var(--crate-accent)]"
+                onChange={setReduceMotion}
               />
-            </label>
-            <div className="flex items-center justify-between border-t border-hairline pt-2.5 font-mono-spec text-[11.5px] text-muted">
-              <span>OFFLINE QUEUE</span>
-              <span className="inline-flex items-center gap-1 text-ink">
-                <Check className="h-3.5 w-3.5 text-sage" /> {offlineCount} waiting
+            </div>
+
+            <div
+              style={{ borderTop: '1px solid var(--pd-hairline)' }}
+              className="pd-caption pd-tabular flex items-center justify-between pt-2.5 text-[var(--pd-ink-2)]"
+            >
+              <span>Offline Queue</span>
+              <span className="inline-flex items-center gap-1 text-[var(--pd-ink-1)]">
+                <Icon name="check" size={16} className="text-[var(--pd-ok)]" />
+                {offlineCount} waiting
               </span>
             </div>
-          </div>
+          </Card>
 
-          <div className="rounded-2xl border border-hairline bg-desk p-3.5 space-y-3">
+          <Card padding="md" className="space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <p className="text-[13px] font-semibold text-ink">
-                  Crate Android <span className="font-mono-spec text-brass">v{APP_VERSION}</span>
+                <p className="pd-body-sm font-semibold text-[var(--pd-ink-1)]">
+                  Crate Android{' '}
+                  <span className="pd-tabular text-[var(--pd-accent)]">v{APP_VERSION}</span>
                 </p>
-                <p className="text-[12px] text-muted">
+                <p className="pd-caption text-[var(--pd-ink-2)]">
                   {androidUpdate
                     ? `v${androidUpdate.version} available on GitHub`
                     : androidError
@@ -480,64 +453,71 @@ export function MobileSettingsSheet({
                       : 'Up to date'}
                 </p>
               </div>
-              <button
-                type="button"
-                disabled={androidChecking}
-                onClick={() => {
-                  hapticTap();
-                  void checkAndroid(true);
-                }}
-                className="crate-press inline-flex items-center gap-1.5 rounded-xl border border-hairline bg-rail px-3 py-1.5 text-[12px] font-medium text-ink"
+              <Button
+                variant="secondary"
+                size="sm"
+                icon="refresh"
+                loading={androidChecking}
+                onClick={() => void checkAndroid(true)}
               >
-                <RefreshCw className={`h-3.5 w-3.5 ${androidChecking ? 'animate-spin text-accent' : ''}`} />
                 Check
-              </button>
+              </Button>
             </div>
-            <label className="flex items-center justify-between border-t border-hairline pt-2.5 text-[13px] font-medium text-ink">
-              Auto-check updates on launch
-              <input
-                type="checkbox"
+
+            <div style={{ borderTop: '1px solid var(--pd-hairline)' }} className="-mx-2 pt-1">
+              <ToggleRow
+                title="Auto-check updates on launch"
+                icon="system_update"
                 checked={autoCheckUpdates}
-                onChange={(e) => setAutoCheckUpdates(e.target.checked)}
-                className="h-4 w-4 accent-[var(--crate-accent)]"
+                onChange={setAutoCheckUpdates}
               />
-            </label>
+            </div>
+
             {androidUpdate && (
               <a
                 href={androidUpdate.apkUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                onClick={() => hapticMedium()}
-                className="crate-press flex w-full items-center justify-center gap-1.5 rounded-xl bg-accent py-2.5 text-[12.5px] font-medium text-accent-ink"
+                style={{
+                  height: 'var(--pd-h-md)',
+                  borderRadius: 'var(--r-pill)',
+                  backgroundColor: 'var(--pd-accent)',
+                  color: 'var(--pd-accent-ink)',
+                }}
+                className="pd-press pd-body-sm flex w-full items-center justify-center gap-1.5 font-medium"
               >
-                <ArrowDownToLine className="h-3.5 w-3.5" /> Download &amp; Install v{androidUpdate.version}
+                <Icon name="download" size={18} /> Download &amp; Install v{androidUpdate.version}
               </a>
             )}
-            <div className="grid grid-cols-2 gap-2 border-t border-hairline pt-2.5">
-              <button
-                type="button"
+
+            <div
+              style={{ borderTop: '1px solid var(--pd-hairline)' }}
+              className="grid grid-cols-2 gap-2 pt-2.5"
+            >
+              <Button
+                variant="secondary"
+                size="sm"
+                fullWidth
                 onClick={() => {
-                  hapticTap();
                   onClose();
                   startTour(0);
                 }}
-                className="crate-press rounded-xl border border-hairline bg-rail py-2 text-[12px] font-medium text-ink"
               >
                 Quick Tour
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                fullWidth
                 onClick={() => {
-                  hapticTap();
                   onClose();
                   openWhatsNew();
                 }}
-                className="crate-press rounded-xl border border-hairline bg-rail py-2 text-[12px] font-medium text-ink"
               >
                 What&apos;s New
-              </button>
+              </Button>
             </div>
-          </div>
+          </Card>
         </div>
       )}
     </MobileSheet>

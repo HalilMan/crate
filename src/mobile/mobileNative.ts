@@ -8,13 +8,13 @@ import type { SurfaceTheme } from '../state/uiPrefs';
 export async function syncNativeThemeBar(theme: SurfaceTheme): Promise<void> {
   if (!Capacitor.isNativePlatform()) return;
   const bgMap: Record<SurfaceTheme, string> = {
-    obsidian: '#0c0c0b',
+    obsidian: '#09090b',
     midnight: '#0b0e14',
-    linen: '#f4f2ec',
+    linen: '#f6f5f2',
   };
   try {
     await StatusBar.setStyle({ style: theme === 'linen' ? Style.Light : Style.Dark });
-    await StatusBar.setBackgroundColor({ color: bgMap[theme] ?? '#0c0c0b' });
+    await StatusBar.setBackgroundColor({ color: bgMap[theme] ?? '#09090b' });
   } catch {
     // ignore on unsupported WebViews
   }
@@ -29,7 +29,7 @@ export async function initMobileNative(): Promise<void> {
   nativeConfigured = true;
   try {
     await StatusBar.setStyle({ style: Style.Dark });
-    await StatusBar.setBackgroundColor({ color: '#0c0c0b' });
+    await StatusBar.setBackgroundColor({ color: '#09090b' });
     const storedTheme = (document.documentElement.dataset.theme as SurfaceTheme) || 'obsidian';
     await syncNativeThemeBar(storedTheme);
   } catch {
@@ -53,11 +53,13 @@ export async function initMobileNative(): Promise<void> {
   }
 }
 
+/** PD1 Sane Haptics: use ONLY for pull-to-refresh threshold. */
 export function hapticTap(): void {
   if (!Capacitor.isNativePlatform()) return;
   void Haptics.impact({ style: ImpactStyle.Light }).catch(() => {});
 }
 
+/** PD1 Sane Haptics: use ONLY for download queued confirmation and destructive action confirmation. */
 export function hapticMedium(): void {
   if (!Capacitor.isNativePlatform()) return;
   void Haptics.impact({ style: ImpactStyle.Medium }).catch(() => {});

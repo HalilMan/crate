@@ -1,20 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Camera as CapCamera, CameraResultType, CameraSource } from '@capacitor/camera';
 import jsQR from 'jsqr';
-import {
-  Camera,
-  Check,
-  CircleNotch as Loader2,
-  Image as ImageIcon,
-  Key as KeyRound,
-  QrCode,
-  WifiHigh as Wifi,
-  X,
-} from '@phosphor-icons/react';
 import { testRemoteConnection } from '../api/client';
-import { CrateMarkIcon } from '../components/icons/CrateIcons';
 import { normalizeBaseUrl, useConnectionStore } from '../state/connection';
-import { hapticError, hapticSuccess, hapticTap } from './mobileNative';
+import { Button, Card, Icon, IconButton, Input } from '../ui';
 
 function parsePairingPayload(raw: string): { url?: string; token?: string } | null {
   const trimmed = raw.trim();
@@ -28,7 +17,6 @@ function parsePairingPayload(raw: string): { url?: string; token?: string } | nu
       };
     }
   } catch {
-    // Allow raw URL fallback if user scans a plain URL
     if (/^https?:\/\//i.test(trimmed)) {
       return { url: trimmed };
     }
@@ -96,7 +84,7 @@ export function PairingScreen({
     const start = async () => {
       setScanError(null);
       if (!navigator.mediaDevices?.getUserMedia) {
-        setScanError('Live camera unavailable — use Scan Photo instead.');
+        setScanError('Live camera unavailable — use Photo Scan instead.');
         return;
       }
       try {
@@ -130,10 +118,9 @@ export function PairingScreen({
               if (qr?.data) {
                 const parsed = parsePairingPayload(qr.data);
                 if (parsed) {
-                  hapticSuccess();
                   if (parsed.url) setUrlInput(parsed.url);
                   if (parsed.token) setTokenInput(parsed.token);
-                  setStatusMsg({ tone: 'ok', text: 'QR code scanned — tap Test & Connect.' });
+                  setStatusMsg({ tone: 'ok', text: 'QR code scanned — tap Connect.' });
                   stopCamera();
                   return;
                 }
@@ -161,7 +148,6 @@ export function PairingScreen({
   }, [liveScanOpen]);
 
   const handlePhotoScan = async () => {
-    hapticTap();
     setScanError(null);
     try {
       const photo = await CapCamera.getPhoto({
@@ -173,17 +159,14 @@ export function PairingScreen({
       if (!photo.dataUrl) return;
       const decoded = await decodeQrFromImageDataUrl(photo.dataUrl);
       if (!decoded) {
-        hapticError();
         setScanError('No QR code detected in photo. Try clearer lighting or paste JSON.');
         return;
       }
       const parsed = parsePairingPayload(decoded);
       if (!parsed) {
-        hapticError();
         setScanError('Scanned QR is not a Crate pairing code.');
         return;
       }
-      hapticSuccess();
       if (parsed.url) setUrlInput(parsed.url);
       if (parsed.token) setTokenInput(parsed.token);
       setStatusMsg({ tone: 'ok', text: 'QR code decoded — ready to connect.' });
@@ -204,19 +187,16 @@ export function PairingScreen({
   };
 
   const handleTest = async () => {
-    hapticTap();
     setTesting(true);
     setStatusMsg(null);
     const res = await testRemoteConnection(urlInput, tokenInput);
     setTesting(false);
     if (res.ok) {
-      hapticSuccess();
       setStatusMsg({
         tone: 'ok',
         text: `Connected to Crate ${res.version ? `v${res.version}` : ''} on PC`,
       });
     } else {
-      hapticError();
       setStatusMsg({ tone: 'err', text: res.error ?? 'Connection failed' });
     }
   };
@@ -224,7 +204,6 @@ export function PairingScreen({
   const handleSave = async (requireOnline: boolean) => {
     const normalized = normalizeBaseUrl(urlInput);
     if (!normalized) {
-      hapticError();
       setStatusMsg({ tone: 'err', text: 'Enter your Caddy URL (e.g. https://crate.domain.com)' });
       return;
     }
@@ -233,7 +212,6 @@ export function PairingScreen({
       const res = await testRemoteConnection(normalized, tokenInput);
       if (!res.ok) {
         setSaving(false);
-        hapticError();
         setStatusMsg({
           tone: 'err',
           text: `${res.error ?? 'PC offline'} — you can still tap "Save Offline Mode" below.`,
@@ -246,7 +224,6 @@ export function PairingScreen({
       await setConnection(normalized, tokenInput);
       setPcStatus('offline');
     }
-    hapticSuccess();
     setSaving(false);
     onCancel?.();
   };
@@ -256,41 +233,41 @@ export function PairingScreen({
       className={
         isModal
           ? 'space-y-4'
-          : 'flex min-h-[100dvh] flex-col justify-between bg-canvas px-5 py-6 text-ink safe-top safe-bottom'
+          : 'flex min-h-[100dvh] flex-col justify-between bg-[var(--pd-surface-0)] px-5 py-6 text-[var(--pd-ink-1)] safe-top safe-bottom'
       }
     >
       <div className="mx-auto w-full max-w-md space-y-5">
         {!isModal && (
-          <div className="flex items-center justify-between pt-2">
-            <div className="flex items-center gap-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-hairline bg-rail">
-                <CrateMarkIcon className="h-6 w-6" />
-              </div>
-              <div>
-                <h1 className="text-[22px] font-semibold tracking-[-0.025em] text-ink">
-                  Pair Crate Companion
-                </h1>
-                <p className="text-[11.5px] uppercase text-ink-2 font-medium">
-                  CADDY REMOTE LINK · ANDROID
-                </p>
-              </div>
+          <div className="flex items-center gap-3 pt-2">
+            <img
+              src="/app-icons/icon1.png"
+              alt="Crate"
+              className="h-12 w-12 rounded-[14px] object-cover"
+            />
+            <div>
+              <h1 className="pd-display-md text-[var(--pd-ink-1)]">Pair Crate Companion</h1>
+              <p className="pd-caption text-[var(--pd-ink-2)]">Caddy Remote Link · Android</p>
             </div>
           </div>
         )}
 
-        <div className="rounded-2xl border border-hairline bg-rail p-4 space-y-3">
+        <Card padding="md" className="space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <QrCode className="h-4.5 w-4.5 text-accent" />
-              <p className="text-[14px] font-medium text-ink">Scan Desktop QR Code</p>
+              <Icon name="qr_code_scanner" size={20} className="text-[var(--pd-accent)]" />
+              <p className="pd-body-md font-medium text-[var(--pd-ink-1)]">Scan Desktop QR Code</p>
             </div>
-            <span className="text-[11px] uppercase text-muted font-medium">
-              SETTINGS → PHONE &amp; REMOTE
-            </span>
+            <span className="pd-caption text-[var(--pd-ink-3)]">Settings → Phone</span>
           </div>
 
           {liveScanOpen ? (
-            <div className="relative overflow-hidden rounded-xl border border-hairline-strong bg-canvas">
+            <div
+              style={{
+                borderRadius: 'var(--r-md)',
+                border: '1px solid var(--pd-hairline-strong)',
+              }}
+              className="relative overflow-hidden bg-[var(--pd-surface-0)]"
+            >
               <video
                 ref={videoRef}
                 playsInline
@@ -298,115 +275,133 @@ export function PairingScreen({
                 className="aspect-square w-full object-cover"
               />
               <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                <div className="h-48 w-48 rounded-2xl border-2 border-accent shadow-[0_0_0_9999px_rgba(14,13,12,0.55)]" />
+                <div
+                  style={{
+                    borderRadius: 'var(--r-lg)',
+                    border: '2px solid var(--pd-accent)',
+                  }}
+                  className="h-48 w-48 shadow-[0_0_0_9999px_rgba(9,9,11,0.55)]"
+                />
               </div>
-              <button
-                type="button"
+              <IconButton
+                icon="close"
+                size="sm"
+                variant="secondary"
                 onClick={stopCamera}
-                className="crate-press absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-black/80 text-white"
-                aria-label="Stop scanner"
-              >
-                <X className="h-4 w-4" />
-              </button>
+                label="Stop scanner"
+                className="absolute right-3 top-3"
+              />
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={() => {
-                  hapticTap();
-                  setLiveScanOpen(true);
-                }}
-                className="crate-press flex items-center justify-center gap-2 rounded-xl bg-accent px-3 py-3 text-[12px] font-medium text-accent-ink"
+            <div className="grid grid-cols-2 gap-2">
+              <Button
+                variant="primary"
+                size="md"
+                icon="photo_camera"
+                fullWidth
+                onClick={() => setLiveScanOpen(true)}
               >
-                <Camera className="h-4 w-4" /> Live Scan
-              </button>
-              <button
-                type="button"
-                onClick={handlePhotoScan}
-                className="crate-press flex items-center justify-center gap-2 rounded-xl border border-hairline bg-desk px-3 py-3 text-[12px] text-ink"
+                Live Scan
+              </Button>
+              <Button
+                variant="secondary"
+                size="md"
+                icon="image"
+                fullWidth
+                onClick={() => void handlePhotoScan()}
               >
-                <ImageIcon className="h-4 w-4 text-brass" /> Photo Scan
-              </button>
+                Photo Scan
+              </Button>
             </div>
           )}
 
-          {scanError && <p className="text-[12.5px] text-amber">{scanError}</p>}
-        </div>
+          {scanError && <p className="pd-caption text-[var(--pd-warn)]">{scanError}</p>}
+        </Card>
 
-        <div className="rounded-2xl border border-hairline bg-rail p-4 space-y-3.5">
-          <label className="block text-[11.5px] uppercase text-ink-2">
-            Caddy HTTPS URL (or paste Pairing JSON)
-            <input
+        <Card padding="md" className="space-y-3.5">
+          <label className="block space-y-1.5">
+            <span className="pd-caption text-[var(--pd-ink-2)]">
+              Caddy HTTPS URL (or paste Pairing JSON)
+            </span>
+            <Input
+              size="md"
               value={urlInput}
               onChange={(e) => applyPastedInput(e.target.value)}
               placeholder="https://crate.yourdomain.com"
               autoCapitalize="none"
               autoCorrect="off"
-              className="mt-1.5 w-full rounded-xl border border-hairline bg-canvas px-3.5 py-3 text-[14px] normal-case text-ink placeholder:text-muted focus:border-accent/60 focus:outline-none"
             />
           </label>
 
-          <label className="block text-[11.5px] uppercase text-ink-2">
-            <span className="inline-flex items-center gap-1.5">
-              <KeyRound className="h-3.5 w-3.5 text-brass" /> Remote Access Token
+          <label className="block space-y-1.5">
+            <span className="pd-caption inline-flex items-center gap-1.5 text-[var(--pd-ink-2)]">
+              <Icon name="key" size={16} /> Remote Access Token
             </span>
-            <input
+            <Input
+              size="md"
               value={tokenInput}
               onChange={(e) => setTokenInput(e.target.value)}
               placeholder="32-char token from Crate desktop"
               autoCapitalize="none"
               autoCorrect="off"
-              className="mt-1.5 w-full rounded-xl border border-hairline bg-canvas px-3.5 py-3 font-mono-spec text-[13px] normal-case text-ink placeholder:text-muted focus:border-accent/60 focus:outline-none"
             />
           </label>
 
           {statusMsg && (
             <div
-              className={`rounded-xl border px-3.5 py-2.5 text-[13px] ${
-                statusMsg.tone === 'ok'
-                  ? 'border-sage/35 bg-sage/10 text-sage'
-                  : 'border-accent/35 bg-accent/10 text-accent'
-              }`}
+              style={{
+                borderRadius: 'var(--r-md)',
+                backgroundColor:
+                  statusMsg.tone === 'ok'
+                    ? 'color-mix(in srgb, var(--pd-ok) 12%, transparent)'
+                    : 'color-mix(in srgb, var(--pd-err) 12%, transparent)',
+                color: statusMsg.tone === 'ok' ? 'var(--pd-ok)' : 'var(--pd-err)',
+              }}
+              className="pd-body-sm px-3.5 py-2.5"
             >
               {statusMsg.text}
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-2.5 pt-1">
-            <button
-              type="button"
-              onClick={handleTest}
-              disabled={testing || saving}
-              className="crate-press flex items-center justify-center gap-1.5 rounded-xl border border-hairline bg-desk px-3 py-3 text-[12px] text-ink disabled:opacity-50"
+          <div className="grid grid-cols-2 gap-2 pt-1">
+            <Button
+              variant="secondary"
+              size="md"
+              icon="wifi"
+              loading={testing}
+              disabled={saving}
+              fullWidth
+              onClick={() => void handleTest()}
             >
-              {testing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wifi className="h-4 w-4" />}
               Test Link
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
+              icon="check"
+              loading={saving}
+              disabled={testing}
+              fullWidth
               onClick={() => void handleSave(true)}
-              disabled={saving || testing}
-              className="crate-press flex items-center justify-center gap-1.5 rounded-xl bg-accent px-3 py-3 text-[12px] font-medium text-accent-ink disabled:opacity-50"
             >
-              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
               Connect
-            </button>
+            </Button>
           </div>
 
-          <button
-            type="button"
-            onClick={() => void handleSave(false)}
+          <Button
+            variant="ghost"
+            size="sm"
+            fullWidth
             disabled={saving || !urlInput.trim()}
-            className="crate-press w-full rounded-xl border border-hairline bg-canvas py-2.5 text-[11.5px] text-ink-2 disabled:opacity-40"
+            onClick={() => void handleSave(false)}
           >
             Save &amp; Use Offline Queue While PC Sleeps
-          </button>
-        </div>
+          </Button>
+        </Card>
       </div>
 
       {!isModal && (
-        <p className="pt-4 text-center text-[11px] uppercase text-muted font-medium">
+        <p className="pd-caption pt-4 text-center text-[var(--pd-ink-3)]">
           Direct LAN &amp; Caddy HTTPS Supported · Keys Stay On Device
         </p>
       )}
