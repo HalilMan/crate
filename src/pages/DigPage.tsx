@@ -62,6 +62,30 @@ type CodecFilter = 'all' | 'lossless' | 'flac' | 'wav' | 'lossy';
 type BitDepthFilter = 'any' | '24' | '16';
 type MinSpeedFilter = '0' | '100' | '500' | '1024' | '2048';
 
+const RECENT_SEARCHES_KEY = 'crate.recentSearches.v1';
+const MAX_RECENT_SEARCHES = 10;
+
+function loadRecentSearches(): string[] {
+  try {
+    const raw = localStorage.getItem(RECENT_SEARCHES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).slice(0, MAX_RECENT_SEARCHES)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveRecentSearches(items: string[]) {
+  try {
+    localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(items.slice(0, MAX_RECENT_SEARCHES)));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function DigPage({
   focusNonce,
   preset,
@@ -71,6 +95,7 @@ export function DigPage({
   onChangeQuery,
   onOpenCatalogArtist,
   onOpenCatalogAlbum,
+  onOpenLocalAlbum,
 }: {
   focusNonce: number;
   preset?: DigPreset | null;
@@ -80,6 +105,7 @@ export function DigPage({
   onChangeQuery?: (query: string, mode: 'catalog' | 'peers') => void;
   onOpenCatalogArtist: (provider: string, id: string) => void;
   onOpenCatalogAlbum: (provider: string, id: string, localAlbumId?: number | null) => void;
+  onOpenLocalAlbum?: (id: number) => void;
 }) {
   const [localSourceMode, setLocalSourceMode] = useState<'catalog' | 'peers'>(
     controlledSourceMode ?? 'catalog',
@@ -95,6 +121,25 @@ export function DigPage({
   );
   const [peerResult, setPeerResult] = useState<SoulseekSearchResponse | null>(null);
   const [playlistOpen, setPlaylistOpen] = useState(false);
+  const [recentSearches, setRecentSearches] = useState<string[]>(loadRecentSearches);
+
+  const recordRecentSearch = (term: string) => {
+    const clean = term.trim();
+    if (clean.length < 2) return;
+    setRecentSearches((prev) => {
+      const next = [clean, ...prev.filter((x) => x.toLowerCase() !== clean.toLowerCase())].slice(
+        0,
+        MAX_RECENT_SEARCHES,
+      );
+      saveRecentSearches(next);
+      return next;
+    });
+  };
+
+  const clearRecentSearches = () => {
+    setRecentSearches([]);
+    saveRecentSearches([]);
+  };
 
   // Soulseek Pro Filters
   const [proFiltersOpen, setProFiltersOpen] = useState(false);
@@ -131,6 +176,30 @@ export function DigPage({
     queryFn: api.getSettings,
   });
 
+  // Discovery data for the empty state (reuses cached queries when available)
+  const { data: radar } = useQuery({
+    queryKey: ['radar', 'new-drops'],
+    queryFn: api.getRadarDrops,
+  });
+  const { data: localArtists = [] } = useQuery({
+    queryKey: ['library', 'artists', ''],
+    queryFn: () => api.getArtists(),
+  });
+  const { data: recentLocalAlbums = [] } = useQuery({
+    queryKey: ['library', 'albums', 'recent', 8],
+    queryFn: () => api.getAlbums({ sort: 'recent', limit: 8 }),
+  });
+
+  const radarReleases = radar?.releases ?? [];
+  const topActiveArtists = useMemo(
+    () =>
+      [...localArtists]
+        .filter((a) => !a.is_local_only && a.track_count > 0)
+        .sort((a, b) => b.track_count - a.track_count)
+        .slice(0, 8),
+    [localArtists],
+  );
+
   const {
     data: catalogData,
     isFetching: catalogFetching,
@@ -154,6 +223,7 @@ export function DigPage({
     if (q.length < 2) return;
     setLocalSourceMode(preset.mode);
     setInput(q);
+    recordRecentSearch(q);
     onChangeQuery?.(q, preset.mode);
     if (preset.mode === 'catalog') {
       setCatalogQuery(q);
@@ -230,16 +300,23 @@ export function DigPage({
     });
   };
 
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const q = input.trim();
+  const runQuery = (raw: string, modeOverride?: 'catalog' | 'peers') => {
+    const q = raw.trim();
     if (q.length < 2) return;
-    onChangeQuery?.(q, sourceMode);
-    if (sourceMode === 'catalog') {
+    const mode = modeOverride ?? sourceMode;
+    setInput(q);
+    recordRecentSearch(q);
+    onChangeQuery?.(q, mode);
+    if (mode === 'catalog') {
       setCatalogQuery(q);
     } else {
       peerSearchMut.mutate(q);
     }
+  };
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    runQuery(input);
   };
 
   const activeProFilterCount =
@@ -317,12 +394,13 @@ export function DigPage({
         </div>
       </div>
 
-      {/* Primary Search Bar (Uniform 44px lg height) */}
-      <form onSubmit={submit} className="flex items-center gap-2">
+      {/* Primary Search Bar (Uniform 44px lg height, full width, zero placeholder clipping) */}
+      <form onSubmit={submit} className="flex w-full max-w-4xl items-center gap-2">
         <div className="min-w-0 flex-1">
           <SearchInput
             ref={inputRef}
             size="lg"
+            wrapperClassName="w-full"
             data-crate-search="true"
             value={input}
             onValueChange={setInput}
@@ -463,21 +541,192 @@ export function DigPage({
           )}
 
           {!catalogData && !catalogFetching && (
-            <EmptyState
-              icon="search"
-              title="Search the music catalog"
-              description="Cross-references Deezer & MusicBrainz against your local library in real time, or paste a Spotify, Apple Music, or Deezer playlist URL."
-              action={
-                <Button
-                  variant="secondary"
-                  size="md"
-                  icon="playlist_add"
-                  onClick={() => setPlaylistOpen(true)}
-                >
-                  Import Playlist
-                </Button>
-              }
-            />
+            <div className="space-y-8">
+              {/* Recent Searches */}
+              {recentSearches.length > 0 && (
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="pd-heading-sm text-[var(--pd-ink-1)]">Recent Searches</h2>
+                    <Button size="sm" variant="ghost" onClick={clearRecentSearches}>
+                      Clear
+                    </Button>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {recentSearches.map((term) => (
+                      <button
+                        key={term}
+                        type="button"
+                        onClick={() => runQuery(term, 'catalog')}
+                        style={{
+                          height: 'var(--pd-h-sm)',
+                          borderRadius: 'var(--r-pill)',
+                          backgroundColor: 'var(--pd-surface-2)',
+                          border: '1px solid var(--pd-hairline)',
+                          color: 'var(--pd-ink-1)',
+                        }}
+                        className="pd-press pd-body-sm inline-flex items-center gap-1.5 px-3.5 cursor-pointer transition-colors hover:bg-[var(--pd-surface-3)] hover:border-[var(--pd-hairline-strong)]"
+                      >
+                        <Icon name="history" size={16} className="text-[var(--pd-ink-3)]" />
+                        <span>{term}</span>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              {/* New Drops from Followed Artists */}
+              {radarReleases.length > 0 && (
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="pd-heading-sm text-[var(--pd-ink-1)]">
+                      New Drops from Followed Artists
+                    </h2>
+                    <span className="pd-caption pd-tabular text-[var(--pd-ink-3)]">
+                      {radarReleases.length} {radarReleases.length === 1 ? 'release' : 'releases'}
+                    </span>
+                  </div>
+                  <div className={`grid gap-4 ${gridClass}`}>
+                    {radarReleases.slice(0, 6).map((rel) => (
+                      <button
+                        key={`${rel.provider}-${rel.id}`}
+                        type="button"
+                        onClick={() => onOpenCatalogAlbum(rel.provider, rel.id)}
+                        style={{ borderRadius: 'var(--r-lg)' }}
+                        className="pd-press group flex flex-col p-2.5 text-left transition-colors hover:bg-[var(--pd-surface-2)] cursor-pointer"
+                      >
+                        <div
+                          style={{ borderRadius: 'var(--r-md)' }}
+                          className="relative aspect-square w-full overflow-hidden bg-[var(--pd-surface-2)]"
+                        >
+                          <CoverImage
+                            src={rel.cover_url}
+                            alt={rel.title}
+                            radius="md"
+                            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                          />
+                          <span
+                            style={{ borderRadius: 'var(--r-pill)' }}
+                            className="pd-micro pd-tabular absolute left-2 top-2 bg-black/65 px-2 py-0.5 text-white backdrop-blur-md"
+                          >
+                            {rel.days_ago === 0 ? 'Today' : `${rel.days_ago}d ago`}
+                          </span>
+                        </div>
+                        <p className="pd-body-md mt-2.5 truncate font-medium text-[var(--pd-ink-1)]">
+                          {rel.title}
+                        </p>
+                        <p className="pd-caption truncate text-[var(--pd-ink-2)]">
+                          {rel.artist_name}
+                        </p>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              {/* From Your Most Downloaded / Active Artists */}
+              {topActiveArtists.length > 0 && (
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="pd-heading-sm text-[var(--pd-ink-1)]">
+                      From Your Most Active Artists
+                    </h2>
+                    <span className="pd-caption text-[var(--pd-ink-3)]">
+                      Click to dig their catalog
+                    </span>
+                  </div>
+                  <div className={`grid gap-4 ${gridClass}`}>
+                    {topActiveArtists.map((ar) => (
+                      <button
+                        key={ar.id}
+                        type="button"
+                        onClick={() => runQuery(ar.display_name, 'catalog')}
+                        style={{ borderRadius: 'var(--r-lg)' }}
+                        className="pd-press group flex flex-col p-2.5 text-left transition-colors hover:bg-[var(--pd-surface-2)] cursor-pointer"
+                      >
+                        <div className="aspect-square w-full overflow-hidden rounded-full bg-[var(--pd-surface-2)]">
+                          <CoverImage
+                            src={mediaUrl(`/api/v1/artwork/artist/${ar.id}?size=320`)}
+                            alt={ar.display_name}
+                            radius="pill"
+                            fallbackIconName="person"
+                            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                          />
+                        </div>
+                        <p className="pd-body-md mt-2.5 truncate font-medium text-[var(--pd-ink-1)]">
+                          {ar.display_name}
+                        </p>
+                        <p className="pd-caption pd-tabular truncate text-[var(--pd-ink-2)]">
+                          {ar.album_count} {ar.album_count === 1 ? 'release' : 'releases'} ·{' '}
+                          {ar.track_count} {ar.track_count === 1 ? 'track' : 'tracks'}
+                        </p>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              {/* Recently Added Local Albums fallback if no active artists yet */}
+              {topActiveArtists.length === 0 && recentLocalAlbums.length > 0 && (
+                <section className="space-y-3">
+                  <h2 className="pd-heading-sm text-[var(--pd-ink-1)]">From Your Library</h2>
+                  <div className={`grid gap-4 ${gridClass}`}>
+                    {recentLocalAlbums.slice(0, 6).map((alb) => (
+                      <button
+                        key={alb.id}
+                        type="button"
+                        onClick={() =>
+                          onOpenLocalAlbum
+                            ? onOpenLocalAlbum(alb.id)
+                            : runQuery(`${alb.artist_name} ${alb.title}`, 'catalog')
+                        }
+                        style={{ borderRadius: 'var(--r-lg)' }}
+                        className="pd-press group flex flex-col p-2.5 text-left transition-colors hover:bg-[var(--pd-surface-2)] cursor-pointer"
+                      >
+                        <div
+                          style={{ borderRadius: 'var(--r-md)' }}
+                          className="aspect-square w-full overflow-hidden bg-[var(--pd-surface-2)]"
+                        >
+                          <CoverImage
+                            src={mediaUrl(`/api/v1/artwork/album/${alb.id}?size=320`)}
+                            alt={alb.title}
+                            radius="md"
+                            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                          />
+                        </div>
+                        <p className="pd-body-md mt-2.5 truncate font-medium text-[var(--pd-ink-1)]">
+                          {alb.title}
+                        </p>
+                        <p className="pd-caption truncate text-[var(--pd-ink-2)]">
+                          {alb.artist_name}
+                        </p>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              {/* Fallback EmptyState only if nothing is in library or history yet */}
+              {recentSearches.length === 0 &&
+                radarReleases.length === 0 &&
+                topActiveArtists.length === 0 &&
+                recentLocalAlbums.length === 0 && (
+                  <EmptyState
+                    icon="search"
+                    title="Search the music catalog"
+                    description="Cross-references Deezer & MusicBrainz against your local library in real time, or paste a Spotify, Apple Music, or Deezer playlist URL."
+                    action={
+                      <Button
+                        variant="secondary"
+                        size="md"
+                        icon="playlist_add"
+                        onClick={() => setPlaylistOpen(true)}
+                      >
+                        Import Playlist
+                      </Button>
+                    }
+                  />
+                )}
+            </div>
           )}
 
           {catalogData && (

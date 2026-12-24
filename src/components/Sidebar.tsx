@@ -80,7 +80,6 @@ export function Sidebar({
   activeDownloadCount,
   aggregateDownloadPct,
   totalLiveSpeedBps,
-  appIconId = 'icon1',
   showCustomTitlebar = false,
   onDragMouseDown,
   onDragDoubleClick,
@@ -112,7 +111,6 @@ export function Sidebar({
   const hiddenSet = new Set<SidebarNavId>(sidebarHidden);
   const visibleItems = sidebarOrder.filter((id) => !hiddenSet.has(id));
   const dragProps = showCustomTitlebar ? { 'data-tauri-drag-region': '' } : {};
-  const iconSrc = `/app-icons/${appIconId || 'icon1'}.png`;
 
   return (
     <aside
@@ -125,33 +123,16 @@ export function Sidebar({
       }}
       className="flex h-full shrink-0 flex-col select-none overflow-hidden"
     >
-      {/* Top 48px Brand Header (aligned with right 48px Top Strip) */}
+      {/* Subtle top drag spacer (no redundant logo/wordmark) */}
       <div
         {...dragProps}
         onMouseDown={onDragMouseDown}
         onDoubleClick={onDragDoubleClick}
-        className={`flex h-12 shrink-0 items-center ${
-          collapsed ? 'justify-center px-2' : 'gap-2.5 px-4'
-        }`}
-      >
-        <img
-          src={iconSrc}
-          alt="Crate"
-          draggable={false}
-          className="h-7 w-7 shrink-0 rounded-full object-cover shadow-xs"
-        />
-        {!collapsed && (
-          <span
-            {...dragProps}
-            className="pd-heading-sm truncate text-[var(--pd-ink-1)] tracking-[-0.02em]"
-          >
-            Crate
-          </span>
-        )}
-      </div>
+        className="h-3.5 shrink-0"
+      />
 
       {/* Main Customizable Navigation List */}
-      <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-2.5 py-2">
+      <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-3 py-2">
         {visibleItems.map((id, idx) => {
           const meta = SIDEBAR_NAV_META[id];
           const active = activeNav === id;
@@ -267,7 +248,7 @@ export function Sidebar({
       {/* Pinned Bottom: Settings + Collapse/Expand */}
       <div
         style={{ borderTop: '1px solid var(--pd-hairline)' }}
-        className="flex shrink-0 flex-col gap-1 px-2.5 py-2.5"
+        className="flex shrink-0 flex-col gap-1 px-3 py-2.5"
       >
         <button
           type="button"

@@ -831,32 +831,34 @@ function Shell() {
               />
             </div>
 
-            <button
-              type="button"
-              onClick={openCommandPalette}
-              title="Open Quick Search & Commands (Ctrl+K)"
-              style={{
-                height: 'var(--pd-h-sm)',
-                borderRadius: 'var(--r-pill)',
-                backgroundColor: 'var(--pd-surface-2)',
-                border: '1px solid var(--pd-hairline)',
-                color: 'var(--pd-ink-2)',
-              }}
-              className="pd-press inline-flex items-center gap-2 px-3 text-[12.5px] font-medium cursor-pointer hover:border-[var(--pd-hairline-strong)] hover:text-[var(--pd-ink-1)]"
-            >
-              <Icon name="search" size={18} className="text-[var(--pd-ink-3)]" />
-              <span>Search</span>
-              <kbd
+            {view.tab !== 'dig' && (
+              <button
+                type="button"
+                onClick={openCommandPalette}
+                title="Open Quick Search & Commands (Ctrl+K)"
                 style={{
-                  borderRadius: '6px',
-                  backgroundColor: 'var(--pd-surface-3)',
-                  color: 'var(--pd-ink-3)',
+                  height: 'var(--pd-h-sm)',
+                  borderRadius: 'var(--r-pill)',
+                  backgroundColor: 'var(--pd-surface-2)',
+                  border: '1px solid var(--pd-hairline)',
+                  color: 'var(--pd-ink-2)',
                 }}
-                className="pd-micro pd-tabular px-1.5 py-0.5 leading-none"
+                className="pd-press inline-flex items-center gap-2 px-3 text-[12.5px] font-medium cursor-pointer hover:border-[var(--pd-hairline-strong)] hover:text-[var(--pd-ink-1)]"
               >
-                Ctrl K
-              </kbd>
-            </button>
+                <Icon name="search" size={18} className="text-[var(--pd-ink-3)]" />
+                <span>Search</span>
+                <kbd
+                  style={{
+                    borderRadius: '6px',
+                    backgroundColor: 'var(--pd-surface-3)',
+                    color: 'var(--pd-ink-3)',
+                  }}
+                  className="pd-micro pd-tabular px-1.5 py-0.5 leading-none"
+                >
+                  Ctrl K
+                </kbd>
+              </button>
+            )}
           </div>
 
           {/* Flexible Drag Spacer */}
@@ -992,6 +994,7 @@ function Shell() {
                   onOpenCatalogAlbum={(provider, id, localAlbumId) =>
                     pushView({ tab: 'album_catalog', provider, id, localAlbumId })
                   }
+                  onOpenLocalAlbum={(id) => pushView({ tab: 'album_local', id })}
                 />
               )}
               {view.tab === 'shelf' && (

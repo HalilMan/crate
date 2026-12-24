@@ -32,6 +32,7 @@ export function CommandPalette({
     commandPaletteOpen,
     closeCommandPalette,
     openSettings,
+    studioTelemetry,
     uiZoom,
     zoomIn,
     zoomOut,
@@ -142,12 +143,13 @@ export function CommandPalette({
       .slice(0, q ? 8 : 5);
 
     for (const a of matchedAlbums) {
+      const trackCount = a.expected_tracks ?? a.effective_owned_tracks;
       list.push({
         id: `album-${a.id}`,
         section: 'Albums',
         title: a.title,
-        subtitle: `${a.artist_name}${a.release_year ? ` · ${a.release_year}` : ''} · ${a.effective_owned_tracks}${a.expected_tracks ? `/${a.expected_tracks}` : ''} tracks`,
-        rightBadge: a.quality_summary,
+        subtitle: `${a.artist_name}${a.release_year ? ` · ${a.release_year}` : ''} · ${a.effective_owned_tracks}${a.expected_tracks ? `/${a.expected_tracks}` : ''} ${trackCount === 1 ? 'track' : 'tracks'}`,
+        rightBadge: studioTelemetry ? a.quality_summary : undefined,
         thumb: mediaUrl(`/api/v1/artwork/album/${a.id}?size=320`),
         iconName: 'album',
         run: () => {
@@ -166,7 +168,7 @@ export function CommandPalette({
         id: `artist-${ar.id}`,
         section: 'Artists',
         title: ar.display_name,
-        subtitle: `${ar.album_count} releases · ${ar.track_count} tracks`,
+        subtitle: `${ar.album_count} ${ar.album_count === 1 ? 'release' : 'releases'} · ${ar.track_count} ${ar.track_count === 1 ? 'track' : 'tracks'}`,
         rightBadge: ar.track_discography ? 'Following' : ar.is_local_only ? 'Ignored' : undefined,
         thumb: mediaUrl(`/api/v1/artwork/artist/${ar.id}?size=320`),
         iconName: 'person',
@@ -283,6 +285,7 @@ export function CommandPalette({
     albums,
     artists,
     slskd?.paused_by_user,
+    studioTelemetry,
     uiZoom,
     closeCommandPalette,
     onJumpToDig,
@@ -349,7 +352,7 @@ export function CommandPalette({
       >
         <div
           style={{ borderBottom: '1px solid var(--pd-hairline)' }}
-          className="flex shrink-0 items-center gap-3 px-4 py-3"
+          className="flex shrink-0 items-center gap-3 px-4 py-3 transition-colors focus-within:border-b-[var(--pd-hairline-strong)]"
         >
           <Icon name="search" size={20} className="shrink-0 text-[var(--pd-accent)]" />
           <input
@@ -360,7 +363,8 @@ export function CommandPalette({
               setSelectedIndex(0);
             }}
             placeholder="Jump to album, artist, action, or press Enter to Search…"
-            className="selectable pd-body-md w-full bg-transparent text-[var(--pd-ink-1)] placeholder:text-[var(--pd-ink-3)] focus:outline-none"
+            style={{ outline: 'none', boxShadow: 'none' }}
+            className="pd-input-field selectable pd-body-md w-full bg-transparent text-[var(--pd-ink-1)] placeholder:text-[var(--pd-ink-3)] focus:outline-none"
           />
           {query && (
             <Button size="sm" variant="ghost" onClick={() => setQuery('')}>
@@ -377,7 +381,7 @@ export function CommandPalette({
           />
         </div>
 
-        <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto p-2">
+        <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto px-2.5 py-2 mr-1">
           {entries.length === 0 ? (
             <div className="pd-body-sm py-10 text-center text-[var(--pd-ink-3)]">
               Type at least 2 characters to search Catalog &amp; Soulseek Peers.
