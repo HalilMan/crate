@@ -1,0 +1,12 @@
+/* Dev-only comparison fonts for the PD1 Sandbox (#design-system).
+   Never imported in production app routes. */
+
+@import "@fontsource-variable/rethink-sans";
+
+@font-face {
+  font-family: "Aspekta";
+  src: url("./fonts/AspektaVF.woff2") format("woff2");
+  font-weight: 50 1000;
+  font-style: normal;
+  font-display: swap;
+}
