@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { copyTextWithToast, openCrateContextMenu, type ContextMenuEntry } from './ContextMenu';
 import { Icon } from './Icon';
 import { IconButton } from './IconButton';
@@ -129,7 +130,7 @@ export function ArtworkLightbox({
     previewClean && activeUrl && previewClean !== activeUrl && !highResLoaded,
   );
   const isCircle = shape === 'circle';
-  const radiusStyle = isCircle ? 'var(--r-pill)' : 'var(--r-xl)';
+  const radiusStyle = 'var(--r-lg)';
 
   const handleContextMenu = (e: ReactMouseEvent) => {
     const copyLabel = title
@@ -167,14 +168,14 @@ export function ArtworkLightbox({
     openCrateContextMenu(e, entries, title ?? alt);
   };
 
-  return (
+  const overlay = (
     <div
       role="dialog"
       aria-modal="true"
       aria-label={title ? `${title} artwork preview` : alt}
       onClick={onClose}
       onContextMenu={handleContextMenu}
-      className={`fixed inset-0 z-[90] flex flex-col items-center justify-center bg-black/75 p-6 backdrop-blur-md ${
+      className={`fixed inset-0 z-[120] flex flex-col items-center justify-center gap-4 bg-black/75 p-12 backdrop-blur-md ${
         closing ? 'pd-backdrop-out pointer-events-none' : 'pd-backdrop-in'
       }`}
     >
@@ -198,7 +199,7 @@ export function ArtworkLightbox({
       {/* Centered high-res artwork + subtle caption */}
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`flex max-w-full flex-col items-center gap-4 ${
+        className={`flex max-h-full max-w-full flex-col items-center justify-center gap-4 ${
           closing ? 'pd-pop-out' : 'pd-pop-in'
         }`}
       >
@@ -208,11 +209,7 @@ export function ArtworkLightbox({
             boxShadow: '0 24px 64px rgba(0, 0, 0, 0.58)',
             border: '1px solid rgba(255, 255, 255, 0.14)',
           }}
-          className={`relative overflow-hidden bg-[var(--pd-surface-2)] ${
-            isCircle
-              ? 'aspect-square h-[min(76vw,68vh)] w-[min(76vw,68vh)] max-h-[560px] max-w-[560px]'
-              : 'flex items-center justify-center'
-          }`}
+          className="relative flex items-center justify-center overflow-hidden rounded-[16px] bg-[var(--pd-surface-2)]"
         >
           {showPreviewUnderlayer && previewClean && (
             <img
@@ -221,11 +218,7 @@ export function ArtworkLightbox({
               aria-hidden="true"
               draggable={false}
               style={{ borderRadius: radiusStyle }}
-              className={
-                isCircle
-                  ? 'h-full w-full object-cover'
-                  : 'max-h-[min(84vw,80vh)] max-w-[min(84vw,80vh)] object-contain'
-              }
+              className="max-h-[78vh] max-w-[80vw] h-auto w-auto rounded-[16px] object-contain"
             />
           )}
 
@@ -248,12 +241,8 @@ export function ArtworkLightbox({
               }}
               className={
                 showPreviewUnderlayer
-                  ? isCircle
-                    ? 'absolute inset-0 h-full w-full object-cover'
-                    : 'absolute inset-0 h-full w-full object-contain'
-                  : isCircle
-                    ? 'h-full w-full object-cover'
-                    : 'max-h-[min(84vw,80vh)] max-w-[min(84vw,80vh)] object-contain'
+                  ? 'absolute inset-0 h-full w-full rounded-[16px] object-contain'
+                  : 'max-h-[78vh] max-w-[80vw] h-auto w-auto rounded-[16px] object-contain'
               }
             />
           ) : (
@@ -266,7 +255,7 @@ export function ArtworkLightbox({
         {(title || subtitle) && (
           <div
             style={{ borderRadius: 'var(--r-pill)' }}
-            className="pd-glass flex max-w-[min(84vw,520px)] items-center gap-2 px-4 py-2 text-center"
+            className="pd-glass flex max-w-[min(80vw,520px)] shrink-0 items-center gap-2 px-4 py-2 text-center"
           >
             {title && (
               <span className="pd-body-sm selectable truncate font-semibold text-[var(--pd-ink-1)]">
@@ -288,4 +277,6 @@ export function ArtworkLightbox({
       </div>
     </div>
   );
+
+  return createPortal(overlay, document.body);
 }
