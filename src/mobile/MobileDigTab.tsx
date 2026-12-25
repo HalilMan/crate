@@ -32,6 +32,41 @@ import {
 import { hapticMedium } from './mobileNative';
 import { MobileSheet } from './MobileSheet';
 import { MobileActionSheet, type MobileActionSheetItem } from './MobileSheets';
+import { hasSeenLongPressHint, useLongPress } from './useLongPress';
+
+function DigLongPressRow({
+  onTap,
+  onLongPress,
+  className,
+  children,
+}: {
+  onTap?: () => void;
+  onLongPress: () => void;
+  className: string;
+  children: React.ReactNode;
+}) {
+  const { pressing, handlers, consumeLongPress } = useLongPress({
+    delayMs: 450,
+    onLongPress,
+  });
+
+  return (
+    <div
+      {...handlers}
+      onClick={() => {
+        if (consumeLongPress()) return;
+        onTap?.();
+      }}
+      style={{
+        backgroundColor: pressing ? 'var(--pd-surface-2)' : undefined,
+        WebkitTouchCallout: 'none',
+      }}
+      className={`${className} select-none transition-colors`}
+    >
+      {children}
+    </div>
+  );
+}
 
 function MobilePlaylistImportSheet({
   open,
@@ -205,6 +240,7 @@ export function MobileDigTab({
   const [input, setInput] = useState('');
   const [submitted, setSubmitted] = useState('');
   const [playlistOpen, setPlaylistOpen] = useState(false);
+  const [showLongPressHint, setShowLongPressHint] = useState(() => !hasSeenLongPressHint());
   const [menuTarget, setMenuTarget] = useState<{
     title: string;
     subtitle?: string;
@@ -299,6 +335,9 @@ export function MobileDigTab({
         album: tr.album_title,
         coverUrl: tr.cover_url,
         srcUrl: mediaUrl(`/api/v1/stream/local/${tr.local_track_id}`) ?? '',
+        localTrackId: tr.local_track_id,
+        catalogProvider: tr.provider,
+        catalogId: tr.album_id,
       });
     } else if (tr.preview_url) {
       playTrack({
@@ -308,6 +347,8 @@ export function MobileDigTab({
         coverUrl: tr.cover_url,
         srcUrl: tr.preview_url,
         isPreview: true,
+        catalogProvider: tr.provider,
+        catalogId: tr.album_id,
       });
     }
   };
@@ -450,7 +491,15 @@ export function MobileDigTab({
 
           {data.tracks.length > 0 && (
             <section className="space-y-2">
-              <h3 className="pd-heading-sm text-[var(--pd-ink-1)]">Tracks</h3>
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="pd-heading-sm text-[var(--pd-ink-1)]">Tracks</h3>
+                {showLongPressHint && (
+                  <span className="pd-micro flex items-center gap-1 text-[var(--pd-ink-3)]">
+                    <Icon name="touch_app" size={14} />
+                    Hold for options
+                  </span>
+                )}
+              </div>
               <div className="divide-y divide-[var(--pd-hairline)]">
                 {data.tracks.map((tr) => {
                   const job = isOnline
@@ -473,6 +522,7 @@ export function MobileDigTab({
                   const canPlay = Boolean((tr.local_track_id && isOnline) || tr.preview_url);
 
                   const openRowMenu = () => {
+                    setShowLongPressHint(false);
                     const actions: MobileActionSheetItem[] = [];
                     if (canPlay) {
                       actions.push({
@@ -514,17 +564,15 @@ export function MobileDigTab({
                   };
 
                   return (
-                    <div
+                    <DigLongPressRow
                       key={`${tr.provider}-${tr.id}`}
-                      className="flex min-h-[58px] items-center gap-2.5 py-2"
+                      onTap={canPlay ? () => playCatalogTrack(tr) : undefined}
+                      onLongPress={openRowMenu}
+                      className={`flex min-h-[58px] items-center gap-2.5 py-2 ${
+                        canPlay ? 'cursor-pointer active:bg-[var(--pd-surface-2)]/70' : ''
+                      }`}
                     >
-                      <button
-                        type="button"
-                        onClick={() => playCatalogTrack(tr)}
-                        disabled={!canPlay}
-                        aria-label={`Play ${tr.title}`}
-                        className="relative h-11 w-11 shrink-0 overflow-hidden rounded-[8px] bg-[var(--pd-surface-3)]"
-                      >
+                      <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-[8px] bg-[var(--pd-surface-3)]">
                         <CoverImage
                           src={tr.cover_url}
                           alt={tr.title}
@@ -538,7 +586,7 @@ export function MobileDigTab({
                             <Icon name="play_arrow" size={20} filled />
                           </span>
                         )}
-                      </button>
+                      </div>
 
                       <div className="min-w-0 flex-1">
                         <p className="pd-body-md truncate font-medium text-[var(--pd-ink-1)]">
@@ -554,8 +602,12 @@ export function MobileDigTab({
                         )}
                       </div>
 
-                      {/* 1 primary inline action + 44x44 more_vert overflow */}
-                      <div className="flex shrink-0 items-center gap-0.5">
+                      {/* Long-press row for overflow options; single calm primary action */}
+                      <div
+                        data-longpress-ignore="true"
+                        onClick={(e) => e.stopPropagation()}
+                        className="flex shrink-0 items-center"
+                      >
                         {tr.local_track_id && isOnline ? (
                           <Badge tone="ok" icon="check_circle">
                             Owned
@@ -583,16 +635,8 @@ export function MobileDigTab({
                             label={isOnline ? `Grab ${tr.title}` : `Queue ${tr.title}`}
                           />
                         )}
-                        <IconButton
-                          icon="more_vert"
-                          size="lg"
-                          variant="ghost"
-                          pill
-                          onClick={openRowMenu}
-                          label={`More actions for ${tr.title}`}
-                        />
                       </div>
-                    </div>
+                    </DigLongPressRow>
                   );
                 })}
               </div>
@@ -628,8 +672,26 @@ export function MobileDigTab({
                   : `${Math.round(c.upload_speed_bps / 1024)} KB/s`;
 
               return (
-                <div
+                <DigLongPressRow
                   key={`${c.username}-${c.filename}-${idx}`}
+                  onLongPress={() => {
+                    setShowLongPressHint(false);
+                    setMenuTarget({
+                      title: fileName,
+                      subtitle: studioTelemetry
+                        ? `${c.username} · ${c.codec.toUpperCase()} · ${speedLabel}`
+                        : c.has_free_slot
+                          ? 'Open slot'
+                          : `Queue ${c.queue_length}`,
+                      actions: [
+                        {
+                          label: 'Grab From Peer',
+                          icon: 'download',
+                          onSelect: () => grabPeerCandidate(c),
+                        },
+                      ],
+                    });
+                  }}
                   className="flex min-h-[54px] items-center justify-between gap-2 py-2.5"
                 >
                   <div className="min-w-0 flex-1">
@@ -644,7 +706,11 @@ export function MobileDigTab({
                           : `Queue ${c.queue_length}`}
                     </p>
                   </div>
-                  <div className="flex shrink-0 items-center gap-0.5">
+                  <div
+                    data-longpress-ignore="true"
+                    onClick={(e) => e.stopPropagation()}
+                    className="flex shrink-0 items-center"
+                  >
                     <IconButton
                       icon="download"
                       size="lg"
@@ -653,32 +719,8 @@ export function MobileDigTab({
                       onClick={() => grabPeerCandidate(c)}
                       label={`Grab ${fileName}`}
                     />
-                    <IconButton
-                      icon="more_vert"
-                      size="lg"
-                      variant="ghost"
-                      pill
-                      onClick={() =>
-                        setMenuTarget({
-                          title: fileName,
-                          subtitle: studioTelemetry
-                            ? `${c.username} · ${c.codec.toUpperCase()} · ${speedLabel}`
-                            : c.has_free_slot
-                              ? 'Open slot'
-                              : `Queue ${c.queue_length}`,
-                          actions: [
-                            {
-                              label: 'Grab From Peer',
-                              icon: 'download',
-                              onSelect: () => grabPeerCandidate(c),
-                            },
-                          ],
-                        })
-                      }
-                      label="Peer file options"
-                    />
                   </div>
-                </div>
+                </DigLongPressRow>
               );
             })}
           </div>

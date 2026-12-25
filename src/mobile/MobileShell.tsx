@@ -2,6 +2,7 @@ import {
   Component,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -9,10 +10,11 @@ import {
   type ReactNode,
 } from 'react';
 import { App as CapApp } from '@capacitor/app';
+import { api } from '../api/client';
 import { useBackendWebSocket } from '../api/ws';
 import type { DownloadJob } from '../api/types';
 import { useCandidatePickerStore } from '../components/CandidatePickerModal';
-import { MiniPlayerBar, usePlayerStore } from '../components/MiniPlayerBar';
+import { MiniPlayerBar, usePlayerStore, type PlayerTrack } from '../components/MiniPlayerBar';
 import { QuickTourOverlay } from '../components/QuickTourOverlay';
 import { ToastHost } from '../components/ToastHost';
 import { UpdateToastBanner } from '../components/UpdateToastBanner';
@@ -23,11 +25,16 @@ import { useOfflineQueueStore } from '../state/offlineQueue';
 import { useUiPrefsStore } from '../state/uiPrefs';
 import { APP_VERSION, useUpdaterStore } from '../state/updater';
 import { Button, EmptyState, Icon, IconButton } from '../ui';
-import { MobileAlbumView, MobileArtistView } from './MobileDetailViews';
+import {
+  MobileAlbumView,
+  MobileArtistView,
+  type MobileHeaderActionConfig,
+} from './MobileDetailViews';
 import { MobileDeckTab } from './MobileDeckTab';
 import { MobileDeskTab } from './MobileDeskTab';
 import { MobileDigTab } from './MobileDigTab';
 import { initMobileNative, notifyMobile } from './mobileNative';
+import { MobilePlayerSheet } from './MobilePlayerSheet';
 import {
   MobileCertSheet,
   MobilePickSourceSheet,
@@ -140,12 +147,15 @@ export function MobileShell() {
   const storePickerJob = useCandidatePickerStore((s) => s.job);
   const closeStorePicker = useCandidatePickerStore((s) => s.closePicker);
   const [certTarget, setCertTarget] = useState<MobileCertPayload | null>(null);
+  const [playerSheetOpen, setPlayerSheetOpen] = useState(false);
+  const [headerAction, setHeaderAction] = useState<MobileHeaderActionConfig | null>(null);
   const autoCheckUpdates = useUiPrefsStore((s) => s.autoCheckUpdates);
   const openWhatsNew = useUiPrefsStore((s) => s.openWhatsNew);
   const checkAndroid = useUpdaterStore((s) => s.checkAndroid);
 
   const mainScrollRef = useRef<HTMLElement | null>(null);
   const scrollPositionsRef = useRef<Map<string, number>>(new Map());
+  const pendingScrollTargetRef = useRef<number | null>(null);
   const stackRef = useRef(stack);
   stackRef.current = stack;
 
@@ -278,27 +288,42 @@ export function MobileShell() {
     scrollPositionsRef.current.set(key, mainScrollRef.current?.scrollTop ?? 0);
   }, []);
 
-  const restoreScrollFor = useCallback((view: MobileView, depth: number, forceZero = false) => {
+  const scheduleScrollRestore = useCallback((view: MobileView, depth: number, forceZero = false) => {
     const key = viewScrollKey(view, depth);
-    const target = forceZero ? 0 : (scrollPositionsRef.current.get(key) ?? 0);
-    window.requestAnimationFrame(() => {
-      if (mainScrollRef.current) {
-        mainScrollRef.current.scrollTop = target;
-      }
-      setScrolled(target > 4);
-    });
+    pendingScrollTargetRef.current = forceZero ? 0 : (scrollPositionsRef.current.get(key) ?? 0);
   }, []);
+
+  // Restore scroll synchronously after React commits view change, plus a post-paint pass for cached lists
+  useLayoutEffect(() => {
+    const target = pendingScrollTargetRef.current;
+    if (target === null) return;
+    pendingScrollTargetRef.current = null;
+    const apply = () => {
+      const el = mainScrollRef.current;
+      if (!el) return;
+      el.scrollTo({ top: target, behavior: 'instant' as ScrollBehavior });
+      setScrolled(el.scrollTop > 4);
+    };
+    apply();
+    const r1 = window.requestAnimationFrame(() => {
+      apply();
+      if (target > 0) {
+        window.requestAnimationFrame(apply);
+      }
+    });
+    return () => window.cancelAnimationFrame(r1);
+  }, [stack]);
 
   const pushView = useCallback(
     (next: MobileView) => {
       saveCurrentScroll();
       setStack((s) => {
         const nextStack = [...s.slice(-16), next];
-        restoreScrollFor(next, nextStack.length, true);
+        scheduleScrollRestore(next, nextStack.length, true);
         return nextStack;
       });
     },
-    [saveCurrentScroll, restoreScrollFor],
+    [saveCurrentScroll, scheduleScrollRestore],
   );
 
   const switchRootTab = useCallback(
@@ -307,9 +332,9 @@ export function MobileShell() {
       const nextView: MobileView =
         tab === 'shelf' ? { tab: 'shelf', sub: shelfSub } : { tab };
       setStack([nextView]);
-      restoreScrollFor(nextView, 1);
+      scheduleScrollRestore(nextView, 1);
     },
-    [saveCurrentScroll, restoreScrollFor],
+    [saveCurrentScroll, scheduleScrollRestore],
   );
 
   const openSettings = useCallback(() => {
@@ -324,10 +349,55 @@ export function MobileShell() {
       if (s.length <= 1) return s;
       const nextStack = s.slice(0, -1);
       const prevView = nextStack[nextStack.length - 1];
-      if (prevView) restoreScrollFor(prevView, nextStack.length);
+      if (prevView) scheduleScrollRestore(prevView, nextStack.length);
       return nextStack;
     });
-  }, [saveCurrentScroll, restoreScrollFor]);
+  }, [saveCurrentScroll, scheduleScrollRestore]);
+
+  const handleOpenAlbumFromPlayer = useCallback(
+    (track: PlayerTrack) => {
+      if (track.localAlbumId) {
+        pushView({ tab: 'album_local', id: track.localAlbumId });
+      } else if (track.catalogProvider && track.catalogId) {
+        if (isOnline) {
+          pushView({ tab: 'album_catalog', provider: track.catalogProvider, id: track.catalogId });
+        } else {
+          pushView({ tab: 'album_offline', provider: track.catalogProvider, id: track.catalogId });
+        }
+      }
+    },
+    [pushView, isOnline],
+  );
+
+  const handleOpenArtistFromPlayer = useCallback(
+    (track: PlayerTrack) => {
+      if (track.localArtistId) {
+        pushView({ tab: 'artist_local', id: track.localArtistId });
+        return;
+      }
+      if (track.catalogArtistProvider && track.catalogArtistId) {
+        pushView({
+          tab: 'artist_catalog',
+          provider: track.catalogArtistProvider,
+          id: track.catalogArtistId,
+        });
+        return;
+      }
+      const name = track.artist.trim();
+      if (!name || !isOnline) return;
+      void api
+        .resolveCatalogArtistByName(name)
+        .then((match) => {
+          if (match?.local_artist_id) {
+            pushView({ tab: 'artist_local', id: match.local_artist_id });
+          } else if (match) {
+            pushView({ tab: 'artist_catalog', provider: match.provider, id: match.id });
+          }
+        })
+        .catch(() => {});
+    },
+    [pushView, isOnline],
+  );
 
   // Android Hardware Back Gesture
   useEffect(() => {
@@ -340,6 +410,10 @@ export function MobileShell() {
       }
       if (certTarget) {
         setCertTarget(null);
+        return;
+      }
+      if (playerSheetOpen) {
+        setPlayerSheetOpen(false);
         return;
       }
       const curStack = stackRef.current;
@@ -358,7 +432,7 @@ export function MobileShell() {
     return () => {
       void handle?.remove();
     };
-  }, [activePickerJob, closeAnyPicker, certTarget, goBack, switchRootTab]);
+  }, [activePickerJob, closeAnyPicker, certTarget, playerSheetOpen, goBack, switchRootTab]);
 
   if (!hydrated) {
     return <div className="h-[100dvh] w-full bg-[var(--pd-surface-0)]" />;
@@ -378,6 +452,12 @@ export function MobileShell() {
 
   const canBack = stack.length > 1;
   const isSettings = currentView.tab === 'settings';
+  const isDetailView =
+    currentView.tab === 'album_local' ||
+    currentView.tab === 'album_catalog' ||
+    currentView.tab === 'album_offline' ||
+    currentView.tab === 'artist_local' ||
+    currentView.tab === 'artist_catalog';
   const activeRoot =
     isSettings
       ? (stack[0]?.tab === 'desk' ||
@@ -486,16 +566,29 @@ export function MobileShell() {
                 </span>
               </button>
             )}
-            {currentView.tab !== 'settings' && (
+            {isDetailView && headerAction ? (
               <IconButton
-                icon="settings"
+                icon="more_vert"
                 size="lg"
                 variant="ghost"
                 pill
-                onClick={openSettings}
-                label="Settings"
+                onClick={headerAction.onPress}
+                label={headerAction.label}
                 className="-mr-2"
               />
+            ) : (
+              !isSettings &&
+              !isDetailView && (
+                <IconButton
+                  icon="settings"
+                  size="lg"
+                  variant="ghost"
+                  pill
+                  onClick={openSettings}
+                  label="Settings"
+                  className="-mr-2"
+                />
+              )
             )}
           </div>
         </div>
@@ -582,7 +675,7 @@ export function MobileShell() {
                   saveCurrentScroll();
                   const nextView: MobileView = { tab: 'shelf', sub };
                   setStack([nextView]);
-                  restoreScrollFor(nextView, 1);
+                  scheduleScrollRestore(nextView, 1);
                 }}
                 onOpenLocalAlbum={(id) => pushView({ tab: 'album_local', id })}
                 onOpenLocalArtist={(id) => pushView({ tab: 'artist_local', id })}
@@ -602,8 +695,12 @@ export function MobileShell() {
                 mode="local"
                 localAlbumId={currentView.id}
                 onOpenLocalArtist={(id) => pushView({ tab: 'artist_local', id })}
+                onOpenCatalogArtist={(provider, id) =>
+                  pushView({ tab: 'artist_catalog', provider, id })
+                }
                 onOpenPicker={setPickerJob}
                 onOpenCert={setCertTarget}
+                onRegisterHeaderAction={setHeaderAction}
               />
             )}
             {currentView.tab === 'album_catalog' && (
@@ -613,8 +710,12 @@ export function MobileShell() {
                 catalogId={currentView.id}
                 localAlbumId={currentView.localAlbumId ?? undefined}
                 onOpenLocalArtist={(id) => pushView({ tab: 'artist_local', id })}
+                onOpenCatalogArtist={(provider, id) =>
+                  pushView({ tab: 'artist_catalog', provider, id })
+                }
                 onOpenPicker={setPickerJob}
                 onOpenCert={setCertTarget}
+                onRegisterHeaderAction={setHeaderAction}
               />
             )}
             {currentView.tab === 'album_offline' && (
@@ -624,6 +725,7 @@ export function MobileShell() {
                 catalogId={currentView.id}
                 onOpenPicker={setPickerJob}
                 onOpenCert={setCertTarget}
+                onRegisterHeaderAction={setHeaderAction}
               />
             )}
             {currentView.tab === 'artist_local' && (
@@ -634,6 +736,7 @@ export function MobileShell() {
                 onOpenCatalogAlbum={(provider, id, localAlbumId) =>
                   pushView({ tab: 'album_catalog', provider, id, localAlbumId })
                 }
+                onRegisterHeaderAction={setHeaderAction}
               />
             )}
             {currentView.tab === 'artist_catalog' && (
@@ -645,6 +748,7 @@ export function MobileShell() {
                 onOpenCatalogAlbum={(provider, id, localAlbumId) =>
                   pushView({ tab: 'album_catalog', provider, id, localAlbumId })
                 }
+                onRegisterHeaderAction={setHeaderAction}
               />
             )}
           </div>
@@ -652,7 +756,18 @@ export function MobileShell() {
         </div>
       </main>
 
-      <MiniPlayerBar compact hidden={isSettings} />
+      <MiniPlayerBar
+        compact
+        hidden={isSettings || playerSheetOpen}
+        onExpand={() => setPlayerSheetOpen(true)}
+      />
+      <MobilePlayerSheet
+        open={playerSheetOpen}
+        onClose={() => setPlayerSheetOpen(false)}
+        onOpenAlbum={handleOpenAlbumFromPlayer}
+        onOpenArtist={handleOpenArtistFromPlayer}
+        onOpenCert={setCertTarget}
+      />
       <ToastHost mobile />
 
       {/* P1A Full-Width Android 16 / M3E Bottom Navigation Bar (hidden on full-page Settings) */}

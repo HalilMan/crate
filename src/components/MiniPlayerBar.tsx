@@ -46,12 +46,24 @@ export interface PlayerTrack {
   coverUrl?: string | null;
   srcUrl: string;
   isPreview?: boolean;
+  localTrackId?: number | null;
   localAlbumId?: number | null;
   catalogProvider?: string | null;
   catalogId?: string | null;
   localArtistId?: number | null;
   catalogArtistProvider?: string | null;
   catalogArtistId?: string | null;
+}
+
+let activeAudioSeekHandler: ((seconds: number) => void) | null = null;
+
+export function seekPlayer(seconds: number): void {
+  const clamped = Math.max(0, Number.isFinite(seconds) ? seconds : 0);
+  if (activeAudioSeekHandler) {
+    activeAudioSeekHandler(clamped);
+  }
+  const st = usePlayerStore.getState();
+  st.setProgress(clamped, st.duration);
 }
 
 interface PlayerState {
@@ -173,11 +185,13 @@ function fmtSec(sec: number): string {
 export function MiniPlayerBar({
   onOpenAlbum,
   onOpenArtist,
+  onExpand,
   compact = false,
   hidden = false,
 }: {
   onOpenAlbum?: (track: PlayerTrack) => void;
   onOpenArtist?: (track: PlayerTrack) => void;
+  onExpand?: () => void;
   compact?: boolean;
   hidden?: boolean;
 } = {}) {
@@ -188,7 +202,9 @@ export function MiniPlayerBar({
     startX: number;
     startY: number;
     axis: 'none' | 'x' | 'y';
+    moved: boolean;
   } | null>(null);
+  const suppressTapRef = useRef(false);
   const [swipeOffset, setSwipeOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [swiping, setSwiping] = useState(false);
   const {
@@ -229,6 +245,18 @@ export function MiniPlayerBar({
     const hex = rgbTripletToHex(ambientRgb);
     if (hex) setSeed(hex, 'playing');
   }, [current, ambientRgb]);
+
+  useEffect(() => {
+    activeAudioSeekHandler = (seconds: number) => {
+      const audio = audioRef.current;
+      if (audio) {
+        audio.currentTime = seconds;
+      }
+    };
+    return () => {
+      activeAudioSeekHandler = null;
+    };
+  }, []);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -315,7 +343,8 @@ export function MiniPlayerBar({
     const handleCompactTouchStart = (e: React.TouchEvent) => {
       const t = e.touches[0];
       if (!t) return;
-      swipeTouchRef.current = { startX: t.clientX, startY: t.clientY, axis: 'none' };
+      suppressTapRef.current = false;
+      swipeTouchRef.current = { startX: t.clientX, startY: t.clientY, axis: 'none', moved: false };
       setSwiping(true);
     };
 
@@ -328,6 +357,7 @@ export function MiniPlayerBar({
       if (cur.axis === 'none') {
         if (Math.abs(rawDx) > 8 || Math.abs(rawDy) > 8) {
           cur.axis = Math.abs(rawDx) >= Math.abs(rawDy) ? 'x' : 'y';
+          cur.moved = true;
         } else {
           return;
         }
@@ -343,6 +373,9 @@ export function MiniPlayerBar({
       const cur = swipeTouchRef.current;
       swipeTouchRef.current = null;
       setSwiping(false);
+      if (cur?.moved) {
+        suppressTapRef.current = true;
+      }
       if (cur?.axis === 'x') {
         if (swipeOffset.x < -48 && hasNext) {
           nextTrack();
@@ -353,6 +386,14 @@ export function MiniPlayerBar({
         stop();
       }
       setSwipeOffset({ x: 0, y: 0 });
+    };
+
+    const handleExpandTap = () => {
+      if (suppressTapRef.current) {
+        suppressTapRef.current = false;
+        return;
+      }
+      onExpand?.();
     };
 
     return (
@@ -389,40 +430,50 @@ export function MiniPlayerBar({
             closing ? 'pd-mini-out pointer-events-none' : 'pd-pop-in pointer-events-auto'
           } relative flex w-full max-w-lg items-center gap-2.5 overflow-hidden`}
         >
-          <div
-            style={{
-              width: '44px',
-              height: '44px',
-              borderRadius: 'var(--r-sm)',
-              boxShadow: '0 2px 10px var(--pd-accent-glow)',
-            }}
-            className="shrink-0 overflow-hidden bg-[var(--pd-surface-3)]"
+          <button
+            type="button"
+            onClick={handleExpandTap}
+            aria-label={`Expand Now Playing: ${displayTrack.title}`}
+            className="flex min-w-0 flex-1 items-center gap-2.5 text-left cursor-pointer"
           >
-            <CoverImage
-              src={resolvedCover}
-              alt={displayTrack.title}
-              radius="sm"
-              loading="eager"
-              fallbackIconName="album"
-              fallbackIconSize={20}
-              className="h-full w-full object-cover"
-            />
-          </div>
+            <div
+              style={{
+                width: '44px',
+                height: '44px',
+                borderRadius: 'var(--r-sm)',
+                boxShadow: '0 2px 10px var(--pd-accent-glow)',
+              }}
+              className="shrink-0 overflow-hidden bg-[var(--pd-surface-3)]"
+            >
+              <CoverImage
+                src={resolvedCover}
+                alt={displayTrack.title}
+                radius="sm"
+                loading="eager"
+                fallbackIconName="album"
+                fallbackIconSize={20}
+                className="h-full w-full object-cover"
+              />
+            </div>
 
-          <div className="min-w-0 flex-1">
-            <p className="pd-body-md truncate font-semibold leading-tight text-[var(--pd-ink-1)]">
-              {displayTrack.title}
-            </p>
-            <p className="pd-caption mt-0.5 truncate leading-tight text-[var(--pd-ink-2)]">
-              {displayTrack.artist}
-            </p>
-          </div>
+            <div className="min-w-0 flex-1">
+              <p className="pd-body-md truncate font-semibold leading-tight text-[var(--pd-ink-1)]">
+                {displayTrack.title}
+              </p>
+              <p className="pd-caption mt-0.5 truncate leading-tight text-[var(--pd-ink-2)]">
+                {displayTrack.artist}
+              </p>
+            </div>
+          </button>
 
           <div className="flex shrink-0 items-center">
             <button
               type="button"
               aria-label={playing ? 'Pause' : 'Play'}
-              onClick={togglePlay}
+              onClick={(e) => {
+                e.stopPropagation();
+                togglePlay();
+              }}
               className="pd-press inline-flex h-11 w-11 shrink-0 items-center justify-center cursor-pointer"
             >
               <span
@@ -440,7 +491,10 @@ export function MiniPlayerBar({
               type="button"
               aria-label="Next track"
               disabled={!hasNext}
-              onClick={nextTrack}
+              onClick={(e) => {
+                e.stopPropagation();
+                nextTrack();
+              }}
               className={`pd-press inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${
                 hasNext
                   ? 'pd-glass-row text-[var(--pd-ink-1)] cursor-pointer'

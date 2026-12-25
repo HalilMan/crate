@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
 import type { DownloadJob, ForensicsReport, SoulseekCandidate } from '../api/types';
 import { sanitizeSoulseekQuery } from '../components/CandidatePickerModal';
 import { useConnectionStore } from '../state/connection';
+import { useDownloadsUiStore } from '../state/downloadsUi';
 import { useOfflineQueueStore } from '../state/offlineQueue';
 import {
   CURATED_ACCENT_SWATCHES,
@@ -22,7 +23,14 @@ import {
   Segmented,
   ToggleRow,
 } from '../ui';
-import { hapticMedium } from './mobileNative';
+import {
+  MOBILE_APP_ICON_OPTIONS,
+  getMobileAppIcon,
+  hapticMedium,
+  readStoredMobileAppIcon,
+  setMobileAppIcon,
+  type MobileAppIconId,
+} from './mobileNative';
 import { MobileSheet } from './MobileSheet';
 import { PairingScreen } from './PairingScreen';
 
@@ -388,8 +396,34 @@ export function MobileSettingsPage({
     openWhatsNew,
   } = useUiPrefsStore();
   const offlineCount = useOfflineQueueStore((s) => s.items.length);
+  const pushToast = useDownloadsUiStore((s) => s.pushToast);
   const { androidChecking, androidUpdate, androidError, checkAndroid } = useUpdaterStore();
   const [repairing, setRepairing] = useState(false);
+  const [appIcon, setAppIcon] = useState<MobileAppIconId>(() => readStoredMobileAppIcon());
+  const [switchingIcon, setSwitchingIcon] = useState(false);
+
+  useEffect(() => {
+    void getMobileAppIcon().then(setAppIcon);
+  }, []);
+
+  const handleSelectAppIcon = async (nextId: MobileAppIconId) => {
+    if (switchingIcon || nextId === appIcon) return;
+    setAppIcon(nextId);
+    setSwitchingIcon(true);
+    try {
+      const res = await setMobileAppIcon(nextId);
+      const opt = MOBILE_APP_ICON_OPTIONS.find((o) => o.id === res.icon);
+      pushToast({
+        title: `App icon set to ${opt?.label ?? res.icon}`,
+        subtitle: res.nativeApplied
+          ? 'Android launcher icon updated'
+          : 'Saved for Android launcher',
+        tone: 'success',
+      });
+    } finally {
+      setSwitchingIcon(false);
+    }
+  };
 
   const isOnline = pcStatus === 'online';
   const { data: slskd } = useQuery({
@@ -629,6 +663,62 @@ export function MobileSettingsPage({
                     {selected && (
                       <Icon name="check" size={16} className="text-white" />
                     )}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="pd-body-sm font-semibold text-[var(--pd-ink-1)]">App Icon</span>
+            <span className="pd-caption text-[var(--pd-ink-3)]">Launcher icon</span>
+          </div>
+          <div className="grid grid-cols-4 gap-2">
+            {MOBILE_APP_ICON_OPTIONS.map((opt) => {
+              const selected = appIcon === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  disabled={switchingIcon}
+                  aria-label={`Use ${opt.label} app icon`}
+                  aria-pressed={selected}
+                  onClick={() => void handleSelectAppIcon(opt.id)}
+                  style={{
+                    borderRadius: 'var(--r-md)',
+                    border: selected
+                      ? '1px solid var(--pd-accent)'
+                      : '1px solid var(--pd-hairline)',
+                    backgroundColor: selected ? 'var(--pd-accent-soft)' : 'var(--pd-surface-2)',
+                  }}
+                  className="pd-press flex min-h-[82px] flex-col items-center justify-center gap-1.5 px-1.5 py-2 text-center"
+                >
+                  <span className="relative block h-11 w-11 shrink-0 overflow-hidden rounded-[22%] shadow-sm">
+                    <img
+                      src={opt.src}
+                      alt={opt.label}
+                      className="h-full w-full scale-[1.04] object-cover"
+                    />
+                    {selected && (
+                      <span
+                        style={{
+                          backgroundColor: 'var(--pd-accent)',
+                          color: 'var(--pd-accent-ink)',
+                        }}
+                        className="absolute bottom-0.5 right-0.5 flex h-4 w-4 items-center justify-center rounded-full shadow"
+                      >
+                        <Icon name="check" size={12} />
+                      </span>
+                    )}
+                  </span>
+                  <span
+                    className={`pd-micro w-full truncate ${
+                      selected ? 'text-[var(--pd-accent)]' : 'text-[var(--pd-ink-2)]'
+                    }`}
+                  >
+                    {opt.shortLabel}
                   </span>
                 </button>
               );

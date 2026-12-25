@@ -1,27 +1,17 @@
 param(
-  [string]$AdaptiveDir = "C:\Users\roblo\Pictures\Crate Icons\mobile\icon-1",
+  [string]$MobileIconsRoot = "C:\Users\roblo\Pictures\Crate Icons\mobile",
   [string]$ResDir = "$PSScriptRoot\..\android\app\src\main\res"
 )
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 
-$bgPath   = Join-Path $AdaptiveDir 'icon-1-bg.png'
-$fgPath   = Join-Path $AdaptiveDir 'icon-1-fg.png'
-$monoPath = Join-Path $AdaptiveDir 'icon-1-mono.png'
-
-foreach ($p in @($bgPath, $fgPath, $monoPath)) {
-  if (-not (Test-Path $p)) {
-    throw "Option B adaptive icon layer not found: $p"
-  }
+if (-not (Test-Path $MobileIconsRoot)) {
+  throw "Mobile icons root dir not found: $MobileIconsRoot"
 }
 if (-not (Test-Path $ResDir)) {
   throw "Android res dir not found: $ResDir"
 }
-
-$bgImg   = [System.Drawing.Image]::FromFile((Resolve-Path $bgPath))
-$fgImg   = [System.Drawing.Image]::FromFile((Resolve-Path $fgPath))
-$monoImg = [System.Drawing.Image]::FromFile((Resolve-Path $monoPath))
 
 function Save-SingleLayerPng {
   param(
@@ -159,6 +149,23 @@ function Save-CompositeSplashPng {
   $bmp.Dispose()
 }
 
+function Write-AdaptiveXml {
+  param(
+    [string]$BaseName,
+    [string]$AnyDpiDir
+  )
+  $xml = @"
+<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@mipmap/${BaseName}_background" />
+    <foreground android:drawable="@mipmap/${BaseName}_foreground" />
+    <monochrome android:drawable="@mipmap/${BaseName}_monochrome" />
+</adaptive-icon>
+"@
+  $xml | Set-Content -Encoding UTF8 (Join-Path $AnyDpiDir "${BaseName}.xml")
+  $xml | Set-Content -Encoding UTF8 (Join-Path $AnyDpiDir "${BaseName}_round.xml")
+}
+
 $transparent = [System.Drawing.Color]::FromArgb(0, 0, 0, 0)
 $canvasBg = [System.Drawing.Color]::FromArgb(255, 9, 9, 11) # #09090b
 
@@ -170,52 +177,76 @@ $densities = @{
   'xxxhdpi' = @{ icon = 192; layer = 432 }
 }
 
-foreach ($d in $densities.Keys) {
-  $spec = $densities[$d]
-  $mipDir = Join-Path $ResDir "mipmap-$d"
+$anyDpiDir = Join-Path $ResDir 'mipmap-anydpi-v26'
+New-Item -ItemType Directory -Force -Path $anyDpiDir | Out-Null
 
-  # Legacy fallback icons (bg + fg composited)
-  Save-CompositeIconPng -Bg $bgImg -Fg $fgImg -Size $spec.icon -RoundMask $false -OutPath (Join-Path $mipDir 'ic_launcher.png')
-  Save-CompositeIconPng -Bg $bgImg -Fg $fgImg -Size $spec.icon -RoundMask $true  -OutPath (Join-Path $mipDir 'ic_launcher_round.png')
+foreach ($idx in 1..4) {
+  $variantDir = Join-Path $MobileIconsRoot "icon-$idx"
+  $bgPath     = Join-Path $variantDir "icon-$idx-bg.png"
+  $fgPath     = Join-Path $variantDir "icon-$idx-fg.png"
+  $monoPath   = Join-Path $variantDir "icon-$idx-mono.png"
 
-  # Android Adaptive layers (background, foreground, monochrome)
-  Save-SingleLayerPng -Img $bgImg   -Width $spec.layer -Height $spec.layer -ClearColor $transparent -OutPath (Join-Path $mipDir 'ic_launcher_background.png')
-  Save-SingleLayerPng -Img $fgImg   -Width $spec.layer -Height $spec.layer -ClearColor $transparent -OutPath (Join-Path $mipDir 'ic_launcher_foreground.png')
-  Save-SingleLayerPng -Img $monoImg -Width $spec.layer -Height $spec.layer -ClearColor $transparent -OutPath (Join-Path $mipDir 'ic_launcher_monochrome.png')
+  foreach ($p in @($bgPath, $fgPath, $monoPath)) {
+    if (-not (Test-Path $p)) {
+      throw "Adaptive icon layer not found for icon-${idx}: $p"
+    }
+  }
+
+  $bgImg   = [System.Drawing.Image]::FromFile((Resolve-Path $bgPath))
+  $fgImg   = [System.Drawing.Image]::FromFile((Resolve-Path $fgPath))
+  $monoImg = [System.Drawing.Image]::FromFile((Resolve-Path $monoPath))
+
+  $baseName = "ic_launcher_icon$idx"
+
+  foreach ($d in $densities.Keys) {
+    $spec = $densities[$d]
+    $mipDir = Join-Path $ResDir "mipmap-$d"
+
+    # Variant legacy fallback icons
+    Save-CompositeIconPng -Bg $bgImg -Fg $fgImg -Size $spec.icon -RoundMask $false -OutPath (Join-Path $mipDir "${baseName}.png")
+    Save-CompositeIconPng -Bg $bgImg -Fg $fgImg -Size $spec.icon -RoundMask $true  -OutPath (Join-Path $mipDir "${baseName}_round.png")
+
+    # Variant adaptive layers (background, foreground, monochrome)
+    Save-SingleLayerPng -Img $bgImg   -Width $spec.layer -Height $spec.layer -ClearColor $transparent -OutPath (Join-Path $mipDir "${baseName}_background.png")
+    Save-SingleLayerPng -Img $fgImg   -Width $spec.layer -Height $spec.layer -ClearColor $transparent -OutPath (Join-Path $mipDir "${baseName}_foreground.png")
+    Save-SingleLayerPng -Img $monoImg -Width $spec.layer -Height $spec.layer -ClearColor $transparent -OutPath (Join-Path $mipDir "${baseName}_monochrome.png")
+
+    # Keep base ic_launcher synced with icon-1 for default application icon & notifications
+    if ($idx -eq 1) {
+      Save-CompositeIconPng -Bg $bgImg -Fg $fgImg -Size $spec.icon -RoundMask $false -OutPath (Join-Path $mipDir 'ic_launcher.png')
+      Save-CompositeIconPng -Bg $bgImg -Fg $fgImg -Size $spec.icon -RoundMask $true  -OutPath (Join-Path $mipDir 'ic_launcher_round.png')
+      Save-SingleLayerPng -Img $bgImg   -Width $spec.layer -Height $spec.layer -ClearColor $transparent -OutPath (Join-Path $mipDir 'ic_launcher_background.png')
+      Save-SingleLayerPng -Img $fgImg   -Width $spec.layer -Height $spec.layer -ClearColor $transparent -OutPath (Join-Path $mipDir 'ic_launcher_foreground.png')
+      Save-SingleLayerPng -Img $monoImg -Width $spec.layer -Height $spec.layer -ClearColor $transparent -OutPath (Join-Path $mipDir 'ic_launcher_monochrome.png')
+    }
+  }
+
+  Write-AdaptiveXml -BaseName $baseName -AnyDpiDir $anyDpiDir
+
+  if ($idx -eq 1) {
+    Write-AdaptiveXml -BaseName 'ic_launcher' -AnyDpiDir $anyDpiDir
+
+    # Dark #09090b Splash screens
+    $splashes = @(
+      @{ dir = 'drawable';              w = 480;  h = 800;  scale = 0.34 },
+      @{ dir = 'drawable-port-mdpi';    w = 320;  h = 480;  scale = 0.36 },
+      @{ dir = 'drawable-port-hdpi';    w = 480;  h = 800;  scale = 0.34 },
+      @{ dir = 'drawable-port-xhdpi';   w = 720;  h = 1280; scale = 0.30 },
+      @{ dir = 'drawable-port-xxhdpi';  w = 960;  h = 1600; scale = 0.28 },
+      @{ dir = 'drawable-port-xxxhdpi'; w = 1280; h = 1920; scale = 0.26 },
+      @{ dir = 'drawable-land-mdpi';    w = 480;  h = 320;  scale = 0.36 },
+      @{ dir = 'drawable-land-hdpi';    w = 800;  h = 480;  scale = 0.34 },
+      @{ dir = 'drawable-land-xhdpi';   w = 1280; h = 720;  scale = 0.32 }
+    )
+
+    foreach ($sp in $splashes) {
+      Save-CompositeSplashPng -Bg $bgImg -Fg $fgImg -Width $sp.w -Height $sp.h -InnerScale $sp.scale -CanvasColor $canvasBg -OutPath (Join-Path $ResDir "$($sp.dir)\splash.png")
+    }
+  }
+
+  $bgImg.Dispose()
+  $fgImg.Dispose()
+  $monoImg.Dispose()
 }
 
-# Adaptive XML descriptors (API 26+ with Android 13+ Material You monochrome)
-New-Item -ItemType Directory -Force -Path (Join-Path $ResDir 'mipmap-anydpi-v26') | Out-Null
-
-$adaptiveXml = @"
-<?xml version="1.0" encoding="utf-8"?>
-<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@mipmap/ic_launcher_background" />
-    <foreground android:drawable="@mipmap/ic_launcher_foreground" />
-    <monochrome android:drawable="@mipmap/ic_launcher_monochrome" />
-</adaptive-icon>
-"@
-$adaptiveXml | Set-Content -Encoding UTF8 (Join-Path $ResDir 'mipmap-anydpi-v26\ic_launcher.xml')
-$adaptiveXml | Set-Content -Encoding UTF8 (Join-Path $ResDir 'mipmap-anydpi-v26\ic_launcher_round.xml')
-
-# Dark #09090b Splash screens
-$splashes = @(
-  @{ dir = 'drawable';              w = 480;  h = 800;  scale = 0.34 },
-  @{ dir = 'drawable-port-mdpi';    w = 320;  h = 480;  scale = 0.36 },
-  @{ dir = 'drawable-port-hdpi';    w = 480;  h = 800;  scale = 0.34 },
-  @{ dir = 'drawable-port-xhdpi';   w = 720;  h = 1280; scale = 0.30 },
-  @{ dir = 'drawable-port-xxhdpi';  w = 960;  h = 1600; scale = 0.28 },
-  @{ dir = 'drawable-port-xxxhdpi'; w = 1280; h = 1920; scale = 0.26 },
-  @{ dir = 'drawable-land-mdpi';    w = 480;  h = 320;  scale = 0.36 },
-  @{ dir = 'drawable-land-hdpi';    w = 800;  h = 480;  scale = 0.34 },
-  @{ dir = 'drawable-land-xhdpi';   w = 1280; h = 720;  scale = 0.32 }
-)
-
-foreach ($sp in $splashes) {
-  Save-CompositeSplashPng -Bg $bgImg -Fg $fgImg -Width $sp.w -Height $sp.h -InnerScale $sp.scale -CanvasColor $canvasBg -OutPath (Join-Path $ResDir "$($sp.dir)\splash.png")
-}
-
-$bgImg.Dispose()
-$fgImg.Dispose()
-$monoImg.Dispose()
-Write-Host 'Generated Option B Android adaptive icons (bg/fg/mono), legacy fallbacks, and dark splash screens.'
+Write-Host 'Generated Android adaptive icons for icon-1..icon-4 (bg/fg/mono), legacy fallbacks, and dark splash screens.'
