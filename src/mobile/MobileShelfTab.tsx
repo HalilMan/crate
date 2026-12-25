@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type RefObject } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
+import type { LocalAlbumSummary, LocalArtist } from '../api/types';
 import { mediaUrl, useConnectionStore } from '../state/connection';
 import { useEnqueueDownloads } from '../state/downloadsUi';
 import {
@@ -26,6 +27,9 @@ import type { MobileCertPayload } from './MobileSheets';
 import { usePullToRefresh } from './usePullToRefresh';
 
 export type MobileShelfSub = 'albums' | 'artists' | 'wanted' | 'lab';
+
+const EMPTY_ALBUMS: LocalAlbumSummary[] = [];
+const EMPTY_ARTISTS: LocalArtist[] = [];
 
 export function MobileShelfTab({
   scrollRef,
@@ -57,7 +61,7 @@ export function MobileShelfTab({
   }, []);
 
   const {
-    data: albums = [],
+    data: albumsData,
     isFetching: albumsFetching,
     refetch: refetchAlbums,
   } = useQuery({
@@ -67,7 +71,7 @@ export function MobileShelfTab({
   });
 
   const {
-    data: artists = [],
+    data: artistsData,
     isFetching: artistsFetching,
     refetch: refetchArtists,
   } = useQuery({
@@ -76,16 +80,20 @@ export function MobileShelfTab({
     enabled: isOnline && (sub === 'artists' || sub === 'albums'),
   });
 
+  const albums = albumsData ?? EMPTY_ALBUMS;
+  const artists = artistsData ?? EMPTY_ARTISTS;
+
   useEffect(() => {
-    if (!isOnline || (albums.length === 0 && artists.length === 0)) return;
+    if (!isOnline) return;
+    if (!albumsData?.length && !artistsData?.length) return;
     const next: OfflineShelfSnapshot = {
       updatedAt: Date.now(),
-      albums,
-      artists,
+      albums: albumsData ?? EMPTY_ALBUMS,
+      artists: artistsData ?? EMPTY_ARTISTS,
     };
     setOfflineSnap(next);
     void saveOfflineShelfSnapshot(next);
-  }, [isOnline, albums, artists]);
+  }, [isOnline, albumsData, artistsData]);
 
   const { data: missing, refetch: refetchMissing } = useQuery({
     queryKey: ['missing', 'summary'],
@@ -120,12 +128,18 @@ export function MobileShelfTab({
   const filteredAlbums = useMemo(
     () =>
       effectiveAlbums.filter(
-        (a) => !q || a.title.toLowerCase().includes(q) || a.artist_name.toLowerCase().includes(q),
+        (a) =>
+          !q ||
+          (a.title ?? '').toLowerCase().includes(q) ||
+          (a.artist_name ?? '').toLowerCase().includes(q),
       ),
     [effectiveAlbums, q],
   );
   const filteredArtists = useMemo(
-    () => effectiveArtists.filter((a) => !q || a.display_name.toLowerCase().includes(q)),
+    () =>
+      effectiveArtists.filter(
+        (a) => !q || (a.display_name ?? '').toLowerCase().includes(q),
+      ),
     [effectiveArtists, q],
   );
   const filteredGroups = useMemo(
@@ -133,8 +147,8 @@ export function MobileShelfTab({
       (missing?.groups ?? []).filter(
         (g) =>
           !q ||
-          g.album_title.toLowerCase().includes(q) ||
-          g.artist_name.toLowerCase().includes(q),
+          (g.album_title ?? '').toLowerCase().includes(q) ||
+          (g.artist_name ?? '').toLowerCase().includes(q),
       ),
     [missing, q],
   );
@@ -143,9 +157,9 @@ export function MobileShelfTab({
       (audit?.lossy_tracks ?? audit?.mp3_tracks ?? []).filter(
         (t) =>
           !q ||
-          t.title.toLowerCase().includes(q) ||
-          t.artist_name.toLowerCase().includes(q) ||
-          t.album_title.toLowerCase().includes(q),
+          (t.title ?? '').toLowerCase().includes(q) ||
+          (t.artist_name ?? '').toLowerCase().includes(q) ||
+          (t.album_title ?? '').toLowerCase().includes(q),
       ),
     [audit, q],
   );
@@ -197,7 +211,7 @@ export function MobileShelfTab({
             value={filter}
             onValueChange={setFilter}
             placeholder={filterPlaceholder}
-            className="min-w-0 flex-1"
+            wrapperClassName="min-w-0 flex-1"
           />
           <IconButton
             icon="refresh"
@@ -235,17 +249,23 @@ export function MobileShelfTab({
       ) : (
         sub === 'albums' &&
         (albumsFetching && effectiveAlbums.length === 0 ? (
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-x-3 gap-y-4">
             {Array.from({ length: 6 }).map((_, i) => (
               <div key={i} className="space-y-2">
-                <Skeleton className="aspect-square w-full" radius="sm" />
+                <Skeleton className="aspect-square w-full" radius="md" />
                 <Skeleton className="h-3.5 w-3/4" radius="sm" />
                 <Skeleton className="h-3 w-1/2" radius="sm" />
               </div>
             ))}
           </div>
+        ) : filteredAlbums.length === 0 ? (
+          <EmptyState
+            icon="album"
+            title="No albums found"
+            description={q ? 'Try a different filter.' : 'Your library albums will appear here.'}
+          />
         ) : (
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-x-3 gap-y-4">
             {filteredAlbums.slice(0, 120).map((alb) => {
               const total = alb.expected_tracks ?? 0;
               const pct =
@@ -255,20 +275,19 @@ export function MobileShelfTab({
               const incomplete =
                 !alb.artist_is_local_only && total > 0 && alb.effective_owned_tracks < total;
               return (
-                <Card
+                <button
                   key={alb.id}
-                  radius="lg"
-                  padding="none"
-                  interactive={isOnline}
+                  type="button"
+                  disabled={!isOnline}
                   onClick={() => {
                     if (isOnline) onOpenLocalAlbum(alb.id);
                   }}
-                  className="p-2 text-left"
+                  className="pd-press min-w-0 text-left disabled:opacity-90"
                 >
                   <CoverImage
                     src={mediaUrl(`/api/v1/artwork/album/${alb.id}?size=320`)}
                     alt={alb.title}
-                    radius="sm"
+                    radius="md"
                     className="aspect-square w-full"
                   />
                   <p className="pd-body-sm mt-2 truncate font-medium text-[var(--pd-ink-1)]">
@@ -288,12 +307,12 @@ export function MobileShelfTab({
                       </span>
                     </div>
                   ) : (
-                    <p className="pd-micro pd-tabular mt-1 text-[var(--pd-ink-3)]">
+                    <p className="pd-micro pd-tabular mt-0.5 text-[var(--pd-ink-3)]">
                       {alb.effective_owned_tracks}{' '}
                       {alb.effective_owned_tracks === 1 ? 'track' : 'tracks'}
                     </p>
                   )}
-                </Card>
+                </button>
               );
             })}
           </div>
@@ -303,42 +322,47 @@ export function MobileShelfTab({
       {isOnline || (sub !== 'wanted' && sub !== 'lab')
         ? sub === 'artists' &&
           (artistsFetching && effectiveArtists.length === 0 ? (
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-x-4 gap-y-5">
               {Array.from({ length: 6 }).map((_, i) => (
-                <div key={i} className="space-y-2">
+                <div key={i} className="flex flex-col items-center space-y-2">
                   <Skeleton className="aspect-square w-full" radius="pill" />
                   <Skeleton className="h-3.5 w-3/4" radius="sm" />
                   <Skeleton className="h-3 w-1/2" radius="sm" />
                 </div>
               ))}
             </div>
+          ) : filteredArtists.length === 0 ? (
+            <EmptyState
+              icon="person"
+              title="No artists found"
+              description={q ? 'Try a different filter.' : 'Your library artists will appear here.'}
+            />
           ) : (
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-x-4 gap-y-5">
               {filteredArtists.map((ar) => (
-                <Card
+                <button
                   key={ar.id}
-                  radius="lg"
-                  padding="none"
-                  interactive={isOnline}
+                  type="button"
+                  disabled={!isOnline}
                   onClick={() => {
                     if (isOnline) onOpenLocalArtist(ar.id);
                   }}
-                  className="p-2.5 text-center"
+                  className="pd-press flex min-w-0 flex-col items-center text-center disabled:opacity-90"
                 >
                   <CoverImage
                     src={mediaUrl(`/api/v1/artwork/artist/${ar.id}?size=320`)}
                     alt={ar.display_name}
                     radius="pill"
                     fallbackIconName="person"
-                    className="mx-auto aspect-square w-full"
+                    className="aspect-square w-full"
                   />
-                  <p className="pd-body-sm mt-2 truncate font-medium text-[var(--pd-ink-1)]">
+                  <p className="pd-body-sm mt-2 w-full truncate font-medium text-[var(--pd-ink-1)]">
                     {ar.display_name}
                   </p>
-                  <p className="pd-caption pd-tabular text-[var(--pd-ink-2)]">
+                  <p className="pd-caption pd-tabular w-full truncate text-[var(--pd-ink-2)]">
                     {ar.album_count} releases · {ar.track_count} tracks
                   </p>
-                </Card>
+                </button>
               ))}
             </div>
           ))
@@ -352,7 +376,7 @@ export function MobileShelfTab({
             </span>
             <Button
               variant="secondary"
-              size="lg"
+              size="md"
               icon="refresh"
               loading={scanMissingMut.isPending}
               onClick={() => scanMissingMut.mutate()}
@@ -360,56 +384,64 @@ export function MobileShelfTab({
               Scan Now
             </Button>
           </div>
-          {filteredGroups.map((g) => (
-            <Card
-              key={g.catalog_album_id}
-              radius="lg"
-              padding="none"
-              className="flex min-h-[64px] items-center justify-between gap-3 p-2.5"
-            >
-              <div className="flex min-w-0 flex-1 items-center gap-3">
-                <CoverImage
-                  src={g.cover_url}
-                  alt={g.album_title}
-                  radius="sm"
-                  className="h-12 w-12 shrink-0"
-                />
-                <div className="min-w-0">
-                  <p className="pd-body-md truncate font-medium text-[var(--pd-ink-1)]">
-                    {g.album_title}
-                  </p>
-                  <p className="pd-caption pd-tabular truncate text-[var(--pd-ink-2)]">
-                    {g.artist_name} · {g.tracks.length} missing
-                  </p>
+          {filteredGroups.length === 0 ? (
+            <EmptyState
+              icon="check_circle"
+              title="Nothing wanted"
+              description="All tracked releases are complete."
+            />
+          ) : (
+            <div className="divide-y divide-[var(--pd-hairline)]">
+              {filteredGroups.map((g) => (
+                <div
+                  key={g.catalog_album_id}
+                  className="flex min-h-[60px] items-center justify-between gap-3 py-2.5"
+                >
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
+                    <CoverImage
+                      src={g.cover_url}
+                      alt={g.album_title}
+                      radius="sm"
+                      className="h-12 w-12 shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <p className="pd-body-md truncate font-medium text-[var(--pd-ink-1)]">
+                        {g.album_title}
+                      </p>
+                      <p className="pd-caption pd-tabular truncate text-[var(--pd-ink-2)]">
+                        {g.artist_name} · {g.tracks.length} missing
+                      </p>
+                    </div>
+                  </div>
+                  <IconButton
+                    icon="download"
+                    size="lg"
+                    variant="secondary"
+                    pill
+                    label={`Grab ${g.album_title}`}
+                    onClick={() => {
+                      hapticMedium();
+                      enqueueMut.mutate({
+                        items: g.tracks.map((t) => ({
+                          target_artist: t.artist_name,
+                          target_album: t.album_title,
+                          target_track: t.title,
+                          target_track_number: t.track_number,
+                          target_disc_number: t.disc_number,
+                          target_duration_ms: t.duration_ms,
+                          target_isrc: t.isrc,
+                          catalog_album_id: t.catalog_album_id,
+                          catalog_track_id: t.catalog_track_id,
+                          cover_url: t.cover_url,
+                          replace_local_track_id: t.replace_local_track_id,
+                        })),
+                      });
+                    }}
+                  />
                 </div>
-              </div>
-              <Button
-                variant="secondary"
-                size="lg"
-                icon="download"
-                onClick={() => {
-                  hapticMedium();
-                  enqueueMut.mutate({
-                    items: g.tracks.map((t) => ({
-                      target_artist: t.artist_name,
-                      target_album: t.album_title,
-                      target_track: t.title,
-                      target_track_number: t.track_number,
-                      target_disc_number: t.disc_number,
-                      target_duration_ms: t.duration_ms,
-                      target_isrc: t.isrc,
-                      catalog_album_id: t.catalog_album_id,
-                      catalog_track_id: t.catalog_track_id,
-                      cover_url: t.cover_url,
-                      replace_local_track_id: t.replace_local_track_id,
-                    })),
-                  });
-                }}
-              >
-                Grab
-              </Button>
-            </Card>
-          ))}
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -419,66 +451,73 @@ export function MobileShelfTab({
             {filteredMp3.length} upgradeable tracks · {audit?.verified_hires_count ?? 0} verified
             masters
           </p>
-          <div className="space-y-2">
-            {filteredMp3.slice(0, 60).map((t) => (
-              <Card
-                key={t.id}
-                radius="lg"
-                padding="none"
-                className="flex min-h-[60px] items-center justify-between gap-2.5 p-2.5"
-              >
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const res = await api.auditLocalTrack(t.id);
-                    onOpenCert({
-                      title: t.title,
-                      artist: t.artist_name,
-                      album: t.album_title,
-                      report: res.report,
-                    });
-                  }}
-                  className="min-w-0 flex-1 text-left"
+          {filteredMp3.length === 0 ? (
+            <EmptyState
+              icon="verified"
+              title="All tracks lossless"
+              description="No lossy MP3 tracks left to upgrade."
+            />
+          ) : (
+            <div className="divide-y divide-[var(--pd-hairline)]">
+              {filteredMp3.slice(0, 60).map((t) => (
+                <div
+                  key={t.id}
+                  className="flex min-h-[56px] items-center justify-between gap-2.5 py-2.5"
                 >
-                  <p className="pd-body-sm truncate font-medium text-[var(--pd-ink-1)]">
-                    {t.title}
-                  </p>
-                  <p className="pd-caption truncate text-[var(--pd-ink-2)]">
-                    {t.artist_name} · {t.album_title}
-                  </p>
-                  {studioTelemetry && t.codec && (
-                    <p className="pd-micro pd-tabular text-[var(--pd-warn)]">
-                      {t.codec.toUpperCase()}
-                      {t.bitrate_kbps ? ` · ${t.bitrate_kbps} kbps` : ''}
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const res = await api.auditLocalTrack(t.id);
+                      onOpenCert({
+                        title: t.title,
+                        artist: t.artist_name,
+                        album: t.album_title,
+                        report: res.report,
+                      });
+                    }}
+                    className="min-w-0 flex-1 text-left"
+                  >
+                    <p className="pd-body-sm truncate font-medium text-[var(--pd-ink-1)]">
+                      {t.title}
                     </p>
-                  )}
-                </button>
-                <Button
-                  variant="secondary"
-                  size="lg"
-                  onClick={() => {
-                    hapticMedium();
-                    enqueueMut.mutate({
-                      items: [
-                        {
-                          target_artist: t.artist_name,
-                          target_album: t.album_title,
-                          target_track: t.title,
-                          target_track_number: t.track_number,
-                          target_disc_number: t.disc_number,
-                          target_duration_ms: t.duration_ms,
-                          target_isrc: t.isrc,
-                          replace_local_track_id: t.id,
-                        },
-                      ],
-                    });
-                  }}
-                >
-                  Upgrade
-                </Button>
-              </Card>
-            ))}
-          </div>
+                    <p className="pd-caption truncate text-[var(--pd-ink-2)]">
+                      {t.artist_name} · {t.album_title}
+                    </p>
+                    {studioTelemetry && t.codec && (
+                      <p className="pd-micro pd-tabular text-[var(--pd-warn)]">
+                        {t.codec.toUpperCase()}
+                        {t.bitrate_kbps ? ` · ${t.bitrate_kbps} kbps` : ''}
+                      </p>
+                    )}
+                  </button>
+                  <Button
+                    variant="secondary"
+                    size="md"
+                    className="min-h-[44px]"
+                    onClick={() => {
+                      hapticMedium();
+                      enqueueMut.mutate({
+                        items: [
+                          {
+                            target_artist: t.artist_name,
+                            target_album: t.album_title,
+                            target_track: t.title,
+                            target_track_number: t.track_number,
+                            target_disc_number: t.disc_number,
+                            target_duration_ms: t.duration_ms,
+                            target_isrc: t.isrc,
+                            replace_local_track_id: t.id,
+                          },
+                        ],
+                      });
+                    }}
+                  >
+                    Upgrade
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>

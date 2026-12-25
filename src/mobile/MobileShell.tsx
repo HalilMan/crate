@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import {
+  Component,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ErrorInfo,
+  type ReactNode,
+} from 'react';
 import { App as CapApp } from '@capacitor/app';
 import { useBackendWebSocket } from '../api/ws';
 import type { DownloadJob } from '../api/types';
@@ -13,7 +22,7 @@ import { useDownloadsUiStore, useLiveDownloadJobs } from '../state/downloadsUi';
 import { useOfflineQueueStore } from '../state/offlineQueue';
 import { useUiPrefsStore } from '../state/uiPrefs';
 import { APP_VERSION, useUpdaterStore } from '../state/updater';
-import { Icon, IconButton } from '../ui';
+import { Button, EmptyState, Icon, IconButton } from '../ui';
 import { MobileAlbumView, MobileArtistView } from './MobileDetailViews';
 import { MobileDeckTab } from './MobileDeckTab';
 import { MobileDeskTab } from './MobileDeskTab';
@@ -22,17 +31,59 @@ import { initMobileNative, notifyMobile } from './mobileNative';
 import {
   MobileCertSheet,
   MobilePickSourceSheet,
-  MobileSettingsSheet,
+  MobileSettingsPage,
   type MobileCertPayload,
 } from './MobileSheets';
 import { MobileShelfTab, type MobileShelfSub } from './MobileShelfTab';
 import { PairingScreen } from './PairingScreen';
+
+class MobileViewErrorBoundary extends Component<
+  { children: ReactNode; onReset: () => void },
+  { hasError: boolean }
+> {
+  state = { hasError: false };
+
+  static getDerivedStateFromError(): { hasError: boolean } {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error('[MobileShell] View render error:', error, info);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <EmptyState
+          icon="error_outline"
+          title="Something went wrong"
+          description="This view ran into an unexpected error."
+          action={
+            <Button
+              variant="secondary"
+              size="lg"
+              icon="refresh"
+              onClick={() => {
+                this.setState({ hasError: false });
+                this.props.onReset();
+              }}
+            >
+              Reload View
+            </Button>
+          }
+        />
+      );
+    }
+    return this.props.children;
+  }
+}
 
 type MobileView =
   | { tab: 'desk' }
   | { tab: 'dig' }
   | { tab: 'shelf'; sub: MobileShelfSub }
   | { tab: 'deck' }
+  | { tab: 'settings' }
   | { tab: 'album_local'; id: number }
   | { tab: 'album_catalog'; provider: string; id: string; localAlbumId?: number | null }
   | { tab: 'album_offline'; provider: string; id: string }
@@ -57,6 +108,8 @@ function viewHeaderTitle(view: MobileView): string {
       return 'Library';
     case 'deck':
       return 'Downloads';
+    case 'settings':
+      return 'Settings';
     case 'album_local':
     case 'album_catalog':
     case 'album_offline':
@@ -87,7 +140,6 @@ export function MobileShell() {
   const storePickerJob = useCandidatePickerStore((s) => s.job);
   const closeStorePicker = useCandidatePickerStore((s) => s.closePicker);
   const [certTarget, setCertTarget] = useState<MobileCertPayload | null>(null);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const autoCheckUpdates = useUiPrefsStore((s) => s.autoCheckUpdates);
   const openWhatsNew = useUiPrefsStore((s) => s.openWhatsNew);
   const checkAndroid = useUpdaterStore((s) => s.checkAndroid);
@@ -260,6 +312,12 @@ export function MobileShell() {
     [saveCurrentScroll, restoreScrollFor],
   );
 
+  const openSettings = useCallback(() => {
+    const cur = stackRef.current[stackRef.current.length - 1];
+    if (cur?.tab === 'settings') return;
+    pushView({ tab: 'settings' });
+  }, [pushView]);
+
   const goBack = useCallback(() => {
     saveCurrentScroll();
     setStack((s) => {
@@ -284,10 +342,6 @@ export function MobileShell() {
         setCertTarget(null);
         return;
       }
-      if (settingsOpen) {
-        setSettingsOpen(false);
-        return;
-      }
       const curStack = stackRef.current;
       if (curStack.length > 1) {
         goBack();
@@ -304,7 +358,7 @@ export function MobileShell() {
     return () => {
       void handle?.remove();
     };
-  }, [activePickerJob, closeAnyPicker, certTarget, settingsOpen, goBack, switchRootTab]);
+  }, [activePickerJob, closeAnyPicker, certTarget, goBack, switchRootTab]);
 
   if (!hydrated) {
     return <div className="h-[100dvh] w-full bg-[var(--pd-surface-0)]" />;
@@ -324,13 +378,20 @@ export function MobileShell() {
 
   const canBack = stack.length > 1;
   const activeRoot =
-    currentView.tab === 'album_local' || currentView.tab === 'artist_local'
-      ? 'shelf'
-      : currentView.tab === 'album_catalog' ||
-          currentView.tab === 'album_offline' ||
-          currentView.tab === 'artist_catalog'
-        ? 'dig'
-        : currentView.tab;
+    currentView.tab === 'settings'
+      ? (stack[0]?.tab === 'desk' ||
+        stack[0]?.tab === 'dig' ||
+        stack[0]?.tab === 'shelf' ||
+        stack[0]?.tab === 'deck'
+          ? stack[0].tab
+          : 'desk')
+      : currentView.tab === 'album_local' || currentView.tab === 'artist_local'
+        ? 'shelf'
+        : currentView.tab === 'album_catalog' ||
+            currentView.tab === 'album_offline' ||
+            currentView.tab === 'artist_catalog'
+          ? 'dig'
+          : currentView.tab;
 
   const downloadsBadge = activeCount + offlineItems.length;
   const downloadsBadgeWarn = offlineItems.length > 0 || (activeCount === 0 && needsActionCount > 0);
@@ -393,10 +454,10 @@ export function MobileShell() {
           </div>
 
           <div className="flex shrink-0 items-center gap-1">
-            {!isOnline && (
+            {!isOnline && currentView.tab !== 'settings' && (
               <button
                 type="button"
-                onClick={() => setSettingsOpen(true)}
+                onClick={openSettings}
                 className="pd-press inline-flex min-h-[44px] items-center px-1"
                 aria-label="PC offline — open connection settings"
               >
@@ -419,15 +480,17 @@ export function MobileShell() {
                 </span>
               </button>
             )}
-            <IconButton
-              icon="settings"
-              size="lg"
-              variant="ghost"
-              pill
-              onClick={() => setSettingsOpen(true)}
-              label="Settings"
-              className="-mr-2"
-            />
+            {currentView.tab !== 'settings' && (
+              <IconButton
+                icon="settings"
+                size="lg"
+                variant="ghost"
+                pill
+                onClick={openSettings}
+                label="Settings"
+                className="-mr-2"
+              />
+            )}
           </div>
         </div>
       </header>
@@ -446,13 +509,13 @@ export function MobileShell() {
           paddingBottom:
             'calc(var(--p1a-nav-h) + var(--p1a-safe-bottom) + var(--p1a-mini-offset, 0px) + 20px)',
         }}
-        className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
+        className="pd-scrollbar-none min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
       >
         <div className="mx-auto w-full max-w-lg">
-          {authError && (
+          {authError && currentView.tab !== 'settings' && (
             <button
               type="button"
-              onClick={() => setSettingsOpen(true)}
+              onClick={openSettings}
               style={{
                 borderRadius: 'var(--r-lg)',
                 backgroundColor: 'color-mix(in srgb, var(--pd-err) 12%, transparent)',
@@ -466,7 +529,7 @@ export function MobileShell() {
               </span>
             </button>
           )}
-          <div
+          <MobileViewErrorBoundary
             key={
               currentView.tab === 'shelf'
                 ? `shelf-${currentView.sub ?? 'albums'}`
@@ -474,6 +537,9 @@ export function MobileShell() {
                   ? `${currentView.tab}-${currentView.id}`
                   : currentView.tab
             }
+            onReset={() => switchRootTab('desk')}
+          >
+          <div
             className="pd-view-enter"
           >
             {currentView.tab === 'desk' && (
@@ -485,7 +551,7 @@ export function MobileShell() {
                   pushView({ tab: 'album_catalog', provider, id, localAlbumId })
                 }
                 onOpenCert={setCertTarget}
-                onOpenSettings={() => setSettingsOpen(true)}
+                onOpenSettings={openSettings}
               />
             )}
             {currentView.tab === 'dig' && (
@@ -524,6 +590,7 @@ export function MobileShell() {
                 onOpenCert={setCertTarget}
               />
             )}
+            {currentView.tab === 'settings' && <MobileSettingsPage onClose={goBack} />}
             {currentView.tab === 'album_local' && (
               <MobileAlbumView
                 mode="local"
@@ -575,20 +642,21 @@ export function MobileShell() {
               />
             )}
           </div>
+          </MobileViewErrorBoundary>
         </div>
       </main>
 
       <MiniPlayerBar compact />
       <ToastHost mobile />
 
-      {/* P1A Full-Width Android 16 / M3E Bottom Navigation Bar */}
+      {/* P1A Full-Width Android 16 / M3E Bottom Navigation Bar (top hairline only, zero outer box border) */}
       <nav
         aria-label="Primary navigation"
         style={{
           height: 'calc(var(--p1a-nav-h) + var(--p1a-safe-bottom))',
           paddingBottom: 'var(--p1a-safe-bottom)',
         }}
-        className="pd-glass fixed bottom-0 left-0 right-0 z-30 flex items-center border-x-0 border-b-0"
+        className="p1a-bottom-nav fixed bottom-0 left-0 right-0 z-30 flex items-center"
       >
         <div className="mx-auto flex h-full w-full max-w-lg items-center">
           {(
@@ -666,10 +734,9 @@ export function MobileShell() {
 
       <MobilePickSourceSheet job={activePickerJob} onClose={closeAnyPicker} />
       <MobileCertSheet cert={certTarget} onClose={() => setCertTarget(null)} />
-      <MobileSettingsSheet open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       <WhatsNewModal />
       <QuickTourOverlay />
-      <UpdateToastBanner mobile onViewUpdate={() => setSettingsOpen(true)} />
+      <UpdateToastBanner mobile onViewUpdate={openSettings} />
     </div>
   );
 }

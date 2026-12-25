@@ -61,7 +61,7 @@ Defined on `:root` (or `.p1a-shell`) alongside P1D tokens:
 ### 2.3 Locked Viewport Frame & Dynamic `<main>` Bottom Clearance
 - Root mobile shell MUST be `h-[100dvh] w-full overflow-hidden flex flex-col relative` — never scroll `html` or `body`.
 - All horizontal page padding uses `var(--p1a-gutter)` (`16px`).
-- Only `<main>` scrolls (`flex-1 min-h-0 overflow-y-auto overflow-x-hidden`), and its bottom padding dynamically clears floating chrome so the last row is never obscured:
+- Only `<main>` scrolls (`flex-1 min-h-0 overflow-y-auto overflow-x-hidden pd-scrollbar-none`), hiding native WebView scrollbars so they never appear or steal right-side margin on `360px` phones. Its bottom padding dynamically clears floating chrome so the last row is never obscured:
   - **Mini Player inactive:**
     `padding-bottom: calc(var(--p1a-nav-h) + var(--p1a-safe-bottom) + 16px);`
   - **Mini Player active:**
@@ -77,9 +77,11 @@ Defined on `:root` (or `.p1a-shell`) alongside P1D tokens:
   - Bottom sheet action items: `48px` (`min-h-[48px]`).
   - Inline action buttons inside rows: `44×44px` hit box (visual icon `20px`–`22px`).
 - **Adjacent Target Separation:** Maintain at least `8px` (`gap-2`) between adjacent tappable controls so thumb taps never misfire.
-- **Concentric Card Nesting:** Mobile cards compose from `src/ui/Card` using Tailwind padding classes (never inline `padding` overrides):
-  - Standard album grid card (`radius="lg"` / `16px`, `padding="none" className="p-2"` / `8px` padding) nests `--r-sm` (`8px`) album cover art (`8 + 8 = 16px`).
-  - Section/grouped card (`radius="xl"` / `20px`, `padding="sm"` / `12px` padding) nests `--r-sm` (`8px`) inner rows (`8 + 12 = 20px`).
+- **Container-Free Mobile Grids & Rows (P1A Canvas-First Layout):**
+  - Album grids, Artist grids, Track rows, Wanted/Mastering rows, and Download rows render **directly on `--pd-surface-0`** without heavy outer `Card` boxes or borders, freeing up horizontal breathing room on `360px` phones.
+  - Grid items pair borderless `CoverImage` (`radius="md"` for albums, `radius="pill"` for circular artists) with crisp typography directly beneath.
+  - List rows use subtle horizontal hairline dividers (`divide-y divide-[var(--pd-hairline)]`) and calm tonal secondary/icon-only row actions (reserving solid `--pd-accent` strictly for primary CTAs).
+  - Reserve `Card` (`radius="xl"`, `surface="surface-1"`) for grouped Settings sections, alert/status banners, and elevated hero surfaces (Highlights cards).
 
 ---
 
@@ -93,13 +95,13 @@ Defined on `:root` (or `.p1a-shell`) alongside P1D tokens:
   - **Pushed Detail Views (Album / Artist):** `44×44px` Back `IconButton` (`arrow_back`) + truncated title in `Cabinet Grotesk` `20px`–`22px` (`700`).
 - **Right Slot:**
   - **Warning-Only PC Status Pill:** **Hidden** when the paired PC is healthy and online. Appears **only** when `pcStatus !== 'online'` (e.g., `PC Offline` in `--pd-warn` / `--pd-err` 12% tinted pill with optional queued count) and taps through to connection status / retry.
-  - **Single Settings Button:** One `44×44px` `IconButton` (`settings`, `22px` icon, `variant="ghost"` or subtle tonal pill) opening `MobileSettingsSheet`. Never duplicate Settings inside the bottom bar.
+  - **Single Settings Button:** One `44×44px` `IconButton` (`settings`, `22px` icon, `variant="ghost"`) pushing a real **full-page Settings view** (`< Back` + `"Settings"` top bar inside `MobileShell`, with generous scrolling and clean sections — never a cramped modal sheet). Hidden while already on Settings, and never duplicated inside the bottom bar.
 
 ---
 
 ## 5. Android 16 / M3E Bottom Navigation Bar
 
-- **Container:** Full-width fixed/docked bottom bar (`height: calc(var(--p1a-nav-h) + var(--p1a-safe-bottom))`, `padding-bottom: var(--p1a-safe-bottom)`), styled with `.pd-glass` frosted chrome (`border-top: 1px solid var(--pd-glass-border)`, `border-left/right/bottom: none`).
+- **Container:** Full-width fixed/docked bottom bar (`height: calc(var(--p1a-nav-h) + var(--p1a-safe-bottom))`, `padding-bottom: var(--p1a-safe-bottom)`), styled with `.p1a-bottom-nav` frosted chrome featuring a **top hairline ONLY** (`border: none; border-top: 1px solid var(--pd-hairline); box-shadow: none`) — zero side/bottom box borders.
 - **4 Locked Destinations:**
   1. `Home` (`home`)
   2. `Search` (`search`)
@@ -144,10 +146,11 @@ Defined on `:root` (or `.p1a-shell`) alongside P1D tokens:
 ## 7. Opaque Bottom Sheets (`MobileSheet`) & `more_vert` Action Overflow
 
 ### 7.1 `MobileSheet` Surface & Geometry
-- **Opaque Surface:** `MobileSheet` MUST use **opaque `var(--pd-surface-2)`** — NOT `.pd-glass` translucency — so scrolling lists, settings toggles, and mastering certificates stay razor-sharp at 60fps on Android WebView.
+- **Viewport Portal:** `MobileSheet` portals to `document.body` via `createPortal` so ancestor view-transition transforms (`.pd-view-enter`) or `<main overflow-x-hidden>` never clip or trap bottom sheets.
+- **Opaque Surface:** `MobileSheet` MUST use **opaque `var(--pd-surface-2)`** — NOT `.pd-glass` translucency — so scrolling lists, playlist imports, and mastering certificates stay razor-sharp at 60fps on Android WebView.
 - **Shape:** `border-top-left-radius: 28px; border-top-right-radius: 28px;` with `border-top: 1px solid var(--pd-hairline-strong)` and a dimmed backdrop (`rgba(0, 0, 0, 0.62)` + `backdrop-blur-xs`).
 - **Header:** Centered `36×4px` rounded drag handle (`var(--pd-ink-3)` at 40% opacity), title in `Cabinet Grotesk` `18px` (`600`), optional subtitle, and `44×44px` Close `IconButton`.
-- **Safe Bottom:** Inner scroll container applies `padding-bottom: calc(var(--p1a-safe-bottom) + 16px)`.
+- **Safe Bottom & Hidden Scrollbars:** Inner scroll container applies `.pd-scrollbar-none`, `overscroll-contain`, and `padding-bottom: calc(var(--p1a-safe-bottom) + 20px)`.
 - **Max Height:** `max-h-[88dvh]` so the top scrim always remains visible as a visual dismiss affordance.
 
 ### 7.2 Full-Sheet Pull-to-Dismiss
@@ -169,7 +172,10 @@ Defined on `:root` (or `.p1a-shell`) alongside P1D tokens:
 ## 8. P1A Screen Parity (`v2.1.0`)
 
 1. **Home (`MobileDeskTab` -> Home):**
-   - Full P1D parity: **Crate Highlights** horizontal snap rail (`--r-xl: 20px` hero cards with `16px` padding), **Recommended For You** horizontal album rail, **Recently Added** 2-column concentric album grid, and **Finish These Records** horizontal rail.
+   - Full P1D parity with exact `16px` left alignment across `Home`, Highlights, Recommended For You, and Finish These Records (`-mx-4 px-4 scroll-pl-4 scroll-pr-4 pd-scrollbar-none` on horizontal rails).
+   - **Crate Highlights** snap rail (`--r-xl: 20px` hero cards with `16px` padding): large cover artwork (`160×160px`) intentionally bled/cropped off the bottom-right corner behind a smooth directional gradient scrim so text never collides with art.
+   - **Recommended For You** & **New Drops** peeking horizontal rails: borderless `144px`-wide album cards so a 3rd card clearly peeks from the right edge on `360px` phones, paired with a compact floating icon-only grab action (`36px`–`40px` visual pill inside a `44×44px` tap zone).
+   - **Recently Added** borderless 2-column album grid & **Finish These Records** hairline-divided rows.
    - Zero legacy "Desk" naming or dense monospace telemetry headers.
 2. **Unified Artist Detail (`v2.0.3` Parity):**
    - Matches desktop `v2.0.3` unified artist discographies: merges local + catalog releases under `Albums`, `Singles & EPs`, and `Appears On` tabs, with Follow/Unfollow (`favorite` `FILL` morph), tappable cover `ArtworkLightbox`, and 1-tap `Grab Missing` / `Complete`.

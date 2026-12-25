@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { IconButton, usePresence } from '../ui';
 
 export function MobileSheet({
@@ -100,7 +101,7 @@ export function MobileSheet({
 
   const backdropAlpha = Math.max(0.14, 0.62 * (1 - Math.max(0, dragY) / 420));
 
-  return (
+  const sheet = (
     <div
       role="dialog"
       aria-modal="true"
@@ -173,12 +174,15 @@ export function MobileSheet({
         </div>
         <div
           ref={bodyScrollRef}
-          style={{ paddingBottom: 'calc(var(--p1a-safe-bottom, 0px) + 16px)' }}
-          className="min-h-0 flex-1 overflow-y-auto px-4 pt-4"
+          style={{ paddingBottom: 'calc(var(--p1a-safe-bottom, 0px) + 20px)' }}
+          className="pd-scrollbar-none min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-4 pt-4"
         >
           {children}
         </div>
       </div>
     </div>
   );
+
+  if (typeof document === 'undefined') return sheet;
+  return createPortal(sheet, document.body);
 }

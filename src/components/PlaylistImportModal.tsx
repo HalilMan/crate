@@ -3,6 +3,7 @@ import { useMutation } from '@tanstack/react-query';
 import { api } from '../api/client';
 import type { PlaylistImportResponse } from '../api/types';
 import { useEnqueueDownloads } from '../state/downloadsUi';
+import { useUiPrefsStore } from '../state/uiPrefs';
 import { Badge, Button, Card, CoverImage, Input, Modal } from '../ui';
 
 export function PlaylistImportModal({
@@ -15,6 +16,7 @@ export function PlaylistImportModal({
   const [url, setUrl] = useState('');
   const [result, setResult] = useState<PlaylistImportResponse | null>(null);
   const enqueueMut = useEnqueueDownloads();
+  const studioTelemetry = useUiPrefsStore((s) => s.studioTelemetry);
 
   const importMut = useMutation({
     mutationFn: (playlistUrl: string) => api.importPlaylist(playlistUrl),
@@ -129,7 +131,7 @@ export function PlaylistImportModal({
             <Card radius="lg" padding="none" surface="surface-2" className="overflow-hidden">
               <div className="divide-y divide-[var(--pd-hairline)]">
                 {result.tracks.map((tr) => (
-                  <div key={tr.index} className="flex items-center gap-3 px-4 py-2.5">
+                  <div key={tr.index} className="flex min-w-0 items-center gap-3 px-3 py-2.5 sm:px-4">
                     <span className="pd-caption pd-tabular w-6 shrink-0 text-right text-[var(--pd-ink-3)]">
                       {tr.index}
                     </span>
@@ -144,7 +146,7 @@ export function PlaylistImportModal({
                     </div>
                     {tr.local_track_id ? (
                       <Badge tone="ok" icon="check_circle">
-                        {tr.local_codec?.toUpperCase() || 'Owned'}
+                        {studioTelemetry ? tr.local_codec?.toUpperCase() || 'Owned' : 'Owned'}
                       </Badge>
                     ) : (
                       <Badge tone="accent">Missing</Badge>

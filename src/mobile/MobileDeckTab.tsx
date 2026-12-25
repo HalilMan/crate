@@ -66,6 +66,25 @@ function formatJobStatus(status: DownloadJob['status'], pct: number): string {
   }
 }
 
+function formatCalmJobError(
+  msg: string,
+  peer: string | null | undefined,
+  studioTelemetry: boolean,
+): string {
+  if (studioTelemetry) return msg;
+  if (/peer\s+\S+\s+stalled/i.test(msg)) {
+    return 'Peer stalled, switching peer';
+  }
+  if (peer && peer.trim().length > 0) {
+    const escaped = peer.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const cleaned = msg
+      .replace(new RegExp(`\\bpeer\\s+${escaped}\\b`, 'gi'), 'Peer')
+      .replace(new RegExp(`\\b${escaped}\\b`, 'gi'), 'peer');
+    if (cleaned !== msg) return cleaned;
+  }
+  return msg;
+}
+
 function SwipeableDeckRow({
   rightLabel,
   onSwipeRight,
@@ -456,14 +475,15 @@ export function MobileDeckTab({
       });
     };
 
-    // Single primary inline action per P1A §7.3
+    // Single calm tonal inline action per P1A §7.3 (never bright pink primary pill on every row)
     let primaryAction: ReactNode;
     if (j.status === 'needs_review') {
       primaryAction = (
         <Button
-          variant="primary"
-          size="lg"
+          variant="secondary"
+          size="sm"
           icon="check_circle"
+          className="min-h-[40px]"
           onClick={() => approveMut.mutate(j.id)}
         >
           Approve
@@ -471,21 +491,27 @@ export function MobileDeckTab({
       );
     } else if (j.status === 'awaiting_selection') {
       primaryAction = (
-        <Button variant="primary" size="lg" icon="tune" onClick={() => onOpenPicker(j)}>
+        <Button
+          variant="secondary"
+          size="sm"
+          icon="tune"
+          className="min-h-[40px]"
+          onClick={() => onOpenPicker(j)}
+        >
           Pick
         </Button>
       );
     } else if (j.status === 'failed') {
       primaryAction = (
-        <Button
-          variant="primary"
-          size="lg"
+        <IconButton
           icon="refresh"
-          loading={retryMut.isPending}
+          size="lg"
+          variant="secondary"
+          pill
+          disabled={retryMut.isPending}
           onClick={() => retryMut.mutate(j.id)}
-        >
-          Retry
-        </Button>
+          label={`Retry ${j.target_track}`}
+        />
       );
     } else if (j.status === 'completed' && report) {
       primaryAction = (
@@ -519,6 +545,10 @@ export function MobileDeckTab({
       );
     }
 
+    const displayError = j.error_msg
+      ? formatCalmJobError(j.error_msg, j.chosen_peer, studioTelemetry)
+      : null;
+
     return (
       <SwipeableDeckRow
         key={j.id}
@@ -533,8 +563,8 @@ export function MobileDeckTab({
         leftLabel="Remove"
         onSwipeLeft={() => cancelMut.mutate(j.id)}
       >
-        <Card radius="lg" padding="sm" className="space-y-2.5">
-          <div className="flex items-center gap-3">
+        <div className="space-y-1.5 bg-[var(--pd-surface-0)] py-2.5">
+          <div className="flex items-center gap-2.5">
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
                 <p className="pd-body-md truncate font-medium text-[var(--pd-ink-1)]">
@@ -567,7 +597,7 @@ export function MobileDeckTab({
               )}
             </div>
 
-            <div className="flex shrink-0 items-center gap-1">
+            <div className="flex shrink-0 items-center gap-0.5">
               {primaryAction}
               <IconButton
                 icon="more_vert"
@@ -582,7 +612,7 @@ export function MobileDeckTab({
 
           {j.status === 'downloading' && (
             <div className="flex items-center gap-2">
-              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--pd-surface-3)]">
+              <div className="h-1 flex-1 overflow-hidden rounded-full bg-[var(--pd-surface-3)]">
                 <div
                   className="h-full rounded-full bg-[var(--pd-accent)] transition-[width] duration-200"
                   style={{ width: `${Math.max(4, pct)}%` }}
@@ -596,10 +626,10 @@ export function MobileDeckTab({
             </div>
           )}
 
-          {j.error_msg && (
-            <p className="pd-caption line-clamp-2 text-[var(--pd-warn)]">{j.error_msg}</p>
+          {displayError && (
+            <p className="pd-caption line-clamp-2 text-[var(--pd-warn)]">{displayError}</p>
           )}
-        </Card>
+        </div>
       </SwipeableDeckRow>
     );
   };
@@ -669,28 +699,28 @@ export function MobileDeckTab({
         </Card>
       )}
 
-      {/* Clean 2-Row Toolbar (44px controls, no 1L/2L toggle) */}
-      <div className="space-y-3">
+      {/* Clean 2-Row Toolbar (fits 328px cleanly with zero right-edge cutoff) */}
+      <div className="space-y-2.5">
         <Segmented<DeckFilter>
           size="lg"
           fullWidth
           value={filter}
           onChange={setFilter}
           options={[
-            { value: 'active', label: 'Active', badge: counts.active },
-            { value: 'action', label: 'Action', badge: counts.action },
-            { value: 'done', label: 'Done', badge: counts.done },
-            { value: 'all', label: 'All', badge: counts.all },
+            { value: 'active', label: 'Active', badge: counts.active > 0 ? counts.active : undefined },
+            { value: 'action', label: 'Action', badge: counts.action > 0 ? counts.action : undefined },
+            { value: 'done', label: 'Done', badge: counts.done > 0 ? counts.done : undefined },
+            { value: 'all', label: 'All', badge: counts.all > 0 ? counts.all : undefined },
           ]}
         />
 
-        <div className="flex items-center gap-2">
+        <div className="flex w-full min-w-0 items-center gap-2">
           <SearchInput
             size="lg"
             value={search}
             onValueChange={setSearch}
             placeholder="Filter track or peer…"
-            className="min-w-0 flex-1"
+            wrapperClassName="min-w-0 flex-1"
           />
           <IconButton
             icon="layers"
@@ -699,6 +729,7 @@ export function MobileDeckTab({
             active={groupByAlbum}
             onClick={() => setGroupByAlbum((v) => !v)}
             label="Group by album"
+            className="shrink-0"
           />
           {hasBulkActions && (
             <IconButton
@@ -707,6 +738,7 @@ export function MobileDeckTab({
               variant="secondary"
               onClick={openBulkMenu}
               label="Queue actions"
+              className="shrink-0"
             />
           )}
         </div>
@@ -833,7 +865,7 @@ export function MobileDeckTab({
                   className={`grid ${isCollapsed ? 'grid-rows-[0fr]' : 'grid-rows-[1fr]'}`}
                 >
                   <div className="overflow-hidden">
-                    <div className="space-y-2 p-2">{grp.items.map(renderJobCard)}</div>
+                    <div className="divide-y divide-[var(--pd-hairline)] px-3">{grp.items.map(renderJobCard)}</div>
                   </div>
                 </div>
               </Card>
@@ -841,7 +873,7 @@ export function MobileDeckTab({
           })}
         </div>
       ) : (
-        <div className="space-y-2.5">{filtered.map(renderJobCard)}</div>
+        <div className="divide-y divide-[var(--pd-hairline)]">{filtered.map(renderJobCard)}</div>
       )}
 
       <MobileActionSheet

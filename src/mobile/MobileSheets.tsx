@@ -195,15 +195,15 @@ function PickSourceBody({ job, onClose }: { job: DownloadJob; onClose: () => voi
             setRefreshNonce((n) => n + 1);
           }
         }}
-        className="flex items-center gap-2"
+        className="flex w-full min-w-0 items-center gap-2"
       >
         <SearchInput
           size="lg"
           value={input}
           onValueChange={setInput}
-          className="min-w-0 flex-1"
+          wrapperClassName="min-w-0 flex-1"
         />
-        <Button type="submit" variant="primary" size="lg">
+        <Button type="submit" variant="primary" size="lg" className="shrink-0">
           Search
         </Button>
       </form>
@@ -364,11 +364,9 @@ export function MobileCertSheet({
   );
 }
 
-export function MobileSettingsSheet({
-  open,
+export function MobileSettingsPage({
   onClose,
 }: {
-  open: boolean;
   onClose: () => void;
 }) {
   const qc = useQueryClient();
@@ -397,7 +395,7 @@ export function MobileSettingsSheet({
   const { data: slskd } = useQuery({
     queryKey: ['slskd'],
     queryFn: api.getSlskdStatus,
-    enabled: open && isOnline,
+    enabled: isOnline,
   });
 
   const pauseMut = useMutation({
@@ -410,293 +408,292 @@ export function MobileSettingsSheet({
     onSuccess: () => qc.invalidateQueries({ queryKey: ['library'] }),
   });
 
-  const headerSubtitle = repairing
-    ? 'Scan QR or enter Caddy URL'
-    : serverBaseUrl || (isOnline ? 'Local connection' : 'Not paired');
+  if (repairing) {
+    return (
+      <div className="space-y-4 pb-4">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h2 className="pd-heading-sm text-[var(--pd-ink-1)]">Update Pairing</h2>
+            <p className="pd-caption text-[var(--pd-ink-2)]">Scan QR or enter Caddy URL</p>
+          </div>
+          <Button variant="ghost" size="md" onClick={() => setRepairing(false)}>
+            Cancel
+          </Button>
+        </div>
+        <PairingScreen isModal onCancel={() => setRepairing(false)} />
+      </div>
+    );
+  }
 
   return (
-    <MobileSheet
-      open={open}
-      onClose={() => {
-        setRepairing(false);
-        onClose();
-      }}
-      title={repairing ? 'Update Pairing' : 'Settings'}
-      subtitle={headerSubtitle}
-    >
-      {repairing ? (
-        <PairingScreen isModal onCancel={() => setRepairing(false)} />
-      ) : (
-        <div className="space-y-4">
-          <Card surface="surface-1" radius="xl" padding="md" className="space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <Badge tone={isOnline ? 'ok' : 'warn'} icon={isOnline ? 'wifi' : 'cloud_off'}>
-                {isOnline ? 'PC Connected' : 'PC Offline'}
-              </Badge>
-              <Button variant="secondary" size="lg" onClick={() => void checkHealth()}>
-                Ping
-              </Button>
-            </div>
-            <p className="pd-caption selectable truncate text-[var(--pd-ink-2)]">
-              {serverBaseUrl || (isOnline ? 'Connected via local origin' : 'No Caddy URL saved')}
-            </p>
-            <div className="grid grid-cols-2 gap-2">
-              <Button
-                variant="primary"
-                size="lg"
-                icon="qr_code_scanner"
-                fullWidth
-                onClick={() => setRepairing(true)}
-              >
-                Re-Pair
-              </Button>
-              <Button
-                variant="danger"
-                size="lg"
-                icon="link_off"
-                fullWidth
-                onClick={() => {
-                  hapticMedium();
-                  void clearConnection();
-                  onClose();
-                }}
-              >
-                Disconnect
-              </Button>
-            </div>
-          </Card>
-
-          {isOnline && (
-            <Card surface="surface-1" radius="xl" padding="md" className="space-y-2.5">
-              <p className="pd-caption font-semibold text-[var(--pd-ink-2)]">Desktop Controls</p>
-              <div className="grid grid-cols-2 gap-2">
-                <Button
-                  variant="secondary"
-                  size="lg"
-                  icon={slskd?.paused_by_user ? 'play_arrow' : 'pause'}
-                  fullWidth
-                  onClick={() => pauseMut.mutate()}
-                >
-                  {slskd?.paused_by_user ? 'Resume' : 'Pause'}
-                </Button>
-                <Button
-                  variant="secondary"
-                  size="lg"
-                  icon="refresh"
-                  fullWidth
-                  onClick={() => scanMut.mutate()}
-                >
-                  Scan Disk
-                </Button>
-              </div>
-            </Card>
-          )}
-
-          <Card surface="surface-1" radius="xl" padding="md" className="space-y-4">
-            <div className="space-y-2">
-              <span className="pd-body-sm font-semibold text-[var(--pd-ink-1)]">Surface Theme</span>
-              <div className="grid grid-cols-2 gap-2">
-                {SURFACE_THEMES.map((t) => {
-                  const active = theme === t.id;
-                  return (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => setTheme(t.id)}
-                      style={{
-                        borderRadius: 'var(--r-md)',
-                        border: active
-                          ? '1px solid var(--pd-accent)'
-                          : '1px solid var(--pd-hairline)',
-                        backgroundColor: active ? 'var(--pd-accent-soft)' : 'var(--pd-surface-2)',
-                      }}
-                      className="pd-press flex min-h-[44px] items-center justify-between gap-2 px-3 text-left"
-                    >
-                      <span className="flex min-w-0 items-center gap-2">
-                        <span
-                          className="h-4 w-4 shrink-0 rounded-[4px] border border-black/20"
-                          style={{ backgroundColor: t.canvas }}
-                        />
-                        <span className="pd-body-sm truncate font-medium text-[var(--pd-ink-1)]">
-                          {t.label}
-                        </span>
-                      </span>
-                      <span
-                        className="h-2.5 w-2.5 shrink-0 rounded-full"
-                        style={{ backgroundColor: t.accent }}
-                      />
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="pd-body-sm font-semibold text-[var(--pd-ink-1)]">
-                  Dynamic Color
-                </span>
-                <span className="pd-caption text-[var(--pd-ink-3)]">From artwork</span>
-              </div>
-              <Segmented<PdDynamicColorMode>
-                size="lg"
-                fullWidth
-                value={dynamicColorMode}
-                onChange={setDynamicColorMode}
-                options={[
-                  { value: 'off', label: 'Off' },
-                  { value: 'accent', label: 'Accent' },
-                  { value: 'full-tint', label: 'Full Tint' },
-                ]}
-              />
-            </div>
-
-            <div className="space-y-2">
-              <span className="pd-body-sm font-semibold text-[var(--pd-ink-1)]">
-                Accent Swatch
-              </span>
-              <div className="grid grid-cols-6 gap-2">
-                {CURATED_ACCENT_SWATCHES.map((sw) => {
-                  const selected = accentSwatch === sw.id;
-                  return (
-                    <button
-                      key={sw.id}
-                      type="button"
-                      aria-label={sw.label}
-                      aria-pressed={selected}
-                      onClick={() => setAccentSwatch(sw.id)}
-                      className="pd-press flex h-11 w-full items-center justify-center rounded-full"
-                    >
-                      <span
-                        style={{
-                          backgroundColor: sw.hex,
-                          boxShadow: selected
-                            ? `0 0 0 2px var(--pd-surface-1), 0 0 0 4px ${sw.hex}`
-                            : undefined,
-                        }}
-                        className="flex h-8 w-8 items-center justify-center rounded-full transition-transform"
-                      >
-                        {selected && (
-                          <Icon name="check" size={16} className="text-white" />
-                        )}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="-mx-2 divide-y divide-[var(--pd-hairline)]">
-              <ToggleRow
-                title="Studio Telemetry"
-                description="Show inline bit depth, kHz, and transfer speeds"
-                icon="monitoring"
-                checked={studioTelemetry}
-                onChange={setStudioTelemetry}
-              />
-              <ToggleRow
-                title="Reduce Motion"
-                description="Collapse spring animations to quick fades"
-                icon="animation"
-                checked={reduceMotion}
-                onChange={setReduceMotion}
-              />
-            </div>
-
-            <div
-              style={{ borderTop: '1px solid var(--pd-hairline)' }}
-              className="pd-caption pd-tabular flex items-center justify-between pt-3 text-[var(--pd-ink-2)]"
-            >
-              <span>Offline Queue</span>
-              <span className="inline-flex items-center gap-1 text-[var(--pd-ink-1)]">
-                <Icon name="check" size={16} className="text-[var(--pd-ok)]" />
-                {offlineCount} waiting
-              </span>
-            </div>
-          </Card>
-
-          <Card surface="surface-1" radius="xl" padding="md" className="space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <p className="pd-body-sm font-semibold text-[var(--pd-ink-1)]">
-                  Crate Android{' '}
-                  <span className="pd-tabular text-[var(--pd-accent)]">v{APP_VERSION}</span>
-                </p>
-                <p className="pd-caption text-[var(--pd-ink-2)]">
-                  {androidUpdate
-                    ? `v${androidUpdate.version} available on GitHub`
-                    : androidError
-                      ? androidError
-                      : 'Up to date'}
-                </p>
-              </div>
-              <Button
-                variant="secondary"
-                size="lg"
-                icon="refresh"
-                loading={androidChecking}
-                onClick={() => void checkAndroid(true)}
-              >
-                Check
-              </Button>
-            </div>
-
-            <div style={{ borderTop: '1px solid var(--pd-hairline)' }} className="-mx-2 pt-1">
-              <ToggleRow
-                title="Auto-check updates on launch"
-                icon="system_update"
-                checked={autoCheckUpdates}
-                onChange={setAutoCheckUpdates}
-              />
-            </div>
-
-            {androidUpdate && (
-              <a
-                href={androidUpdate.apkUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                style={{
-                  height: 'var(--pd-h-lg)',
-                  borderRadius: 'var(--r-pill)',
-                  backgroundColor: 'var(--pd-accent)',
-                  color: 'var(--pd-accent-ink)',
-                }}
-                className="pd-press pd-body-sm flex w-full items-center justify-center gap-1.5 font-medium"
-              >
-                <Icon name="download" size={20} /> Download &amp; Install v{androidUpdate.version}
-              </a>
-            )}
-
-            <div
-              style={{ borderTop: '1px solid var(--pd-hairline)' }}
-              className="grid grid-cols-2 gap-2 pt-2.5"
-            >
-              <Button
-                variant="secondary"
-                size="lg"
-                fullWidth
-                onClick={() => {
-                  onClose();
-                  startTour(0);
-                }}
-              >
-                Quick Tour
-              </Button>
-              <Button
-                variant="secondary"
-                size="lg"
-                fullWidth
-                onClick={() => {
-                  onClose();
-                  openWhatsNew();
-                }}
-              >
-                What&apos;s New
-              </Button>
-            </div>
-          </Card>
+    <div className="space-y-5 pb-4">
+      <Card surface="surface-1" radius="xl" padding="md" className="space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <Badge tone={isOnline ? 'ok' : 'warn'} icon={isOnline ? 'wifi' : 'cloud_off'}>
+            {isOnline ? 'PC Connected' : 'PC Offline'}
+          </Badge>
+          <Button variant="secondary" size="lg" onClick={() => void checkHealth()}>
+            Ping
+          </Button>
         </div>
+        <p className="pd-caption selectable truncate text-[var(--pd-ink-2)]">
+          {serverBaseUrl || (isOnline ? 'Connected via local origin' : 'No Caddy URL saved')}
+        </p>
+        <div className="grid grid-cols-2 gap-2">
+          <Button
+            variant="primary"
+            size="lg"
+            icon="qr_code_scanner"
+            fullWidth
+            onClick={() => setRepairing(true)}
+          >
+            Re-Pair
+          </Button>
+          <Button
+            variant="danger"
+            size="lg"
+            icon="link_off"
+            fullWidth
+            onClick={() => {
+              hapticMedium();
+              void clearConnection();
+              onClose();
+            }}
+          >
+            Disconnect
+          </Button>
+        </div>
+      </Card>
+
+      {isOnline && (
+        <Card surface="surface-1" radius="xl" padding="md" className="space-y-2.5">
+          <p className="pd-caption font-semibold text-[var(--pd-ink-2)]">Desktop Controls</p>
+          <div className="grid grid-cols-2 gap-2">
+            <Button
+              variant="secondary"
+              size="lg"
+              icon={slskd?.paused_by_user ? 'play_arrow' : 'pause'}
+              fullWidth
+              onClick={() => pauseMut.mutate()}
+            >
+              {slskd?.paused_by_user ? 'Resume' : 'Pause'}
+            </Button>
+            <Button
+              variant="secondary"
+              size="lg"
+              icon="refresh"
+              fullWidth
+              onClick={() => scanMut.mutate()}
+            >
+              Scan Disk
+            </Button>
+          </div>
+        </Card>
       )}
-    </MobileSheet>
+
+      <Card surface="surface-1" radius="xl" padding="md" className="space-y-4">
+        <div className="space-y-2">
+          <span className="pd-body-sm font-semibold text-[var(--pd-ink-1)]">Surface Theme</span>
+          <div className="grid grid-cols-2 gap-2">
+            {SURFACE_THEMES.map((t) => {
+              const active = theme === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setTheme(t.id)}
+                  style={{
+                    borderRadius: 'var(--r-md)',
+                    border: active
+                      ? '1px solid var(--pd-accent)'
+                      : '1px solid var(--pd-hairline)',
+                    backgroundColor: active ? 'var(--pd-accent-soft)' : 'var(--pd-surface-2)',
+                  }}
+                  className="pd-press flex min-h-[44px] items-center justify-between gap-2 px-3 text-left"
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span
+                      className="h-4 w-4 shrink-0 rounded-[4px] border border-black/20"
+                      style={{ backgroundColor: t.canvas }}
+                    />
+                    <span className="pd-body-sm truncate font-medium text-[var(--pd-ink-1)]">
+                      {t.label}
+                    </span>
+                  </span>
+                  <span
+                    className="h-2.5 w-2.5 shrink-0 rounded-full"
+                    style={{ backgroundColor: t.accent }}
+                  />
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="pd-body-sm font-semibold text-[var(--pd-ink-1)]">
+              Dynamic Color
+            </span>
+            <span className="pd-caption text-[var(--pd-ink-3)]">From artwork</span>
+          </div>
+          <Segmented<PdDynamicColorMode>
+            size="lg"
+            fullWidth
+            value={dynamicColorMode}
+            onChange={setDynamicColorMode}
+            options={[
+              { value: 'off', label: 'Off' },
+              { value: 'accent', label: 'Accent' },
+              { value: 'full-tint', label: 'Full Tint' },
+            ]}
+          />
+        </div>
+
+        <div className="space-y-2">
+          <span className="pd-body-sm font-semibold text-[var(--pd-ink-1)]">
+            Accent Swatch
+          </span>
+          <div className="grid grid-cols-6 gap-2">
+            {CURATED_ACCENT_SWATCHES.map((sw) => {
+              const selected = accentSwatch === sw.id;
+              return (
+                <button
+                  key={sw.id}
+                  type="button"
+                  aria-label={sw.label}
+                  aria-pressed={selected}
+                  onClick={() => setAccentSwatch(sw.id)}
+                  className="pd-press flex h-11 w-full items-center justify-center rounded-full"
+                >
+                  <span
+                    style={{
+                      backgroundColor: sw.hex,
+                      boxShadow: selected
+                        ? `0 0 0 2px var(--pd-surface-1), 0 0 0 4px ${sw.hex}`
+                        : undefined,
+                    }}
+                    className="flex h-8 w-8 items-center justify-center rounded-full transition-transform"
+                  >
+                    {selected && (
+                      <Icon name="check" size={16} className="text-white" />
+                    )}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="-mx-2 divide-y divide-[var(--pd-hairline)]">
+          <ToggleRow
+            title="Studio Telemetry"
+            description="Show inline bit depth, kHz, and transfer speeds"
+            icon="monitoring"
+            checked={studioTelemetry}
+            onChange={setStudioTelemetry}
+          />
+          <ToggleRow
+            title="Reduce Motion"
+            description="Collapse spring animations to quick fades"
+            icon="animation"
+            checked={reduceMotion}
+            onChange={setReduceMotion}
+          />
+        </div>
+
+        <div
+          style={{ borderTop: '1px solid var(--pd-hairline)' }}
+          className="pd-caption pd-tabular flex items-center justify-between pt-3 text-[var(--pd-ink-2)]"
+        >
+          <span>Offline Queue</span>
+          <span className="inline-flex items-center gap-1 text-[var(--pd-ink-1)]">
+            <Icon name="check" size={16} className="text-[var(--pd-ok)]" />
+            {offlineCount} waiting
+          </span>
+        </div>
+      </Card>
+
+      <Card surface="surface-1" radius="xl" padding="md" className="space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="pd-body-sm font-semibold text-[var(--pd-ink-1)]">
+              Crate Android{' '}
+              <span className="pd-tabular text-[var(--pd-accent)]">v{APP_VERSION}</span>
+            </p>
+            <p className="pd-caption text-[var(--pd-ink-2)]">
+              {androidUpdate
+                ? `v${androidUpdate.version} available on GitHub`
+                : androidError
+                  ? androidError
+                  : 'Up to date'}
+            </p>
+          </div>
+          <Button
+            variant="secondary"
+            size="lg"
+            icon="refresh"
+            loading={androidChecking}
+            onClick={() => void checkAndroid(true)}
+          >
+            Check
+          </Button>
+        </div>
+
+        <div style={{ borderTop: '1px solid var(--pd-hairline)' }} className="-mx-2 pt-1">
+          <ToggleRow
+            title="Auto-check updates on launch"
+            icon="system_update"
+            checked={autoCheckUpdates}
+            onChange={setAutoCheckUpdates}
+          />
+        </div>
+
+        {androidUpdate && (
+          <a
+            href={androidUpdate.apkUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{
+              height: 'var(--pd-h-lg)',
+              borderRadius: 'var(--r-pill)',
+              backgroundColor: 'var(--pd-accent)',
+              color: 'var(--pd-accent-ink)',
+            }}
+            className="pd-press pd-body-sm flex w-full items-center justify-center gap-1.5 font-medium"
+          >
+            <Icon name="download" size={20} /> Download &amp; Install v{androidUpdate.version}
+          </a>
+        )}
+
+        <div
+          style={{ borderTop: '1px solid var(--pd-hairline)' }}
+          className="grid grid-cols-2 gap-2 pt-2.5"
+        >
+          <Button
+            variant="secondary"
+            size="lg"
+            fullWidth
+            onClick={() => {
+              onClose();
+              startTour(0);
+            }}
+          >
+            Quick Tour
+          </Button>
+          <Button
+            variant="secondary"
+            size="lg"
+            fullWidth
+            onClick={() => {
+              onClose();
+              openWhatsNew();
+            }}
+          >
+            What&apos;s New
+          </Button>
+        </div>
+      </Card>
+    </div>
   );
 }

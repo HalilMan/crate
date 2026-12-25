@@ -320,6 +320,29 @@ pre,
   box-shadow: var(--pd-glass-shadow);
 }
 
+/* Mobile P1A helpers: hidden scrollbars & top-hairline-only frosted bottom nav */
+.pd-scrollbar-none,
+.p1a-shell main {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+
+.pd-scrollbar-none::-webkit-scrollbar,
+.p1a-shell main::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+.p1a-bottom-nav {
+  background: color-mix(in srgb, var(--pd-surface-2) 82%, transparent);
+  backdrop-filter: blur(22px) saturate(165%);
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+  border: none;
+  border-top: 1px solid var(--pd-hairline);
+  box-shadow: none;
+}
+
 /* --------------------------------------------------------------------------
    5. Tactile Motion & Press States + Reduce Motion
    -------------------------------------------------------------------------- */

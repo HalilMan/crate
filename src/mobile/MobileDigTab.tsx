@@ -152,30 +152,28 @@ function MobilePlaylistImportSheet({
               )}
             </Card>
 
-            <Card radius="lg" padding="none" surface="surface-1" className="overflow-hidden">
-              <div className="divide-y divide-[var(--pd-hairline)]">
-                {result.tracks.map((tr) => (
-                  <div key={tr.index} className="flex min-h-[48px] items-center gap-3 px-3.5 py-2">
-                    <span className="pd-caption pd-tabular w-6 shrink-0 text-right text-[var(--pd-ink-3)]">
-                      {tr.index}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="pd-body-sm truncate font-medium text-[var(--pd-ink-1)]">
-                        {tr.title}
-                      </p>
-                      <p className="pd-caption truncate text-[var(--pd-ink-2)]">
-                        {tr.artist_name}
-                      </p>
-                    </div>
-                    {tr.local_track_id ? (
-                      <Badge tone="ok">Owned</Badge>
-                    ) : (
-                      <Badge tone="accent">Missing</Badge>
-                    )}
+            <div className="divide-y divide-[var(--pd-hairline)]">
+              {result.tracks.map((tr) => (
+                <div key={tr.index} className="flex min-h-[48px] items-center gap-3 py-2">
+                  <span className="pd-caption pd-tabular w-6 shrink-0 text-right text-[var(--pd-ink-3)]">
+                    {tr.index}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="pd-body-sm truncate font-medium text-[var(--pd-ink-1)]">
+                      {tr.title}
+                    </p>
+                    <p className="pd-caption truncate text-[var(--pd-ink-2)]">
+                      {tr.artist_name}
+                    </p>
                   </div>
-                ))}
-              </div>
-            </Card>
+                  {tr.local_track_id ? (
+                    <Badge tone="ok">Owned</Badge>
+                  ) : (
+                    <Badge tone="accent">Missing</Badge>
+                  )}
+                </div>
+              ))}
+            </div>
           </div>
         )}
       </div>
@@ -319,7 +317,7 @@ export function MobileDigTab({
   return (
     <div className="space-y-6">
       <form onSubmit={handleSearch} className="space-y-3">
-        <div className="flex items-center gap-2">
+        <div className="flex w-full min-w-0 items-center gap-2">
           <SearchInput
             size="lg"
             value={input}
@@ -332,9 +330,9 @@ export function MobileDigTab({
                 ? 'Direct Soulseek file query…'
                 : 'Artist, album, or track…'
             }
-            className="min-w-0 flex-1"
+            wrapperClassName="min-w-0 flex-1"
           />
-          <Button type="submit" variant="primary" size="lg">
+          <Button type="submit" variant="primary" size="lg" className="shrink-0">
             Go
           </Button>
         </div>
@@ -399,22 +397,22 @@ export function MobileDigTab({
           {data.artists.length > 0 && isOnline && (
             <section className="space-y-3">
               <h3 className="pd-heading-sm text-[var(--pd-ink-1)]">Artists</h3>
-              <div className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 pd-scrollbar-none">
+              <div className="pd-scrollbar-none -mx-4 flex scroll-pl-4 gap-4 overflow-x-auto px-4 pb-1">
                 {data.artists.map((ar) => (
                   <button
                     key={ar.id}
                     type="button"
                     onClick={() => onOpenCatalogArtist(ar.provider, ar.id)}
-                    className="pd-press flex w-24 shrink-0 flex-col items-center text-center"
+                    className="pd-press flex w-[116px] shrink-0 flex-col items-center text-center"
                   >
                     <CoverImage
                       src={ar.image_url}
                       alt={ar.name}
                       radius="pill"
                       fallbackIconName="person"
-                      className="h-20 w-20"
+                      className="h-[108px] w-[108px]"
                     />
-                    <p className="pd-caption mt-1.5 w-full truncate font-medium text-[var(--pd-ink-1)]">
+                    <p className="pd-body-sm mt-2 w-full truncate font-medium text-[var(--pd-ink-1)]">
                       {ar.name}
                     </p>
                   </button>
@@ -426,36 +424,34 @@ export function MobileDigTab({
           {data.albums.length > 0 && (
             <section className="space-y-3">
               <h3 className="pd-heading-sm text-[var(--pd-ink-1)]">Releases</h3>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-x-3 gap-y-4">
                 {data.albums.slice(0, 8).map((al) => (
-                  <Card
+                  <button
                     key={`${al.provider}-${al.id}`}
-                    radius="lg"
-                    padding="none"
-                    interactive
+                    type="button"
                     onClick={() => openAlbum(al)}
-                    className="p-2 text-left"
+                    className="pd-press min-w-0 text-left"
                   >
                     <CoverImage
                       src={al.cover_url}
                       alt={al.title}
-                      radius="sm"
+                      radius="md"
                       className="aspect-square w-full"
                     />
                     <p className="pd-body-sm mt-2 truncate font-medium text-[var(--pd-ink-1)]">
                       {al.title}
                     </p>
                     <p className="pd-caption truncate text-[var(--pd-ink-2)]">{al.artist_name}</p>
-                  </Card>
+                  </button>
                 ))}
               </div>
             </section>
           )}
 
           {data.tracks.length > 0 && (
-            <section className="space-y-3">
+            <section className="space-y-2">
               <h3 className="pd-heading-sm text-[var(--pd-ink-1)]">Tracks</h3>
-              <div className="space-y-2">
+              <div className="divide-y divide-[var(--pd-hairline)]">
                 {data.tracks.map((tr) => {
                   const job = isOnline
                     ? findJobForTrack(jobs, {
@@ -518,11 +514,9 @@ export function MobileDigTab({
                   };
 
                   return (
-                    <Card
+                    <div
                       key={`${tr.provider}-${tr.id}`}
-                      radius="lg"
-                      padding="none"
-                      className="flex min-h-[60px] items-center gap-2.5 p-2"
+                      className="flex min-h-[58px] items-center gap-2.5 py-2"
                     >
                       <button
                         type="button"
@@ -561,13 +555,18 @@ export function MobileDigTab({
                       </div>
 
                       {/* 1 primary inline action + 44x44 more_vert overflow */}
-                      <div className="flex shrink-0 items-center gap-1">
+                      <div className="flex shrink-0 items-center gap-0.5">
                         {tr.local_track_id && isOnline ? (
                           <Badge tone="ok" icon="check_circle">
                             Owned
                           </Badge>
                         ) : active && job ? (
-                          <Button variant="secondary" size="lg" onClick={() => onOpenPicker(job)}>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            className="min-h-[40px]"
+                            onClick={() => onOpenPicker(job)}
+                          >
                             {job.status === 'downloading'
                               ? `${Math.max(0, Math.min(100, Math.round(job.progress || 0)))}%`
                               : job.status === 'awaiting_selection'
@@ -593,7 +592,7 @@ export function MobileDigTab({
                           label={`More actions for ${tr.title}`}
                         />
                       </div>
-                    </Card>
+                    </div>
                   );
                 })}
               </div>
@@ -620,66 +619,69 @@ export function MobileDigTab({
               {studioTelemetry ? ` · ${peerSearchMut.data.swarm_ceiling_label}` : ''}
             </p>
           )}
-          {(peerSearchMut.data?.candidates ?? []).map((c, idx) => {
-            const fileName = c.filename.split(/[/\\]/).pop() ?? c.filename;
-            const speedLabel =
-              c.upload_speed_bps >= 1048576
-                ? `${(c.upload_speed_bps / 1048576).toFixed(1)} MB/s`
-                : `${Math.round(c.upload_speed_bps / 1024)} KB/s`;
+          <div className="divide-y divide-[var(--pd-hairline)]">
+            {(peerSearchMut.data?.candidates ?? []).map((c, idx) => {
+              const fileName = c.filename.split(/[/\\]/).pop() ?? c.filename;
+              const speedLabel =
+                c.upload_speed_bps >= 1048576
+                  ? `${(c.upload_speed_bps / 1048576).toFixed(1)} MB/s`
+                  : `${Math.round(c.upload_speed_bps / 1024)} KB/s`;
 
-            return (
-              <Card
-                key={`${c.username}-${c.filename}-${idx}`}
-                radius="lg"
-                padding="none"
-                className="flex min-h-[56px] items-center justify-between gap-2 p-2.5"
-              >
-                <div className="min-w-0 flex-1 pl-1">
-                  <p className="pd-body-sm truncate font-medium text-[var(--pd-ink-1)]">
-                    {fileName}
-                  </p>
-                  <p className="pd-caption pd-tabular truncate text-[var(--pd-ink-2)]">
-                    {c.codec.toUpperCase()}
-                    {c.bit_depth ? ` ${c.bit_depth}b` : ''}
-                    {c.sample_rate ? `/${Math.round(c.sample_rate / 1000)}k` : ''}
-                    {studioTelemetry
-                      ? ` · ${c.username} · ${c.has_free_slot ? 'Open' : `Q${c.queue_length}`} · ${speedLabel}`
-                      : ` · ${c.has_free_slot ? 'Open slot' : `Queue ${c.queue_length}`}`}
-                  </p>
+              return (
+                <div
+                  key={`${c.username}-${c.filename}-${idx}`}
+                  className="flex min-h-[54px] items-center justify-between gap-2 py-2.5"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="pd-body-sm truncate font-medium text-[var(--pd-ink-1)]">
+                      {fileName}
+                    </p>
+                    <p className="pd-caption pd-tabular truncate text-[var(--pd-ink-2)]">
+                      {studioTelemetry
+                        ? `${c.codec.toUpperCase()}${c.bit_depth ? ` ${c.bit_depth}b` : ''}${c.sample_rate ? `/${Math.round(c.sample_rate / 1000)}k` : ''} · ${c.username} · ${c.has_free_slot ? 'Open' : `Q${c.queue_length}`} · ${speedLabel}`
+                        : c.has_free_slot
+                          ? 'Open slot'
+                          : `Queue ${c.queue_length}`}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-0.5">
+                    <IconButton
+                      icon="download"
+                      size="lg"
+                      variant="secondary"
+                      pill
+                      onClick={() => grabPeerCandidate(c)}
+                      label={`Grab ${fileName}`}
+                    />
+                    <IconButton
+                      icon="more_vert"
+                      size="lg"
+                      variant="ghost"
+                      pill
+                      onClick={() =>
+                        setMenuTarget({
+                          title: fileName,
+                          subtitle: studioTelemetry
+                            ? `${c.username} · ${c.codec.toUpperCase()} · ${speedLabel}`
+                            : c.has_free_slot
+                              ? 'Open slot'
+                              : `Queue ${c.queue_length}`,
+                          actions: [
+                            {
+                              label: 'Grab From Peer',
+                              icon: 'download',
+                              onSelect: () => grabPeerCandidate(c),
+                            },
+                          ],
+                        })
+                      }
+                      label="Peer file options"
+                    />
+                  </div>
                 </div>
-                <div className="flex shrink-0 items-center gap-1">
-                  <IconButton
-                    icon="download"
-                    size="lg"
-                    variant="secondary"
-                    pill
-                    onClick={() => grabPeerCandidate(c)}
-                    label={`Grab ${fileName}`}
-                  />
-                  <IconButton
-                    icon="more_vert"
-                    size="lg"
-                    variant="ghost"
-                    pill
-                    onClick={() =>
-                      setMenuTarget({
-                        title: fileName,
-                        subtitle: `${c.username} · ${c.codec.toUpperCase()} · ${speedLabel}`,
-                        actions: [
-                          {
-                            label: 'Grab From Peer',
-                            icon: 'download',
-                            onSelect: () => grabPeerCandidate(c),
-                          },
-                        ],
-                      })
-                    }
-                    label="Peer file options"
-                  />
-                </div>
-              </Card>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
       )}
 
