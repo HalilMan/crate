@@ -760,6 +760,13 @@ export function AlbumDetailPage({
                     )
                   }
                   actions={
+                    t.local_track_id &&
+                    !t.shared_from_album_title &&
+                    !isLossy &&
+                    !isSuspect &&
+                    !studioTelemetry &&
+                    !job &&
+                    !optimisticKeys[tKey] ? null : (
                     <InlineTrackAction
                       owned={!!t.local_track_id}
                       ownedSlot={
@@ -849,6 +856,7 @@ export function AlbumDetailPage({
                         })
                       }
                     />
+                    )
                   }
                 />
               );

@@ -514,6 +514,21 @@ pre,
   box-shadow: none !important;
 }
 
+/* Hide native browser number input spinner arrows globally */
+input[type="number"],
+.pd-input-field[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button,
+.pd-input-field[type="number"]::-webkit-inner-spin-button,
+.pd-input-field[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
 .pd-input-shell,
 .pd1-root .pd-input-shell {
   transition:

@@ -325,7 +325,7 @@ export function Sidebar({
                   paddingLeft: '9px',
                   paddingRight: '9px',
                 }}
-                className="pd-press pd-sidebar-item group relative flex shrink-0 cursor-pointer items-center justify-start overflow-hidden text-[13px] font-medium transition-colors"
+                className="pd-press pd-sidebar-item group relative flex shrink-0 cursor-pointer items-center justify-start overflow-visible text-[13px] font-medium transition-colors"
               >
                 <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center">
                   {hasActiveDownloads ? (
@@ -385,10 +385,11 @@ export function Sidebar({
                       borderRadius: 'var(--r-pill)',
                       backgroundColor: 'var(--pd-accent)',
                       color: 'var(--pd-accent-ink)',
+                      border: '2px solid var(--pd-surface-1)',
                       opacity: visuallyCollapsed ? 1 : 0,
                       transition: 'opacity 150ms var(--pd-ease-decel)',
                     }}
-                    className="pd-micro pd-tabular pointer-events-none absolute right-0.5 top-0.5 flex h-4 min-w-[16px] items-center justify-center px-1 text-[10px]"
+                    className="pd-micro pd-tabular pointer-events-none absolute -top-1 -right-1 z-10 inline-flex h-5 min-w-[20px] items-center justify-center px-1 text-[10px] leading-none"
                   >
                     {activeDownloadCount}
                   </span>

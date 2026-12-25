@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import QRCode from 'qrcode';
 import { api } from '../api/client';
+import { CHANGELOG_RELEASES } from '../data/changelog';
 import { formatSpeed } from '../state/downloadsUi';
 import {
   CURATED_ACCENT_SWATCHES,
@@ -30,6 +31,7 @@ import {
   Select,
   Toggle,
   ToggleRow,
+  type BadgeTone,
 } from '../ui';
 import { getInitialCustomTitlebar, isTauriDesktop } from './Titlebar';
 
@@ -129,7 +131,6 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
     autoCheckUpdates,
     setAutoCheckUpdates,
     startTour,
-    openWhatsNew,
   } = useUiPrefsStore();
 
   const isOpen = inline || settingsOpen;
@@ -233,6 +234,31 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
   const [appVersion, setAppVersion] = useState(APP_VERSION);
   const [peerSearch, setPeerSearch] = useState('');
   const [peerFilter, setPeerFilter] = useState<'cooldown' | 'history'>('cooldown');
+  const [expandedReleases, setExpandedReleases] = useState<Set<string>>(
+    () => new Set(CHANGELOG_RELEASES[0] ? [CHANGELOG_RELEASES[0].version] : []),
+  );
+
+  const toggleReleaseExpanded = (version: string) => {
+    setExpandedReleases((prev) => {
+      const next = new Set(prev);
+      if (next.has(version)) next.delete(version);
+      else next.add(version);
+      return next;
+    });
+  };
+
+  const changelogCategoryTone = (cat: string): BadgeTone => {
+    switch (cat) {
+      case 'Design':
+        return 'hires';
+      case 'Speed & Engine':
+        return 'ok';
+      case 'Fixes':
+        return 'warn';
+      default:
+        return 'accent';
+    }
+  };
 
   useEffect(() => {
     let alive = true;
@@ -288,8 +314,7 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
     let alive = true;
     QRCode.toString(pairingPayload, {
       type: 'svg',
-      margin: 2,
-      width: 200,
+      margin: 1,
       color: { dark: '#0e0d0c', light: '#ffffff' },
     })
       .then((svg) => {
@@ -1142,6 +1167,9 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
                     <Input
                       size="md"
                       type="number"
+                      min={1024}
+                      max={65535}
+                      inputMode="numeric"
                       value={String(listenPort)}
                       onChange={(e) => setListenPort(Number(e.target.value) || 50300)}
                     />
@@ -1562,13 +1590,13 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
               </div>
 
               {pairing && (
-                <div className="grid grid-cols-1 gap-5 pt-2 md:grid-cols-[220px_1fr]">
+                <div className="flex flex-col items-start gap-5 pt-2 md:flex-row md:items-center">
                   <div
                     style={{ borderRadius: 'var(--r-lg)' }}
-                    className="flex items-center justify-center bg-white p-3"
+                    className="aspect-square w-[220px] shrink-0 overflow-hidden bg-white p-3 md:w-[276px] [&>svg]:block [&>svg]:h-full [&>svg]:w-full"
                     dangerouslySetInnerHTML={{ __html: qrSvg }}
                   />
-                  <div className="space-y-4">
+                  <div className="min-w-0 flex-1 space-y-4">
                     <div>
                       <p className="pd-caption text-[var(--pd-ink-2)]">Pairing URL</p>
                       <div className="mt-1 flex flex-wrap items-center gap-2">
@@ -1719,88 +1747,168 @@ export function SettingsModal({ inline = false }: { inline?: boolean } = {}) {
 
           {/* 7. ABOUT & UPDATES */}
           {activeSection === 'updates' && (
-            <Card radius="xl" padding="lg" className="space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div className="flex items-center gap-3.5">
-                  <img
-                    src={`/app-icons/${appIcon}.png`}
-                    alt="Crate"
-                    className="h-12 w-12 rounded-xl object-contain"
-                  />
-                  <div>
-                    <h2 className="pd-heading-sm text-[var(--pd-ink-1)]">Crate Desktop</h2>
-                    <p className="pd-caption pd-tabular text-[var(--pd-ink-2)]">
-                      Version {displayVersion} · Platter Dynamic 1
-                    </p>
+            <div className="space-y-5">
+              <Card radius="xl" padding="lg" className="space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div className="flex items-center gap-3.5">
+                    <span className="block h-12 w-12 shrink-0 overflow-hidden rounded-[22%] shadow-sm">
+                      <img
+                        src={`/app-icons/${appIcon}.png`}
+                        alt="Crate"
+                        className="h-full w-full scale-[1.04] object-cover"
+                      />
+                    </span>
+                    <div>
+                      <h2 className="pd-heading-sm text-[var(--pd-ink-1)]">Crate Desktop</h2>
+                      <p className="pd-caption pd-tabular text-[var(--pd-ink-2)]">
+                        Version {displayVersion} · Platter Dynamic 1
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      size="md"
+                      variant="secondary"
+                      icon="refresh"
+                      loading={updateChecking}
+                      onClick={() => void checkUpdate()}
+                    >
+                      Check for Updates
+                    </Button>
+                    {updateInfo?.available && (
+                      <Button
+                        size="md"
+                        variant="primary"
+                        icon="upgrade"
+                        loading={updateStage === 'downloading' || updateStage === 'installing'}
+                        onClick={() => void installUpdate()}
+                      >
+                        {updateStage === 'downloading'
+                          ? `Downloading ${Math.max(0, Math.min(100, Math.round(updatePercent || 0)))}%`
+                          : `Install v${updateInfo.version}`}
+                      </Button>
+                    )}
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
+                {updateError && (
+                  <p className="selectable pd-caption text-[var(--pd-err)]">{updateError}</p>
+                )}
+
+                <ToggleRow
+                  title="Check for Updates Automatically"
+                  description="Quietly check GitHub Releases on launch and show a pill when a new version is ready."
+                  checked={autoCheckUpdates}
+                  onChange={setAutoCheckUpdates}
+                />
+
+                <div className="flex flex-wrap items-center gap-2 pt-1">
                   <Button
-                    size="md"
+                    size="sm"
                     variant="secondary"
-                    icon="refresh"
-                    loading={updateChecking}
-                    onClick={() => void checkUpdate()}
+                    icon="help"
+                    onClick={() => startTour(0)}
                   >
-                    Check for Updates
+                    Replay Quick Tour
                   </Button>
-                  {updateInfo?.available && (
-                    <Button
-                      size="md"
-                      variant="primary"
-                      icon="upgrade"
-                      loading={updateStage === 'downloading' || updateStage === 'installing'}
-                      onClick={() => void installUpdate()}
-                    >
-                      {updateStage === 'downloading'
-                        ? `Downloading ${Math.max(0, Math.min(100, Math.round(updatePercent || 0)))}%`
-                        : `Install v${updateInfo.version}`}
-                    </Button>
-                  )}
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    icon="open_in_new"
+                    onClick={() =>
+                      window.open(
+                        `https://github.com/${GITHUB_REPO}`,
+                        '_blank',
+                        'noopener,noreferrer',
+                      )
+                    }
+                  >
+                    GitHub Repository
+                  </Button>
                 </div>
-              </div>
+              </Card>
 
-              {updateError && (
-                <p className="selectable pd-caption text-[var(--pd-err)]">{updateError}</p>
-              )}
+              <Card radius="xl" padding="lg" className="space-y-4">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <div>
+                    <h3 className="pd-heading-sm text-[var(--pd-ink-1)]">What&apos;s New</h3>
+                    <p className="pd-caption mt-0.5 text-[var(--pd-ink-2)]">
+                      Release history and highlights across Crate versions.
+                    </p>
+                  </div>
+                  <span className="pd-caption pd-tabular text-[var(--pd-ink-3)]">
+                    v{displayVersion}
+                  </span>
+                </div>
 
-              <ToggleRow
-                title="Check for Updates Automatically"
-                description="Quietly check GitHub Releases on launch and show a pill when a new version is ready."
-                checked={autoCheckUpdates}
-                onChange={setAutoCheckUpdates}
-              />
+                <div className="divide-y divide-[var(--pd-hairline)]">
+                  {CHANGELOG_RELEASES.map((rel, index) => {
+                    const isLatest = index === 0;
+                    const expanded = expandedReleases.has(rel.version);
+                    return (
+                      <div key={rel.version} className="py-3 first:pt-0 last:pb-0">
+                        <button
+                          type="button"
+                          aria-expanded={expanded}
+                          onClick={() => toggleReleaseExpanded(rel.version)}
+                          style={{ borderRadius: 'var(--r-md)' }}
+                          className="group -mx-2 flex w-[calc(100%+16px)] cursor-pointer items-center justify-between gap-3 px-2 py-1.5 text-left transition-colors hover:bg-[var(--pd-surface-3)]/50"
+                        >
+                          <div className="flex min-w-0 flex-wrap items-center gap-2">
+                            <Badge tone={isLatest ? 'accent' : 'neutral'}>v{rel.version}</Badge>
+                            <span className="pd-body-md min-w-0 truncate font-semibold text-[var(--pd-ink-1)]">
+                              {rel.headline}
+                            </span>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-2">
+                            <span className="pd-caption pd-tabular text-[var(--pd-ink-3)]">
+                              {rel.date}
+                            </span>
+                            <Icon
+                              name="expand_more"
+                              size={18}
+                              className={`text-[var(--pd-ink-3)] transition-transform duration-200 ${
+                                expanded ? 'rotate-180' : ''
+                              }`}
+                            />
+                          </div>
+                        </button>
 
-              <div className="flex flex-wrap items-center gap-2 pt-1">
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  icon="auto_awesome"
-                  onClick={openWhatsNew}
-                >
-                  What&apos;s New
-                </Button>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  icon="help"
-                  onClick={() => startTour(0)}
-                >
-                  Replay Quick Tour
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  icon="open_in_new"
-                  onClick={() =>
-                    window.open(`https://github.com/${GITHUB_REPO}`, '_blank', 'noopener,noreferrer')
-                  }
-                >
-                  GitHub Repository
-                </Button>
-              </div>
-            </Card>
+                        {expanded && (
+                          <div className="mt-3 space-y-4 pl-0.5">
+                            <p className="pd-body-sm text-[var(--pd-ink-2)]">{rel.summary}</p>
+                            <div className="space-y-3">
+                              {rel.sections.map((sec) => (
+                                <div key={sec.category} className="space-y-1.5">
+                                  <Badge tone={changelogCategoryTone(sec.category)}>
+                                    {sec.category}
+                                  </Badge>
+                                  <ul className="space-y-1.5 pl-1">
+                                    {sec.items.map((item, idx) => (
+                                      <li
+                                        key={idx}
+                                        className="pd-body-sm flex items-start gap-2.5 text-[var(--pd-ink-1)]"
+                                      >
+                                        <span
+                                          style={{ backgroundColor: 'var(--pd-accent)' }}
+                                          className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full opacity-80"
+                                        />
+                                        <span>{item}</span>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </Card>
+            </div>
           )}
         </div>
       </div>

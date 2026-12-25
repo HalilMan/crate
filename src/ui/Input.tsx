@@ -29,6 +29,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
   ref,
 ) {
   const spec = CONTROL_SIZE_MAP[size];
+  const isNumber = rest.type === 'number';
 
   return (
     <div
@@ -49,8 +50,11 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
       <input
         ref={ref}
         disabled={disabled}
+        inputMode={rest.inputMode ?? (isNumber ? 'numeric' : undefined)}
         style={{ fontSize: spec.fontSize, color: 'var(--pd-ink-1)' }}
-        className={`pd-input-field selectable h-full min-w-0 flex-1 bg-transparent outline-none placeholder:text-[var(--pd-ink-3)] ${className}`}
+        className={`pd-input-field selectable h-full min-w-0 flex-1 bg-transparent outline-none placeholder:text-[var(--pd-ink-3)] ${
+          isNumber ? 'pd-tabular' : ''
+        } ${className}`}
         {...rest}
       />
       {trailing && <div className="flex shrink-0 items-center gap-1">{trailing}</div>}

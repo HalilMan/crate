@@ -416,11 +416,11 @@ export function MiniPlayerBar({
                 (displayTrack.catalogProvider && displayTrack.catalogId)),
           );
           const canOpenArtist = Boolean(onOpenArtist && displayTrack.artist.trim());
-          const albumTooltip = canOpenAlbum
-            ? `Open album: ${displayTrack.album || displayTrack.title}`
-            : undefined;
+          const albumTitle = displayTrack.album?.trim() || displayTrack.title.trim();
+          const albumTooltip =
+            canOpenAlbum && albumTitle ? `Open album: ${albumTitle}` : undefined;
           const artistTooltip = canOpenArtist
-            ? `Open artist: ${displayTrack.artist}`
+            ? `Open artist: ${displayTrack.artist.trim()}`
             : undefined;
 
           return (

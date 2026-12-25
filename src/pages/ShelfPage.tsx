@@ -1002,14 +1002,14 @@ export function ShelfPage({
                     />
                   </div>
                   <div className="mt-2.5 flex min-w-0 items-center gap-1.5">
-                    <p className="pd-body-md min-w-0 truncate font-medium text-[var(--pd-ink-1)]">
+                    <p className="pd-body-md min-w-0 truncate font-medium leading-[1.25] text-[var(--pd-ink-1)]">
                       {artist.display_name}
                     </p>
                     {artist.track_discography && (
                       <span
                         data-pd-tooltip="Following"
                         aria-label="Following"
-                        className="inline-flex shrink-0 items-center leading-none"
+                        className="inline-flex h-[14px] w-[14px] shrink-0 translate-y-[0.5px] items-center justify-center leading-none"
                       >
                         <Icon
                           name="favorite"
@@ -1023,7 +1023,7 @@ export function ShelfPage({
                       <span
                         data-pd-tooltip="Hidden from Wanted"
                         aria-label="Hidden from Wanted"
-                        className="inline-flex shrink-0 items-center leading-none"
+                        className="inline-flex h-[14px] w-[14px] shrink-0 translate-y-[0.5px] items-center justify-center leading-none"
                       >
                         <Icon
                           name="visibility_off"
@@ -1630,6 +1630,21 @@ export function ShelfPage({
                               </button>
                               <div className="flex shrink-0 items-center justify-end gap-2">
                                 {codecLabel && <Badge tone="warn">{codecLabel}</Badge>}
+                                <IconButton
+                                  size="sm"
+                                  variant="secondary"
+                                  icon="graphic_eq"
+                                  label="Mastering Certificate"
+                                  onClick={() =>
+                                    openForLocalTrack({
+                                      localTrackId: tr.id,
+                                      title: tr.title,
+                                      artist: tr.artist_name,
+                                      album: tr.album_title,
+                                      existingAuditJson: tr.audit_json,
+                                    })
+                                  }
+                                />
                                 <InlineTrackAction
                                   job={job}
                                   optimisticQueued={!!optimisticKeys[tKey]}

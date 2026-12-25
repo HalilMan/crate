@@ -269,6 +269,15 @@ export function InlineTrackAction({
     );
   }
 
+  const idleIcon =
+    idleLabel === 'Upgrade' ? 'upgrade' : idleLabel === 'Replace' ? 'swap_horiz' : 'download';
+  const idleTooltip =
+    idleLabel === 'Upgrade'
+      ? 'Upgrade to lossless'
+      : idleLabel === 'Replace'
+        ? 'Replace with verified master'
+        : idleLabel;
+
   if (
     job?.status === 'awaiting_selection' ||
     job?.status === 'failed' ||
@@ -310,12 +319,7 @@ export function InlineTrackAction({
                   backgroundColor: 'color-mix(in srgb, var(--pd-warn) 14%, transparent)',
                   color: 'var(--pd-warn)',
                 }
-              : job.status === 'awaiting_selection'
-                ? {
-                    backgroundColor: 'var(--pd-accent-soft)',
-                    color: 'var(--pd-accent)',
-                  }
-                : undefined
+              : undefined
           }
         />
         {isWarn && (
@@ -332,6 +336,19 @@ export function InlineTrackAction({
             }}
           />
         )}
+        {job.status === 'awaiting_selection' && (
+          <IconButton
+            size="sm"
+            variant="secondary"
+            icon={idleIcon}
+            label={idleTooltip}
+            onClick={onDownload}
+            style={{
+              backgroundColor: 'var(--pd-accent-soft)',
+              color: 'var(--pd-accent)',
+            }}
+          />
+        )}
         {job.status === 'failed' && (
           <IconButton
             size="sm"
@@ -345,15 +362,6 @@ export function InlineTrackAction({
       </>,
     );
   }
-
-  const idleIcon =
-    idleLabel === 'Upgrade' ? 'upgrade' : idleLabel === 'Replace' ? 'swap_horiz' : 'download';
-  const idleTooltip =
-    idleLabel === 'Upgrade'
-      ? 'Upgrade to lossless'
-      : idleLabel === 'Replace'
-        ? 'Replace with verified master'
-        : idleLabel;
 
   return wrap(
     <>

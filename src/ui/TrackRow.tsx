@@ -14,11 +14,11 @@ export interface TrackRowProps {
   badges?: ReactNode;
   /** Formatted duration string (e.g. "3:42"), rendered in a fixed-width tabular-nums column */
   duration?: string | null;
-  /** Right-aligned fixed-width action/status slot so durations align in a straight vertical line */
+  /** Inline action/status slot rendered to the left of the far-right duration column */
   actions?: ReactNode;
-  /** Whether to reserve the right-hand action/status column (default true; pass false when no row in the list has actions) */
+  /** Whether to reserve the inline action/status column (default true; pass false when no row in the list has actions) */
   hasActions?: boolean;
-  /** Fixed min-width for the action/status column (default 72px to fit two 32px icons snugly) */
+  /** Grid track width for the action/status column (default auto so buttons hug the left of duration cleanly) */
   actionColumnWidth?: string;
   /** Optional play handler (shows play button over track number on hover) */
   onPlay?: () => void;
@@ -39,8 +39,8 @@ export interface TrackRowProps {
 /**
  * PD1 Locked CSS-Grid Track Row
  * Separates optional leading slot, centered track number (`40px`),
- * flexible title column, fixed-width `tabular-nums` duration (`56px`), and compact
- * action/status slot (`minmax(72px, auto)` default) so durations sit right next to actions.
+ * flexible title column, optional inline action/status slot (`auto`), and a
+ * far-right fixed-width `tabular-nums` duration (`48px`) flush to the card edge.
  */
 export function TrackRow({
   leading,
@@ -51,7 +51,7 @@ export function TrackRow({
   duration,
   actions,
   hasActions = true,
-  actionColumnWidth = 'minmax(72px, auto)',
+  actionColumnWidth = 'auto',
   onPlay,
   playLabel = 'Play track',
   onClick,
@@ -67,8 +67,8 @@ export function TrackRow({
   if (hasLeading) columns.push('auto');
   if (hasNumber) columns.push('minmax(40px, auto)');
   columns.push('minmax(0, 1fr)');
-  columns.push('56px');
   if (hasActions) columns.push(actionColumnWidth);
+  columns.push('48px');
 
   return (
     <div
@@ -147,6 +147,8 @@ export function TrackRow({
         )}
       </div>
 
+      {hasActions && <div className="flex items-center justify-end gap-2">{actions}</div>}
+
       <span
         className={`pd-caption pd-tabular text-right whitespace-nowrap ${
           muted ? 'text-[var(--pd-ink-3)]/70' : 'text-[var(--pd-ink-3)]'
@@ -154,8 +156,6 @@ export function TrackRow({
       >
         {duration ?? '—'}
       </span>
-
-      {hasActions && <div className="flex items-center justify-end gap-2">{actions}</div>}
     </div>
   );
 }
