@@ -631,26 +631,11 @@ export function MobileDeckTab({
         onSwipeLeft={() => cancelMut.mutate(j.id)}
       >
         <div className="space-y-1.5 bg-[var(--pd-surface-0)] py-2.5">
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center justify-between gap-3">
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
-                <p className="pd-body-md truncate font-medium text-[var(--pd-ink-1)]">
-                  {j.target_track}
-                </p>
-                <Badge
-                  tone={
-                    j.status === 'completed'
-                      ? 'ok'
-                      : j.status === 'failed'
-                        ? 'err'
-                        : j.status === 'needs_review' || j.status === 'awaiting_selection'
-                          ? 'warn'
-                          : 'neutral'
-                  }
-                >
-                  {statusLabel}
-                </Badge>
-              </div>
+              <p className="pd-body-md truncate font-medium text-[var(--pd-ink-1)]">
+                {j.target_track}
+              </p>
               <p className="pd-caption mt-0.5 truncate text-[var(--pd-ink-2)]">
                 {j.target_artist} · {j.target_album}
               </p>
@@ -664,16 +649,31 @@ export function MobileDeckTab({
                 )}
             </div>
 
-            <div className="flex shrink-0 items-center gap-0.5">
-              {primaryAction}
-              <IconButton
-                icon="more_vert"
-                size="lg"
-                variant="ghost"
-                pill
-                onClick={openJobMenu}
-                label={`More actions for ${j.target_track}`}
-              />
+            <div className="flex shrink-0 items-center justify-end gap-2">
+              <Badge
+                tone={
+                  j.status === 'completed'
+                    ? 'ok'
+                    : j.status === 'failed'
+                      ? 'err'
+                      : j.status === 'needs_review' || j.status === 'awaiting_selection'
+                        ? 'warn'
+                        : 'neutral'
+                }
+              >
+                {statusLabel}
+              </Badge>
+              <div className="flex shrink-0 items-center gap-0.5">
+                {primaryAction}
+                <IconButton
+                  icon="more_vert"
+                  size="lg"
+                  variant="ghost"
+                  pill
+                  onClick={openJobMenu}
+                  label={`More actions for ${j.target_track}`}
+                />
+              </div>
             </div>
           </div>
 

@@ -39,6 +39,7 @@ impl MusicBrainzClient {
             .header("User-Agent", "MusicManager/0.1.0 (local-noctis-companion)")
             .send()
             .await?
+            .error_for_status()?
             .json()
             .await?;
         Ok(res.artists.into_iter().next())
@@ -56,6 +57,7 @@ impl MusicBrainzClient {
             .header("User-Agent", "MusicManager/0.1.0 (local-noctis-companion)")
             .send()
             .await?
+            .error_for_status()?
             .json()
             .await?;
         Ok(res.release_groups)

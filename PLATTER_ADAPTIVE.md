@@ -173,7 +173,7 @@ Defined on `:root` (or `.p1a-shell`) alongside P1D tokens:
 
 1. **Home (`MobileDeskTab` -> Home):**
    - Full P1D parity with exact `16px` left alignment across `Home`, Highlights, Recommended For You, and Finish These Records (`-mx-4 px-4 scroll-pl-4 scroll-pr-4 pd-scrollbar-none` on horizontal rails).
-   - **Crate Highlights** snap rail (`--r-xl: 20px` hero cards with `16px` padding): large cover artwork (`160×160px`) intentionally bled/cropped off the bottom-right corner behind a smooth directional gradient scrim so text never collides with art.
+   - **Crate Highlights** snap rail (`--r-lg: 16px` borderless hero cards with `16px` padding and ambient gradient extracted from each card's own displayed album cover): large cover artwork (`160×160px`, concentric `8px`–`10px` radius) intentionally bled/cropped off the bottom-right corner behind a smooth directional gradient scrim so text never collides with art.
    - **Recommended For You** & **New Drops** peeking horizontal rails: borderless `144px`-wide album cards so a 3rd card clearly peeks from the right edge on `360px` phones, paired with a compact floating icon-only grab action (`36px`–`40px` visual pill inside a `44×44px` tap zone).
    - **Recently Added** borderless 2-column album grid & **Finish These Records** hairline-divided rows.
    - Zero legacy "Desk" naming or dense monospace telemetry headers.

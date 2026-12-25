@@ -12,6 +12,27 @@ export function rgbTripletToHex(rgb: string | null): string | null {
 }
 
 /**
+ * Builds a borderless ambient gradient for Home Highlights cards from an extracted
+ * `"r, g, b"` cover triplet, with calm contrast-clamped dark/light fallbacks.
+ */
+export function buildHighlightCardGradient(
+  rgb: string | null,
+  isLight: boolean,
+  fallbackToneVar: string,
+): string {
+  if (rgb) {
+    if (isLight) {
+      return `linear-gradient(145deg, color-mix(in srgb, rgb(${rgb}) 24%, var(--pd-surface-2)) 0%, color-mix(in srgb, rgb(${rgb}) 8%, var(--pd-surface-2)) 100%)`;
+    }
+    return `linear-gradient(145deg, color-mix(in srgb, rgb(${rgb}) 48%, #131318) 0%, color-mix(in srgb, rgb(${rgb}) 16%, #111115) 100%)`;
+  }
+  if (isLight) {
+    return `linear-gradient(145deg, color-mix(in srgb, ${fallbackToneVar} 16%, var(--pd-surface-2)) 0%, color-mix(in srgb, ${fallbackToneVar} 5%, var(--pd-surface-2)) 100%)`;
+  }
+  return `linear-gradient(145deg, color-mix(in srgb, ${fallbackToneVar} 34%, #16161c) 0%, #121216 100%)`;
+}
+
+/**
  * Extracts a muted, warm-hi-fi dominant accent "r, g, b" from cover art via a tiny offscreen canvas.
  * Falls back safely to null when cross-origin or unsupported.
  */

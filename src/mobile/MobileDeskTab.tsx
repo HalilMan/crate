@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type RefObject } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
+import { buildHighlightCardGradient, useAmbientArtworkColor } from '../lib/artworkColor';
 import type {
   ForensicsReport,
   HomeRecommendationItem,
@@ -47,6 +48,106 @@ function rotateArray<T>(items: readonly T[], seed: number): T[] {
   return [...items.slice(shift), ...items.slice(0, shift)];
 }
 
+function MobileHighlightCard({
+  card,
+  isLight,
+}: {
+  card: {
+    key: string;
+    eyebrow: string;
+    title: string;
+    subtitle: string;
+    gradient: string;
+    accentDot: string;
+    coverUrl: string | null;
+    ctaLabel: string;
+    ctaIcon: string;
+    onAction: () => void;
+    onOpen: () => void;
+  };
+  isLight: boolean;
+}) {
+  const artworkRgb = useAmbientArtworkColor(card.coverUrl);
+  const bgGradient = buildHighlightCardGradient(artworkRgb, isLight, card.accentDot);
+  const dotColor = artworkRgb ? `rgb(${artworkRgb})` : card.accentDot;
+
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={card.onOpen}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          card.onOpen();
+        }
+      }}
+      style={{
+        borderRadius: 'var(--r-lg)',
+        background: bgGradient,
+        border: 'none',
+      }}
+      className={`pd-highlight-card relative flex min-h-[196px] w-[86%] max-w-[320px] shrink-0 snap-start cursor-pointer flex-col justify-between overflow-hidden p-4 text-left ${
+        isLight ? 'text-[var(--pd-ink-1)]' : 'text-white'
+      }`}
+    >
+      {/* Large intentionally bled/cropped artwork off bottom-right behind smooth gradient scrim */}
+      {card.coverUrl && (
+        <div className="pointer-events-none absolute -bottom-5 -right-5 z-0 h-40 w-40 rotate-6 overflow-hidden rounded-[10px] shadow-2xl">
+          <CoverImage
+            src={card.coverUrl}
+            alt={card.title}
+            radius="sm"
+            className="h-full w-full"
+          />
+        </div>
+      )}
+      <div
+        aria-hidden="true"
+        style={{
+          background: isLight
+            ? 'linear-gradient(102deg, rgba(244,242,237,0.92) 0%, rgba(244,242,237,0.78) 50%, rgba(244,242,237,0.28) 78%, rgba(244,242,237,0.06) 100%)'
+            : 'linear-gradient(102deg, rgba(14,14,20,0.92) 0%, rgba(14,14,20,0.78) 50%, rgba(14,14,20,0.28) 78%, rgba(14,14,20,0.06) 100%)',
+        }}
+        className="pointer-events-none absolute inset-0 z-[1]"
+      />
+
+      <div className="relative z-10 flex items-center gap-1.5">
+        <span
+          className="h-2 w-2 shrink-0 rounded-full"
+          style={{ backgroundColor: dotColor }}
+        />
+        <span className={`pd-micro ${isLight ? 'text-[var(--pd-ink-2)]' : 'text-white/85'}`}>
+          {card.eyebrow}
+        </span>
+      </div>
+
+      <div className="relative z-10 mt-auto max-w-[74%] pt-5">
+        <h3 className={`pd-display-md line-clamp-2 ${isLight ? 'text-[var(--pd-ink-1)]' : 'text-white'}`}>
+          {card.title}
+        </h3>
+        <p className={`pd-caption mt-1 truncate ${isLight ? 'text-[var(--pd-ink-2)]' : 'text-white/80'}`}>
+          {card.subtitle}
+        </p>
+        <div className="mt-3">
+          <Button
+            variant={isLight ? 'secondary' : 'glassOnDark'}
+            size="md"
+            icon={card.ctaIcon}
+            className="min-h-[40px]"
+            onClick={(e) => {
+              e.stopPropagation();
+              card.onAction();
+            }}
+          >
+            {card.ctaLabel}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function MobileDeskTab({
   scrollRef,
   onSwitchTab,
@@ -69,6 +170,8 @@ export function MobileDeskTab({
   const checkHealth = useConnectionStore((s) => s.checkHealth);
   const isOnline = pcStatus === 'online';
   const studioTelemetry = useUiPrefsStore((s) => s.studioTelemetry);
+  const theme = useUiPrefsStore((s) => s.theme);
+  const isLight = theme === 'linen';
   const pushToast = useDownloadsUiStore((s) => s.pushToast);
 
   const offlineItems = useOfflineQueueStore((s) => s.items);
@@ -614,70 +717,7 @@ export function MobileDeskTab({
                 className="pd-scrollbar-none -mx-4 flex snap-x snap-mandatory scroll-pl-4 scroll-pr-4 gap-3 overflow-x-auto px-4 pb-1"
               >
                 {highlights.map((card) => (
-                  <div
-                    key={card.key}
-                    role="button"
-                    tabIndex={0}
-                    onClick={card.onOpen}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        card.onOpen();
-                      }
-                    }}
-                    style={{
-                      borderRadius: 'var(--r-xl)',
-                      background: card.gradient,
-                    }}
-                    className="pd-highlight-card relative flex min-h-[196px] w-[86%] max-w-[320px] shrink-0 snap-start cursor-pointer flex-col justify-between overflow-hidden p-4 text-left text-white"
-                  >
-                    {/* Large intentionally bled/cropped artwork off bottom-right behind smooth gradient scrim */}
-                    {card.coverUrl && (
-                      <div className="pointer-events-none absolute -bottom-5 -right-5 z-0 h-40 w-40 rotate-6 overflow-hidden rounded-[14px] shadow-2xl ring-1 ring-white/15">
-                        <CoverImage
-                          src={card.coverUrl}
-                          alt={card.title}
-                          radius="md"
-                          className="h-full w-full"
-                        />
-                      </div>
-                    )}
-                    <div
-                      aria-hidden="true"
-                      style={{
-                        background:
-                          'linear-gradient(102deg, rgba(14,14,20,0.92) 0%, rgba(14,14,20,0.78) 50%, rgba(14,14,20,0.28) 78%, rgba(14,14,20,0.06) 100%)',
-                      }}
-                      className="pointer-events-none absolute inset-0 z-[1]"
-                    />
-
-                    <div className="relative z-10 flex items-center gap-1.5">
-                      <span
-                        className="h-2 w-2 shrink-0 rounded-full"
-                        style={{ backgroundColor: card.accentDot }}
-                      />
-                      <span className="pd-micro text-white/85">{card.eyebrow}</span>
-                    </div>
-
-                    <div className="relative z-10 mt-auto max-w-[74%] pt-5">
-                      <h3 className="pd-display-md line-clamp-2 text-white">{card.title}</h3>
-                      <p className="pd-caption mt-1 truncate text-white/80">{card.subtitle}</p>
-                      <div className="mt-3">
-                        <Button
-                          variant="glassOnDark"
-                          size="md"
-                          icon={card.ctaIcon}
-                          className="min-h-[40px]"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            card.onAction();
-                          }}
-                        >
-                          {card.ctaLabel}
-                        </Button>
-                      </div>
-                    </div>
-                  </div>
+                  <MobileHighlightCard key={card.key} card={card} isLight={isLight} />
                 ))}
               </div>
             </section>

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
+import { buildHighlightCardGradient, useAmbientArtworkColor } from '../lib/artworkColor';
 import type {
   HomeRecommendationItem,
   LocalAlbumSummary,
@@ -130,6 +131,156 @@ function HorizontalRail({
         className="pd-scrollbar-none flex gap-4 overflow-x-auto pb-1"
       >
         {children}
+      </div>
+    </div>
+  );
+}
+
+function DesktopHighlightCard({
+  card,
+  isLight,
+}: {
+  card: HighlightItem;
+  isLight: boolean;
+}) {
+  const artworkRgb = useAmbientArtworkColor(card.coverSrc ?? card.coverFallback);
+  const bgGradient = buildHighlightCardGradient(artworkRgb, isLight, card.toneVar);
+  const badgeTone = artworkRgb ? `rgb(${artworkRgb})` : card.toneVar;
+
+  return (
+    <div
+      onClick={card.onCardClick}
+      onContextMenu={(e) => openCrateContextMenu(e, card.menuItems, card.title)}
+      style={{
+        borderRadius: 'var(--r-lg)',
+        padding: '16px',
+        background: bgGradient,
+        border: 'none',
+      }}
+      className={`pd-highlight-card group relative flex min-h-[224px] cursor-pointer flex-col justify-between overflow-hidden ${
+        isLight ? 'text-[var(--pd-ink-1)]' : 'text-white'
+      }`}
+    >
+      {/* Softly layered full-bleed ambient cover art */}
+      {card.coverSrc && (
+        <>
+          <div
+            className={`pointer-events-none absolute inset-0 z-0 transition-transform duration-500 group-hover:scale-105 ${
+              isLight ? 'opacity-[0.14]' : 'opacity-[0.22]'
+            }`}
+          >
+            <CoverImage
+              src={card.coverSrc}
+              fallbackSrc={card.coverFallback}
+              alt=""
+              radius="none"
+              ratio="none"
+              className="h-full w-full object-cover blur-[18px] saturate-150"
+            />
+          </div>
+          <div
+            className="pointer-events-none absolute inset-0 z-0"
+            style={{
+              background: isLight
+                ? 'linear-gradient(180deg, rgba(244,242,237,0.22) 0%, rgba(244,242,237,0.68) 55%, rgba(244,242,237,0.92) 100%)'
+                : 'linear-gradient(180deg, rgba(12,12,16,0.18) 0%, rgba(12,12,16,0.62) 60%, rgba(12,12,16,0.88) 100%)',
+            }}
+          />
+        </>
+      )}
+
+      {/* Top row: aligned 32px badge + 32px menu button */}
+      <div className="relative z-10 flex items-center justify-between gap-2">
+        <span
+          style={
+            isLight
+              ? {
+                  borderRadius: 'var(--r-pill)',
+                  backgroundColor: `color-mix(in srgb, ${badgeTone} 16%, rgba(255, 255, 255, 0.78))`,
+                  color: 'var(--pd-ink-1)',
+                }
+              : { borderRadius: 'var(--r-pill)' }
+          }
+          className={`pd-micro pd-tabular inline-flex h-8 max-w-[calc(100%-40px)] items-center gap-1.5 px-3 ${
+            isLight ? '' : 'bg-black/55 text-white/95'
+          }`}
+        >
+          <Icon name={card.badgeIcon} size={16} filled />
+          <span className="truncate">{card.badge}</span>
+        </span>
+
+        <button
+          type="button"
+          aria-label="More options"
+          onClick={(e) => {
+            e.stopPropagation();
+            openCrateContextMenu(e, card.menuItems, card.title);
+          }}
+          style={{ borderRadius: 'var(--r-pill)' }}
+          className={`pd-press flex h-8 w-8 shrink-0 items-center justify-center transition-colors ${
+            isLight
+              ? 'bg-black/[0.06] text-[var(--pd-ink-2)] hover:bg-black/[0.12] hover:text-[var(--pd-ink-1)]'
+              : 'bg-black/55 text-white/85 hover:bg-black/75 hover:text-white'
+          }`}
+        >
+          <Icon name="more_horiz" size={18} />
+        </button>
+      </div>
+
+      {/* Bottom content: clean flex layout with concentric cover thumbnail */}
+      <div className="relative z-10 mt-auto flex items-end justify-between gap-3 pt-8">
+        <div className="min-w-0 flex-1">
+          <h2
+            className={`pd-display-md truncate ${
+              isLight ? 'text-[var(--pd-ink-1)]' : 'text-white'
+            }`}
+          >
+            {card.title}
+          </h2>
+          <p
+            className={`pd-caption mt-1 truncate ${
+              isLight ? 'text-[var(--pd-ink-2)]' : 'text-white/75'
+            }`}
+          >
+            {card.subtitle}
+          </p>
+          <div className="mt-3.5" onClick={(e) => e.stopPropagation()}>
+            <Button
+              size="sm"
+              variant={isLight ? 'secondary' : 'glassOnDark'}
+              icon={card.actionIcon}
+              onClick={card.onAction}
+              style={
+                isLight
+                  ? {
+                      borderRadius: 'var(--r-pill)',
+                      backgroundColor: 'rgba(255, 255, 255, 0.78)',
+                      color: 'var(--pd-ink-1)',
+                    }
+                  : undefined
+              }
+            >
+              {card.actionLabel}
+            </Button>
+          </div>
+        </div>
+
+        {card.coverSrc && (
+          <div
+            style={{ borderRadius: 'var(--r-sm)' }}
+            className={`pointer-events-none h-20 w-20 shrink-0 rotate-[4deg] overflow-hidden transition-transform duration-300 group-hover:rotate-[1deg] group-hover:scale-[1.04] ${
+              isLight ? 'shadow-lg' : 'shadow-2xl'
+            }`}
+          >
+            <CoverImage
+              src={card.coverSrc}
+              fallbackSrc={card.coverFallback}
+              alt={card.title}
+              radius="sm"
+              className="h-full w-full object-cover"
+            />
+          </div>
+        )}
       </div>
     </div>
   );
@@ -698,143 +849,7 @@ export function DeskPage({
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {highlights.map((card) => (
-            <div
-              key={card.id}
-              onClick={card.onCardClick}
-              onContextMenu={(e) => openCrateContextMenu(e, card.menuItems, card.title)}
-              style={{
-                borderRadius: 'var(--r-xl)',
-                padding: '16px',
-                background: isLight ? card.lightGradient : card.gradient,
-                border: isLight ? '1px solid var(--pd-hairline)' : undefined,
-              }}
-              className={`pd-highlight-card group relative flex min-h-[224px] cursor-pointer flex-col justify-between overflow-hidden ${
-                isLight ? 'text-[var(--pd-ink-1)]' : 'text-white'
-              }`}
-            >
-              {/* Softly layered full-bleed ambient cover art */}
-              {card.coverSrc && (
-                <>
-                  <div
-                    className={`pointer-events-none absolute inset-0 z-0 transition-transform duration-500 group-hover:scale-105 ${
-                      isLight ? 'opacity-[0.14]' : 'opacity-[0.22]'
-                    }`}
-                  >
-                    <CoverImage
-                      src={card.coverSrc}
-                      fallbackSrc={card.coverFallback}
-                      alt=""
-                      radius="none"
-                      className="h-full w-full object-cover blur-[18px] saturate-150"
-                    />
-                  </div>
-                  <div
-                    className="pointer-events-none absolute inset-0 z-0"
-                    style={{
-                      background: isLight
-                        ? 'linear-gradient(180deg, rgba(244,242,237,0.28) 0%, rgba(244,242,237,0.72) 55%, rgba(244,242,237,0.94) 100%)'
-                        : 'linear-gradient(180deg, rgba(12,12,16,0.22) 0%, rgba(12,12,16,0.68) 60%, rgba(12,12,16,0.92) 100%)',
-                    }}
-                  />
-                </>
-              )}
-
-              {/* Top row: aligned 32px badge + 32px menu button */}
-              <div className="relative z-10 flex items-center justify-between gap-2">
-                <span
-                  style={
-                    isLight
-                      ? {
-                          borderRadius: 'var(--r-pill)',
-                          backgroundColor: `color-mix(in srgb, ${card.toneVar} 14%, rgba(255, 255, 255, 0.72))`,
-                          color: card.toneVar,
-                          boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${card.toneVar} 20%, transparent)`,
-                        }
-                      : { borderRadius: 'var(--r-pill)' }
-                  }
-                  className={`pd-micro pd-tabular inline-flex h-8 max-w-[calc(100%-40px)] items-center gap-1.5 px-3 ${
-                    isLight ? '' : 'bg-black/55 text-white/95'
-                  }`}
-                >
-                  <Icon name={card.badgeIcon} size={16} filled />
-                  <span className="truncate">{card.badge}</span>
-                </span>
-
-                <button
-                  type="button"
-                  aria-label="More options"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    openCrateContextMenu(e, card.menuItems, card.title);
-                  }}
-                  style={{ borderRadius: 'var(--r-pill)' }}
-                  className={`pd-press flex h-8 w-8 shrink-0 items-center justify-center transition-colors ${
-                    isLight
-                      ? 'bg-black/[0.06] text-[var(--pd-ink-2)] hover:bg-black/[0.12] hover:text-[var(--pd-ink-1)]'
-                      : 'bg-black/55 text-white/85 hover:bg-black/75 hover:text-white'
-                  }`}
-                >
-                  <Icon name="more_horiz" size={18} />
-                </button>
-              </div>
-
-              {/* Bottom content: clean flex layout with cover thumbnail (no magic pr-24 offsets) */}
-              <div className="relative z-10 mt-auto flex items-end justify-between gap-3 pt-8">
-                <div className="min-w-0 flex-1">
-                  <h2
-                    className={`pd-display-md truncate ${
-                      isLight ? 'text-[var(--pd-ink-1)]' : 'text-white'
-                    }`}
-                  >
-                    {card.title}
-                  </h2>
-                  <p
-                    className={`pd-caption mt-1 truncate ${
-                      isLight ? 'text-[var(--pd-ink-2)]' : 'text-white/75'
-                    }`}
-                  >
-                    {card.subtitle}
-                  </p>
-                  <div className="mt-3.5" onClick={(e) => e.stopPropagation()}>
-                    <Button
-                      size="sm"
-                      variant={isLight ? 'secondary' : 'glassOnDark'}
-                      icon={card.actionIcon}
-                      onClick={card.onAction}
-                      style={
-                        isLight
-                          ? {
-                              borderRadius: 'var(--r-pill)',
-                              backgroundColor: 'rgba(255, 255, 255, 0.78)',
-                              borderColor: 'var(--pd-hairline)',
-                              color: 'var(--pd-ink-1)',
-                            }
-                          : undefined
-                      }
-                    >
-                      {card.actionLabel}
-                    </Button>
-                  </div>
-                </div>
-
-                {card.coverSrc && (
-                  <div
-                    style={{ borderRadius: 'var(--r-md)' }}
-                    className={`pointer-events-none h-20 w-20 shrink-0 rotate-[4deg] overflow-hidden transition-transform duration-300 group-hover:rotate-[1deg] group-hover:scale-[1.04] ${
-                      isLight ? 'shadow-lg ring-1 ring-black/10' : 'shadow-2xl ring-1 ring-white/15'
-                    }`}
-                  >
-                    <CoverImage
-                      src={card.coverSrc}
-                      fallbackSrc={card.coverFallback}
-                      alt={card.title}
-                      radius="md"
-                      className="h-full w-full object-cover"
-                    />
-                  </div>
-                )}
-              </div>
-            </div>
+            <DesktopHighlightCard key={card.id} card={card} isLight={isLight} />
           ))}
         </div>
       </section>

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { api } from '../api/client';
 import type {
@@ -23,6 +23,7 @@ import {
   Button,
   Card,
   CoverImage,
+  EmptyState,
   Icon,
   IconButton,
   Input,
@@ -33,6 +34,30 @@ import { hapticMedium } from './mobileNative';
 import { MobileSheet } from './MobileSheet';
 import { MobileActionSheet, type MobileActionSheetItem } from './MobileSheets';
 import { hasSeenLongPressHint, useLongPress } from './useLongPress';
+
+const RECENT_SEARCHES_KEY = 'crate.recentSearches.v1';
+const MAX_RECENT_SEARCHES = 10;
+
+function loadRecentSearches(): string[] {
+  try {
+    const raw = localStorage.getItem(RECENT_SEARCHES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).slice(0, MAX_RECENT_SEARCHES)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveRecentSearches(items: string[]) {
+  try {
+    localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(items.slice(0, MAX_RECENT_SEARCHES)));
+  } catch {
+    // ignore storage errors
+  }
+}
 
 function DigLongPressRow({
   onTap,
@@ -218,11 +243,13 @@ function MobilePlaylistImportSheet({
 
 export function MobileDigTab({
   onOpenCatalogArtist,
+  onOpenLocalArtist,
   onOpenCatalogAlbum,
   onOpenOfflineAlbum,
   onOpenPicker,
 }: {
   onOpenCatalogArtist: (provider: string, id: string) => void;
+  onOpenLocalArtist?: (id: number) => void;
   onOpenCatalogAlbum: (provider: string, id: string, localAlbumId?: number | null) => void;
   onOpenOfflineAlbum: (provider: string, id: string) => void;
   onOpenPicker: (job: DownloadJob) => void;
@@ -239,6 +266,8 @@ export function MobileDigTab({
   const [mode, setMode] = useState<'catalog' | 'peers'>('catalog');
   const [input, setInput] = useState('');
   const [submitted, setSubmitted] = useState('');
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const [recentSearches, setRecentSearches] = useState<string[]>(loadRecentSearches);
   const [playlistOpen, setPlaylistOpen] = useState(false);
   const [showLongPressHint, setShowLongPressHint] = useState(() => !hasSeenLongPressHint());
   const [menuTarget, setMenuTarget] = useState<{
@@ -249,6 +278,47 @@ export function MobileDigTab({
   } | null>(null);
 
   const effectiveMode = isOnline ? mode : 'catalog';
+
+  const recordRecentSearch = (term: string) => {
+    const clean = term.trim();
+    if (!clean) return;
+    setRecentSearches((prev) => {
+      const next = [clean, ...prev.filter((t) => t.toLowerCase() !== clean.toLowerCase())].slice(
+        0,
+        MAX_RECENT_SEARCHES,
+      );
+      saveRecentSearches(next);
+      return next;
+    });
+  };
+
+  const clearRecentSearches = () => {
+    setRecentSearches([]);
+    saveRecentSearches([]);
+  };
+
+  const { data: radar } = useQuery({
+    queryKey: ['radar', 'new-drops'],
+    queryFn: api.getRadarDrops,
+    enabled: isOnline,
+    staleTime: 1000 * 60 * 5,
+  });
+
+  const { data: localArtists = [] } = useQuery({
+    queryKey: ['library', 'artists', 'all'],
+    queryFn: () => api.getArtists(),
+    enabled: isOnline,
+    staleTime: 1000 * 60 * 5,
+  });
+
+  const topActiveArtists = useMemo(
+    () =>
+      [...localArtists]
+        .sort((a, b) => (b.track_count || 0) - (a.track_count || 0))
+        .slice(0, 6),
+    [localArtists],
+  );
+  const radarReleases = radar?.releases ?? [];
 
   const catalogQuery = useQuery({
     queryKey: ['catalog', 'search', isOnline ? 'pc' : 'offline', submitted.trim().toLowerCase()],
@@ -263,14 +333,21 @@ export function MobileDigTab({
     mutationFn: (q: string) => api.searchSoulseekDirect(q),
   });
 
-  const handleSearch = (e?: React.FormEvent) => {
-    e?.preventDefault();
-    const trimmed = input.trim();
+  const runSearchTerm = (term: string, targetMode: 'catalog' | 'peers' = effectiveMode) => {
+    const trimmed = term.trim();
     if (!trimmed) return;
+    setInput(trimmed);
     setSubmitted(trimmed);
-    if (effectiveMode === 'peers') {
+    if (targetMode === 'catalog') {
+      recordRecentSearch(trimmed);
+    } else {
       peerSearchMut.mutate(trimmed);
     }
+  };
+
+  const handleSearch = (e?: React.FormEvent) => {
+    e?.preventDefault();
+    runSearchTerm(input, effectiveMode);
   };
 
   const grabTrack = async (tr: CatalogTrackResult, pick = false) => {
@@ -390,14 +467,38 @@ export function MobileDigTab({
                   { value: 'peers', label: 'Soulseek' },
                 ]}
               />
-              <Button
-                variant="secondary"
-                size="lg"
-                icon="playlist_play"
-                onClick={() => setPlaylistOpen(true)}
+              <div
+                style={{
+                  height: 'var(--pd-h-lg)',
+                  borderRadius: 'var(--r-pill)',
+                  backgroundColor: 'var(--pd-surface-2)',
+                  border: '1px solid var(--pd-hairline-strong)',
+                }}
+                className="inline-flex shrink-0 items-center overflow-hidden"
               >
-                Playlist
-              </Button>
+                <button
+                  type="button"
+                  aria-label="Import playlist"
+                  onClick={() => setPlaylistOpen(true)}
+                  className="pd-press inline-flex h-full w-11 items-center justify-center text-[var(--pd-ink-2)] transition-colors hover:text-[var(--pd-ink-1)]"
+                >
+                  <Icon name="playlist_play" size={20} />
+                </button>
+                <span aria-hidden="true" className="h-5 w-px shrink-0 bg-[var(--pd-hairline-strong)]" />
+                <button
+                  type="button"
+                  aria-label={viewMode === 'grid' ? 'Switch to list view' : 'Switch to grid view'}
+                  aria-pressed={viewMode === 'list'}
+                  onClick={() => setViewMode((v) => (v === 'grid' ? 'list' : 'grid'))}
+                  style={{
+                    backgroundColor: viewMode === 'list' ? 'var(--pd-accent-soft)' : 'transparent',
+                    color: viewMode === 'list' ? 'var(--pd-accent)' : 'var(--pd-ink-2)',
+                  }}
+                  className="pd-press inline-flex h-full w-11 items-center justify-center transition-colors hover:text-[var(--pd-ink-1)]"
+                >
+                  <Icon name={viewMode === 'grid' ? 'grid_view' : 'view_list'} size={20} />
+                </button>
+              </div>
             </>
           ) : (
             <Badge tone="warn" icon="cloud_off">
@@ -417,6 +518,192 @@ export function MobileDigTab({
           <span className="pd-body-sm">
             Searching {isOnline ? 'Crate Catalog' : 'Deezer / iTunes'}…
           </span>
+        </div>
+      )}
+
+      {effectiveMode === 'catalog' && !submitted.trim() && !catalogQuery.isFetching && (
+        <div className="space-y-6">
+          {recentSearches.length > 0 && (
+            <section className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="pd-heading-sm text-[var(--pd-ink-1)]">Recent Searches</h3>
+                <Button size="sm" variant="ghost" onClick={clearRecentSearches}>
+                  Clear
+                </Button>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {recentSearches.map((term) => (
+                  <button
+                    key={term}
+                    type="button"
+                    onClick={() => runSearchTerm(term, 'catalog')}
+                    style={{
+                      height: 'var(--pd-h-sm)',
+                      borderRadius: 'var(--r-pill)',
+                      color: 'var(--pd-ink-1)',
+                    }}
+                    className="pd-press pd-body-sm inline-flex min-h-[36px] items-center gap-1.5 bg-[var(--pd-surface-2)] px-3.5 transition-colors hover:bg-[var(--pd-surface-3)]"
+                  >
+                    <Icon name="history" size={16} className="text-[var(--pd-ink-3)]" />
+                    <span>{term}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {isOnline && radarReleases.length > 0 && (
+            <section className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="pd-heading-sm text-[var(--pd-ink-1)]">New Drops</h3>
+                <span className="pd-caption pd-tabular text-[var(--pd-ink-3)]">
+                  {radarReleases.length}
+                </span>
+              </div>
+              <div className={viewMode === 'list' ? 'divide-y divide-[var(--pd-hairline)]' : 'grid grid-cols-2 gap-x-3 gap-y-4'}>
+                {radarReleases.slice(0, 6).map((rel) =>
+                  viewMode === 'list' ? (
+                    <button
+                      key={`${rel.provider}-${rel.id}`}
+                      type="button"
+                      onClick={() => onOpenCatalogAlbum(rel.provider, rel.id)}
+                      className="pd-press flex min-h-[58px] w-full items-center gap-3 py-2 text-left"
+                    >
+                      <CoverImage
+                        src={rel.cover_url}
+                        alt={rel.title}
+                        radius="sm"
+                        className="h-11 w-11 shrink-0"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="pd-body-sm truncate font-medium text-[var(--pd-ink-1)]">
+                          {rel.title}
+                        </p>
+                        <p className="pd-caption truncate text-[var(--pd-ink-2)]">
+                          {rel.artist_name} · {rel.days_ago === 0 ? 'Today' : `${rel.days_ago}d ago`}
+                        </p>
+                      </div>
+                    </button>
+                  ) : (
+                    <button
+                      key={`${rel.provider}-${rel.id}`}
+                      type="button"
+                      onClick={() => onOpenCatalogAlbum(rel.provider, rel.id)}
+                      className="pd-press min-w-0 text-left"
+                    >
+                      <div className="relative aspect-square w-full">
+                        <CoverImage
+                          src={rel.cover_url}
+                          alt={rel.title}
+                          radius="md"
+                          className="aspect-square w-full"
+                        />
+                        <span
+                          style={{ borderRadius: 'var(--r-pill)' }}
+                          className="pd-micro pd-tabular absolute left-2 top-2 bg-black/75 px-2 py-0.5 text-white"
+                        >
+                          {rel.days_ago === 0 ? 'Today' : `${rel.days_ago}d ago`}
+                        </span>
+                      </div>
+                      <p className="pd-body-sm mt-2 truncate font-medium text-[var(--pd-ink-1)]">
+                        {rel.title}
+                      </p>
+                      <p className="pd-caption truncate text-[var(--pd-ink-2)]">
+                        {rel.artist_name}
+                      </p>
+                    </button>
+                  ),
+                )}
+              </div>
+            </section>
+          )}
+
+          {isOnline && topActiveArtists.length > 0 && (
+            <section className="space-y-3">
+              <h3 className="pd-heading-sm text-[var(--pd-ink-1)]">
+                From Your Most Active Artists
+              </h3>
+              <div className={viewMode === 'list' ? 'divide-y divide-[var(--pd-hairline)]' : 'grid grid-cols-2 gap-x-4 gap-y-5'}>
+                {topActiveArtists.map((ar) =>
+                  viewMode === 'list' ? (
+                    <button
+                      key={ar.id}
+                      type="button"
+                      onClick={() =>
+                        onOpenLocalArtist
+                          ? onOpenLocalArtist(ar.id)
+                          : runSearchTerm(ar.display_name, 'catalog')
+                      }
+                      className="pd-press flex min-h-[58px] w-full items-center gap-3 py-2 text-left"
+                    >
+                      <CoverImage
+                        src={mediaUrl(`/api/v1/artwork/artist/${ar.id}?size=320`)}
+                        alt={ar.display_name}
+                        radius="pill"
+                        fallbackIconName="person"
+                        className="h-11 w-11 shrink-0"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="pd-body-sm truncate font-medium text-[var(--pd-ink-1)]">
+                          {ar.display_name}
+                        </p>
+                        <p className="pd-caption pd-tabular truncate text-[var(--pd-ink-2)]">
+                          {ar.album_count} {ar.album_count === 1 ? 'release' : 'releases'} · {ar.track_count} {ar.track_count === 1 ? 'track' : 'tracks'}
+                        </p>
+                      </div>
+                    </button>
+                  ) : (
+                    <button
+                      key={ar.id}
+                      type="button"
+                      onClick={() =>
+                        onOpenLocalArtist
+                          ? onOpenLocalArtist(ar.id)
+                          : runSearchTerm(ar.display_name, 'catalog')
+                      }
+                      className="pd-press flex min-w-0 flex-col items-center text-center"
+                    >
+                      <CoverImage
+                        src={mediaUrl(`/api/v1/artwork/artist/${ar.id}?size=320`)}
+                        alt={ar.display_name}
+                        radius="pill"
+                        fallbackIconName="person"
+                        className="aspect-square w-full"
+                      />
+                      <p className="pd-body-sm mt-2 w-full truncate font-medium text-[var(--pd-ink-1)]">
+                        {ar.display_name}
+                      </p>
+                      <p className="pd-caption pd-tabular w-full truncate text-[var(--pd-ink-2)]">
+                        {ar.album_count} {ar.album_count === 1 ? 'release' : 'releases'} · {ar.track_count} {ar.track_count === 1 ? 'track' : 'tracks'}
+                      </p>
+                    </button>
+                  ),
+                )}
+              </div>
+            </section>
+          )}
+
+          {recentSearches.length === 0 &&
+            radarReleases.length === 0 &&
+            topActiveArtists.length === 0 && (
+              <EmptyState
+                icon="search"
+                title="Search the music catalog"
+                description="Find artists, albums, or tracks, or paste a playlist link."
+                action={
+                  isOnline ? (
+                    <Button
+                      variant="secondary"
+                      size="md"
+                      icon="playlist_play"
+                      onClick={() => setPlaylistOpen(true)}
+                    >
+                      Import Playlist
+                    </Button>
+                  ) : undefined
+                }
+              />
+            )}
         </div>
       )}
 
@@ -465,26 +752,48 @@ export function MobileDigTab({
           {data.albums.length > 0 && (
             <section className="space-y-3">
               <h3 className="pd-heading-sm text-[var(--pd-ink-1)]">Releases</h3>
-              <div className="grid grid-cols-2 gap-x-3 gap-y-4">
-                {data.albums.slice(0, 8).map((al) => (
-                  <button
-                    key={`${al.provider}-${al.id}`}
-                    type="button"
-                    onClick={() => openAlbum(al)}
-                    className="pd-press min-w-0 text-left"
-                  >
-                    <CoverImage
-                      src={al.cover_url}
-                      alt={al.title}
-                      radius="md"
-                      className="aspect-square w-full"
-                    />
-                    <p className="pd-body-sm mt-2 truncate font-medium text-[var(--pd-ink-1)]">
-                      {al.title}
-                    </p>
-                    <p className="pd-caption truncate text-[var(--pd-ink-2)]">{al.artist_name}</p>
-                  </button>
-                ))}
+              <div className={viewMode === 'list' ? 'divide-y divide-[var(--pd-hairline)]' : 'grid grid-cols-2 gap-x-3 gap-y-4'}>
+                {data.albums.slice(0, 8).map((al) =>
+                  viewMode === 'list' ? (
+                    <button
+                      key={`${al.provider}-${al.id}`}
+                      type="button"
+                      onClick={() => openAlbum(al)}
+                      className="pd-press flex min-h-[58px] w-full items-center gap-3 py-2 text-left"
+                    >
+                      <CoverImage
+                        src={al.cover_url}
+                        alt={al.title}
+                        radius="sm"
+                        className="h-11 w-11 shrink-0"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="pd-body-sm truncate font-medium text-[var(--pd-ink-1)]">
+                          {al.title}
+                        </p>
+                        <p className="pd-caption truncate text-[var(--pd-ink-2)]">{al.artist_name}</p>
+                      </div>
+                    </button>
+                  ) : (
+                    <button
+                      key={`${al.provider}-${al.id}`}
+                      type="button"
+                      onClick={() => openAlbum(al)}
+                      className="pd-press min-w-0 text-left"
+                    >
+                      <CoverImage
+                        src={al.cover_url}
+                        alt={al.title}
+                        radius="md"
+                        className="aspect-square w-full"
+                      />
+                      <p className="pd-body-sm mt-2 truncate font-medium text-[var(--pd-ink-1)]">
+                        {al.title}
+                      </p>
+                      <p className="pd-caption truncate text-[var(--pd-ink-2)]">{al.artist_name}</p>
+                    </button>
+                  ),
+                )}
               </div>
             </section>
           )}

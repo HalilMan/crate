@@ -658,6 +658,7 @@ export function MobileShell() {
                 onOpenCatalogArtist={(provider, id) =>
                   pushView({ tab: 'artist_catalog', provider, id })
                 }
+                onOpenLocalArtist={(id) => pushView({ tab: 'artist_local', id })}
                 onOpenCatalogAlbum={(provider, id, localAlbumId) =>
                   pushView({ tab: 'album_catalog', provider, id, localAlbumId })
                 }

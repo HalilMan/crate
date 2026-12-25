@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { Icon } from './Icon';
 
 export type CoverRadius = 'none' | 'sm' | 'md' | 'lg' | 'pill';
+export type CoverRatio = 'square' | 'none';
 
 const RADIUS_MAP: Record<CoverRadius, string> = {
   none: '0px',
@@ -16,6 +17,7 @@ export interface CoverImageProps {
   fallbackSrc?: string | null;
   alt: string;
   radius?: CoverRadius;
+  ratio?: CoverRatio;
   fallbackIconName?: string;
   fallbackIconSize?: number;
   fallbackIcon?: ReactNode;
@@ -30,13 +32,15 @@ export interface CoverImageProps {
  * PD1 Atomic CoverImage:
  * - Resets cleanly whenever `src` or `fallbackSrc` changes
  * - Retries transient local `/api/v1/artwork/` errors once before falling back
- * - Aspect-locked container with Soft & Sculpted radii (`--r-sm` <=56px, `--r-md` >=80px)
+ * - Aspect-locked container (`aspect-square w-full` default) on both image and fallback
+ *   so missing or 404 covers never stretch vertically into adjacent titles.
  */
 export function CoverImage({
   src,
   fallbackSrc,
   alt,
   radius = 'md',
+  ratio = 'square',
   fallbackIconName = 'album',
   fallbackIconSize = 28,
   fallbackIcon,
@@ -135,10 +139,16 @@ export function CoverImage({
   };
 
   const radiusStyle: CSSProperties = { borderRadius: RADIUS_MAP[radius], ...style };
+  const ratioClass = ratio === 'none' ? '' : 'aspect-square w-full';
+  const hasExplicitSize = /\bh-(?:\d+|\[[^\]]+\])\b/.test(className) && !/\bh-full\b/.test(className);
+  const appliedRatioClass = hasExplicitSize ? '' : ratioClass;
 
   if (!activeUrl) {
     return (
-      <div className={fallbackClassName} style={radiusStyle}>
+      <div
+        className={`${appliedRatioClass} overflow-hidden ${fallbackClassName} ${hasExplicitSize ? className : ''}`}
+        style={radiusStyle}
+      >
         {fallbackIcon ?? <Icon name={fallbackIconName} size={fallbackIconSize} />}
       </div>
     );
@@ -164,7 +174,7 @@ export function CoverImage({
         }
       }}
       onError={handleError}
-      className={className}
+      className={`${appliedRatioClass} object-cover ${className}`}
     />
   );
 }

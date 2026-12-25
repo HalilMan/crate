@@ -26,6 +26,8 @@ use std::time::Duration;
 const CATALOG_HTTP_TIMEOUT: Duration = Duration::from_secs(5);
 const CATALOG_HTTP_CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
 const CATALOG_REQ_TIMEOUT: Duration = Duration::from_secs(4);
+const CATALOG_MB_TIMEOUT: Duration = Duration::from_secs(3);
+const CATALOG_ARTIST_BG_HYDRATE_LIMIT: usize = 20;
 
 pub const ALBUM_DETAIL_TTL_SECS: i64 = 7 * 24 * 3600;
 pub const ALBUM_DETAIL_RECENT_TTL_SECS: i64 = 24 * 3600;
@@ -277,9 +279,23 @@ pub struct CatalogService {
     inflight_refreshes: Arc<Mutex<HashSet<String>>>,
 }
 
+struct InflightGuard {
+    set: Arc<Mutex<HashSet<String>>>,
+    key: String,
+}
+
+impl Drop for InflightGuard {
+    fn drop(&mut self) {
+        if let Ok(mut guard) = self.set.lock() {
+            guard.remove(&self.key);
+        }
+    }
+}
+
 impl CatalogService {
     pub fn new(db: Database) -> Self {
         let http = reqwest::Client::builder()
+            .user_agent("Crate/2.1 (local-music-manager)")
             .connect_timeout(CATALOG_HTTP_CONNECT_TIMEOUT)
             .timeout(CATALOG_HTTP_TIMEOUT)
             .build()
@@ -293,18 +309,63 @@ impl CatalogService {
         }
     }
 
-    fn try_begin_refresh(&self, key: &str) -> bool {
-        if let Ok(mut guard) = self.inflight_refreshes.lock() {
-            guard.insert(key.to_string())
+    fn begin_refresh_guard(&self, key: &str) -> Option<InflightGuard> {
+        let mut guard = self.inflight_refreshes.lock().ok()?;
+        if guard.insert(key.to_string()) {
+            Some(InflightGuard {
+                set: self.inflight_refreshes.clone(),
+                key: key.to_string(),
+            })
         } else {
-            false
+            None
         }
     }
 
-    fn end_refresh(&self, key: &str) {
-        if let Ok(mut guard) = self.inflight_refreshes.lock() {
-            guard.remove(key);
+    async fn load_cached_album_details(
+        &self,
+        album_keys: Vec<String>,
+    ) -> HashMap<String, CatalogAlbumDetail> {
+        if album_keys.is_empty() {
+            return HashMap::new();
         }
+        let raw_entries: Vec<(String, String)> = self
+            .db
+            .run(move |conn| {
+                let mut rows_out = Vec::new();
+                for chunk in album_keys.chunks(900) {
+                    let placeholders = chunk
+                        .iter()
+                        .enumerate()
+                        .map(|(i, _)| format!("?{}", i + 1))
+                        .collect::<Vec<_>>()
+                        .join(",");
+                    let sql = format!(
+                        "SELECT cache_key, payload_json FROM catalog_cache WHERE cache_key IN ({})",
+                        placeholders
+                    );
+                    let mut st = conn.prepare(&sql)?;
+                    let params_ref: Vec<&dyn rusqlite::ToSql> =
+                        chunk.iter().map(|s| s as &dyn rusqlite::ToSql).collect();
+                    let rows = st.query_map(params_ref.as_slice(), |r| {
+                        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+                    })?;
+                    for row in rows.flatten() {
+                        rows_out.push(row);
+                    }
+                }
+                Ok(rows_out)
+            })
+            .await
+            .unwrap_or_default();
+
+        // Deserialize JSON outside the SQLite mutex so concurrent DB calls never stall.
+        let mut map = HashMap::with_capacity(raw_entries.len());
+        for (k, json) in raw_entries {
+            if let Ok(parsed) = serde_json::from_str::<CatalogAlbumDetail>(&json) {
+                map.insert(k, parsed);
+            }
+        }
+        map
     }
 
     async fn get_cached_entry(&self, key: &str) -> Option<CachedEntry> {
@@ -374,14 +435,16 @@ impl CatalogService {
         if !force_refresh {
             if let Some(entry) = self.get_cached_entry(&cache_key).await {
                 if let Ok(mut parsed) = serde_json::from_str::<CatalogSearchResponse>(&entry.payload_json) {
-                    if entry.is_stale && self.try_begin_refresh(&cache_key) {
-                        let svc = self.clone();
-                        let q_bg = q.clone();
-                        let k_bg = cache_key.clone();
-                        tokio::spawn(async move {
-                            let _ = svc.fetch_and_cache_search(&q_bg, &k_bg).await;
-                            svc.end_refresh(&k_bg);
-                        });
+                    if entry.is_stale {
+                        if let Some(guard) = self.begin_refresh_guard(&cache_key) {
+                            let svc = self.clone();
+                            let q_bg = q.clone();
+                            let k_bg = cache_key.clone();
+                            tokio::spawn(async move {
+                                let _guard = guard;
+                                let _ = svc.fetch_and_cache_search(&q_bg, &k_bg).await;
+                            });
+                        }
                     }
                     parsed.query = q;
                     self.overlay_local_on_search_response(&mut parsed).await?;
@@ -401,14 +464,44 @@ impl CatalogService {
         cache_key: &str,
     ) -> Result<CatalogSearchResponse> {
         let (dz_artists_res, dz_albums_res, dz_tracks_res) = tokio::join!(
-            fetch_with_timeout(CATALOG_REQ_TIMEOUT, self.deezer.search_artists(q)),
-            fetch_with_timeout(CATALOG_REQ_TIMEOUT, self.deezer.search_albums(q)),
-            fetch_with_timeout(CATALOG_REQ_TIMEOUT, self.deezer.search_tracks(q))
+            tokio::time::timeout(CATALOG_REQ_TIMEOUT, self.deezer.search_artists(q)),
+            tokio::time::timeout(CATALOG_REQ_TIMEOUT, self.deezer.search_albums(q)),
+            tokio::time::timeout(CATALOG_REQ_TIMEOUT, self.deezer.search_tracks(q))
         );
 
-        let mut artists_raw = dz_artists_res.unwrap_or_default();
-        let mut albums_raw = dz_albums_res.unwrap_or_default();
-        let tracks_raw = dz_tracks_res.unwrap_or_default();
+        let mut artists_raw = match dz_artists_res {
+            Ok(Ok(v)) => v,
+            Ok(Err(e)) => {
+                tracing::warn!(query = %q, error = %e, "deezer search_artists failed");
+                Vec::new()
+            }
+            Err(_) => {
+                tracing::warn!(query = %q, "deezer search_artists timed out");
+                Vec::new()
+            }
+        };
+        let mut albums_raw = match dz_albums_res {
+            Ok(Ok(v)) => v,
+            Ok(Err(e)) => {
+                tracing::warn!(query = %q, error = %e, "deezer search_albums failed");
+                Vec::new()
+            }
+            Err(_) => {
+                tracing::warn!(query = %q, "deezer search_albums timed out");
+                Vec::new()
+            }
+        };
+        let tracks_raw = match dz_tracks_res {
+            Ok(Ok(v)) => v,
+            Ok(Err(e)) => {
+                tracing::warn!(query = %q, error = %e, "deezer search_tracks failed");
+                Vec::new()
+            }
+            Err(_) => {
+                tracing::warn!(query = %q, "deezer search_tracks timed out");
+                Vec::new()
+            }
+        };
 
         // Fallback to iTunes if Deezer returned empty (e.g. underground or very fresh drop)
         let mut fallback_albums: Vec<CatalogAlbumResult> = Vec::new();
@@ -601,14 +694,16 @@ impl CatalogService {
                 if let Ok(mut parsed) =
                     serde_json::from_str::<Vec<CatalogArtistResult>>(&entry.payload_json)
                 {
-                    if entry.is_stale && self.try_begin_refresh(&cache_key) {
-                        let svc = self.clone();
-                        let name_bg = name.clone();
-                        let k_bg = cache_key.clone();
-                        tokio::spawn(async move {
-                            let _ = svc.fetch_and_cache_artist_resolve(&name_bg, &k_bg).await;
-                            svc.end_refresh(&k_bg);
-                        });
+                    if entry.is_stale {
+                        if let Some(guard) = self.begin_refresh_guard(&cache_key) {
+                            let svc = self.clone();
+                            let name_bg = name.clone();
+                            let k_bg = cache_key.clone();
+                            tokio::spawn(async move {
+                                let _guard = guard;
+                                let _ = svc.fetch_and_cache_artist_resolve(&name_bg, &k_bg).await;
+                            });
+                        }
                     }
                     let bundle = self.load_local_lookup().await?;
                     for art in &mut parsed {
@@ -685,15 +780,17 @@ impl CatalogService {
                 if let Ok(mut parsed) =
                     serde_json::from_str::<CatalogArtistDetail>(&entry.payload_json)
                 {
-                    if entry.is_stale && self.try_begin_refresh(&cache_key) {
-                        let svc = self.clone();
-                        let p_bg = norm_provider.clone();
-                        let id_bg = norm_id.clone();
-                        let k_bg = cache_key.clone();
-                        tokio::spawn(async move {
-                            let _ = svc.fetch_and_cache_artist_detail(&p_bg, &id_bg, &k_bg).await;
-                            svc.end_refresh(&k_bg);
-                        });
+                    if entry.is_stale {
+                        if let Some(guard) = self.begin_refresh_guard(&cache_key) {
+                            let svc = self.clone();
+                            let p_bg = norm_provider.clone();
+                            let id_bg = norm_id.clone();
+                            let k_bg = cache_key.clone();
+                            tokio::spawn(async move {
+                                let _guard = guard;
+                                let _ = svc.fetch_and_cache_artist_detail(&p_bg, &id_bg, &k_bg).await;
+                            });
+                        }
                     }
                     self.overlay_local_on_artist_detail(&mut parsed).await?;
                     return Ok(parsed);
@@ -714,12 +811,21 @@ impl CatalogService {
         id: &str,
         cache_key: &str,
     ) -> Result<CatalogArtistDetail> {
+        if provider != "deezer" {
+            return Err(anyhow::anyhow!(
+                "Artist detail is currently supported for Deezer (got '{}')",
+                provider
+            ));
+        }
+
         let (info_res, albums_res) = tokio::join!(
-            self.deezer.artist_info(id),
-            self.deezer.artist_albums(id),
+            tokio::time::timeout(CATALOG_REQ_TIMEOUT, self.deezer.artist_info(id)),
+            tokio::time::timeout(CATALOG_REQ_TIMEOUT, self.deezer.artist_albums(id)),
         );
-        let info = info_res?;
-        let raw_albums = albums_res?;
+        let info = info_res
+            .map_err(|_| anyhow::anyhow!("Timed out fetching artist info from Deezer"))??;
+        let raw_albums = albums_res
+            .map_err(|_| anyhow::anyhow!("Timed out fetching artist albums from Deezer"))??;
 
         // Fetch MusicBrainz release groups with a tight timeout so a slow/rate-limited
         // MusicBrainz never stalls fast Deezer metadata.
@@ -728,7 +834,7 @@ impl CatalogService {
             let mb_art = self.mb.search_artist(&info.name).await.ok().flatten()?;
             self.mb.release_groups(&mb_art.id).await.ok()
         };
-        if let Ok(Some(rgs)) = tokio::time::timeout(CATALOG_REQ_TIMEOUT, mb_fut).await {
+        if let Ok(Some(rgs)) = tokio::time::timeout(CATALOG_MB_TIMEOUT, mb_fut).await {
             for rg in rgs {
                 let norm = normalize_title(&rg.title);
                 if let Some(pt) = rg.primary_type {
@@ -820,50 +926,64 @@ impl CatalogService {
                 .then_with(|| b.album.release_date.cmp(&a.album.release_date))
         });
 
-        // Hydrate real track_count & cache full tracklists (Deezer /artist/{id}/albums omits nb_tracks)
-        let hydrate_limit = all_metas.len().min(60);
-        let target_ids: Vec<(usize, String, String)> = all_metas
+        // Hydrate track_count immediately from already-cached album details (zero network stall).
+        let cached_keys: Vec<String> = all_metas
             .iter()
-            .take(hydrate_limit)
-            .enumerate()
-            .map(|(i, m)| (i, m.album.provider.clone(), m.album.id.clone()))
+            .map(|m| album_detail_cache_key(&m.album.provider, &m.album.id))
             .collect();
+        let cached_details = self.load_cached_album_details(cached_keys).await;
 
-        for chunk in target_ids.chunks(8) {
-            let futs = chunk.iter().map(|(_, prov, aid)| {
-                let p = prov.clone();
-                let id_s = aid.clone();
-                async move {
-                    fetch_with_timeout(
-                        CATALOG_REQ_TIMEOUT,
-                        self.get_or_fetch_album_detail_cached(&p, &id_s),
-                    )
-                    .await
+        let mut uncached_targets: Vec<(String, String)> = Vec::new();
+        for meta in &mut all_metas {
+            let k = album_detail_cache_key(&meta.album.provider, &meta.album.id);
+            if let Some(full) = cached_details.get(&k) {
+                let tc = full
+                    .album
+                    .track_count
+                    .filter(|&n| n > 0)
+                    .or_else(|| {
+                        if !full.tracks.is_empty() {
+                            Some(full.tracks.len() as i64)
+                        } else {
+                            None
+                        }
+                    });
+                if tc.is_some() {
+                    meta.album.track_count = tc;
                 }
-            });
-            let results = join_all(futs).await;
-            for ((idx, _, _), res) in chunk.iter().zip(results) {
-                if let Some(full) = res {
-                    let meta = &mut all_metas[*idx];
-                    let tc = full
-                        .album
-                        .track_count
-                        .filter(|&n| n > 0)
-                        .or_else(|| {
-                            if !full.tracks.is_empty() {
-                                Some(full.tracks.len() as i64)
-                            } else {
-                                None
+                if !meta.is_extra && !meta.mb_classified {
+                    meta.album.release_type =
+                        normalize_record_type(meta.raw_record_type.as_deref(), meta.album.track_count);
+                }
+            } else if uncached_targets.len() < CATALOG_ARTIST_BG_HYDRATE_LIMIT {
+                uncached_targets.push((meta.album.provider.clone(), meta.album.id.clone()));
+            }
+        }
+
+        // Warm uncached album details in the background so artist pages return fast
+        // and never starve search / album requests behind the shared Deezer limiter.
+        if !uncached_targets.is_empty() {
+            let hydrate_key = format!("artist_hydrate:{}:{}", provider, id);
+            if let Some(guard) = self.begin_refresh_guard(&hydrate_key) {
+                let svc = self.clone();
+                tokio::spawn(async move {
+                    let _guard = guard;
+                    for chunk in uncached_targets.chunks(4) {
+                        let futs = chunk.iter().map(|(prov, aid)| {
+                            let p = prov.clone();
+                            let id_s = aid.clone();
+                            let svc_ref = svc.clone();
+                            async move {
+                                let _ = fetch_with_timeout(
+                                    CATALOG_REQ_TIMEOUT,
+                                    svc_ref.get_or_fetch_album_detail_cached(&p, &id_s),
+                                )
+                                .await;
                             }
                         });
-                    if tc.is_some() {
-                        meta.album.track_count = tc;
+                        join_all(futs).await;
                     }
-                    if !meta.is_extra && !meta.mb_classified {
-                        meta.album.release_type =
-                            normalize_record_type(meta.raw_record_type.as_deref(), meta.album.track_count);
-                    }
-                }
+                });
             }
         }
 
@@ -940,15 +1060,17 @@ impl CatalogService {
                     if parsed.album.track_count.unwrap_or(0) <= 0 && !parsed.tracks.is_empty() {
                         parsed.album.track_count = Some(parsed.tracks.len() as i64);
                     }
-                    if entry.is_stale && self.try_begin_refresh(&cache_key) {
-                        let svc = self.clone();
-                        let p_bg = norm_provider.clone();
-                        let id_bg = norm_id.clone();
-                        let k_bg = cache_key.clone();
-                        tokio::spawn(async move {
-                            let _ = svc.fetch_and_cache_album_detail(&p_bg, &id_bg, &k_bg).await;
-                            svc.end_refresh(&k_bg);
-                        });
+                    if entry.is_stale {
+                        if let Some(guard) = self.begin_refresh_guard(&cache_key) {
+                            let svc = self.clone();
+                            let p_bg = norm_provider.clone();
+                            let id_bg = norm_id.clone();
+                            let k_bg = cache_key.clone();
+                            tokio::spawn(async move {
+                                let _guard = guard;
+                                let _ = svc.fetch_and_cache_album_detail(&p_bg, &id_bg, &k_bg).await;
+                            });
+                        }
                     }
                     return Ok(parsed);
                 }
@@ -964,7 +1086,12 @@ impl CatalogService {
         id: &str,
         cache_key: &str,
     ) -> Result<CatalogAlbumDetail> {
-        let mut fetched = self.fetch_album_detail_uncached(provider, id).await?;
+        let mut fetched = tokio::time::timeout(
+            CATALOG_HTTP_TIMEOUT + Duration::from_secs(1),
+            self.fetch_album_detail_uncached(provider, id),
+        )
+        .await
+        .map_err(|_| anyhow::anyhow!("Timed out fetching album details from {}", provider))??;
         if fetched.album.track_count.unwrap_or(0) <= 0 && !fetched.tracks.is_empty() {
             fetched.album.track_count = Some(fetched.tracks.len() as i64);
         }
@@ -1245,7 +1372,7 @@ impl CatalogService {
             }
         }
 
-        // Batch-load all cached album tracklists from SQLite in one query
+        // Batch-load all cached album tracklists from SQLite and deserialize outside the DB mutex
         let album_keys: Vec<String> = detail
             .albums
             .iter()
@@ -1255,40 +1382,7 @@ impl CatalogService {
             .map(|a| album_detail_cache_key(&a.provider, &a.id))
             .collect();
 
-        let cached_details: HashMap<String, CatalogAlbumDetail> = self
-            .db
-            .run(move |conn| {
-                let mut map = HashMap::new();
-                if album_keys.is_empty() {
-                    return Ok(map);
-                }
-                for chunk in album_keys.chunks(900) {
-                    let placeholders = chunk
-                        .iter()
-                        .enumerate()
-                        .map(|(i, _)| format!("?{}", i + 1))
-                        .collect::<Vec<_>>()
-                        .join(",");
-                    let sql = format!(
-                        "SELECT cache_key, payload_json FROM catalog_cache WHERE cache_key IN ({})",
-                        placeholders
-                    );
-                    let mut st = conn.prepare(&sql)?;
-                    let params_ref: Vec<&dyn rusqlite::ToSql> =
-                        chunk.iter().map(|s| s as &dyn rusqlite::ToSql).collect();
-                    let rows = st.query_map(params_ref.as_slice(), |r| {
-                        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
-                    })?;
-                    for (k, json) in rows.flatten() {
-                        if let Ok(parsed) = serde_json::from_str::<CatalogAlbumDetail>(&json) {
-                            map.insert(k, parsed);
-                        }
-                    }
-                }
-                Ok(map)
-            })
-            .await
-            .unwrap_or_default();
+        let cached_details = self.load_cached_album_details(album_keys).await;
 
         let apply_alb = |list: &mut Vec<CatalogAlbumResult>| {
             for alb in list {
@@ -2801,5 +2895,31 @@ mod tests {
         assert_eq!(second.tracks[0].local_codec.as_deref(), Some("flac"));
         assert_eq!(second.tracks[0].local_quality_tier.as_deref(), Some("cd_verified"));
         assert_eq!(second.tracks[1].local_track_id, None);
+    }
+
+    #[test]
+    fn inflight_guard_releases_key_on_drop_and_prevents_duplicates() {
+        let db = Database::open_in_memory().expect("in-memory db");
+        let svc = CatalogService::new(db);
+
+        let g1 = svc.begin_refresh_guard("artist_detail_v2:deezer:42");
+        assert!(g1.is_some());
+        assert!(svc.begin_refresh_guard("artist_detail_v2:deezer:42").is_none());
+
+        drop(g1);
+        let g2 = svc.begin_refresh_guard("artist_detail_v2:deezer:42");
+        assert!(g2.is_some());
+    }
+
+    #[tokio::test]
+    async fn artist_detail_rejects_unsupported_provider_cleanly() {
+        let db = Database::open_in_memory().expect("in-memory db");
+        let svc = CatalogService::new(db);
+
+        let err = svc
+            .artist_detail_with_refresh("itunes", "12345", true)
+            .await
+            .expect_err("itunes artist detail should return clean error instead of calling deezer");
+        assert!(err.to_string().contains("Deezer"));
     }
 }

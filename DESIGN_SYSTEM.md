@@ -128,8 +128,8 @@ Strictly applied to: **Floating Mini Player Capsule**, **Context Menus**, **Drop
 
 ### Border Radius Tokens (Option A: Soft & Sculpted)
 - `--r-pill: 9999px` — Primary CTAs, active sidebar pills, Floating Mini Player capsule, status chips, segmented outer track & active thumb (pill-in-pill), toggle track.
-- `--r-xl: 20px` — Home Highlights hero cards, Modals, Sheets, Settings section containers.
-- `--r-lg: 16px` — Standard elevated cards, Context Menus, Dropdown Popovers.
+- `--r-xl: 20px` — Modals, Sheets, Settings section containers.
+- `--r-lg: 16px` — Home Highlights hero cards (borderless cover-extracted tonal gradient), Standard elevated cards, Context Menus, Dropdown Popovers.
 - `--r-md: 12px` — Album art (`>= 80px`), secondary action buttons, text inputs, dropdown triggers.
 - `--r-sm: 8px` — Compact row controls, small album thumbs (`<= 56px`), context menu items, nested hover items.
 
@@ -194,7 +194,7 @@ Strictly applied to: **Floating Mini Player Capsule**, **Context Menus**, **Drop
   - Generous rows that NEVER squish vertically, with clean progress bars, peer info (tucked in Studio Telemetry mode), and clear 1-click actions (`Inspect`, `Repick`, `Reveal in Explorer`, `Cancel`).
 
 ### 7.4 Home Page ("Useful Visual Candy")
-- **Section 1: Crate Highlights Rail** (3 to 4 tall `20px`-rounded hero cards with uniform `16px` padding, bold `Cabinet Grotesk` titles, ambient art gradient, softly tilted/layered album cover art thumbnails in the upper-right/backdrop showcasing the concerned album covers—or random shelf covers when none are pending—and 1-click actions):
+- **Section 1: Crate Highlights Rail** (3 to 4 tall `16px`-rounded borderless hero cards with uniform `16px` padding, bold `Cabinet Grotesk` titles, ambient gradient extracted from each card's own displayed album cover with calm contrast-clamped dark/light fallbacks, softly tilted/layered concentric album cover art thumbnails showcasing the concerned album covers—or random shelf covers when none are pending—and 1-click actions):
   1. New Drop Spotlight *(when followed artists have new releases)*
   2. Almost Complete Record *(e.g. "3 tracks left" + 1-click Complete)*
   3. Lossless Upgrade Spotlight *(favorite MP3 album + 1-click Upgrade)*

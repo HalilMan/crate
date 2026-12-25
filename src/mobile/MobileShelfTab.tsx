@@ -95,7 +95,7 @@ export function MobileShelfTab({
     void saveOfflineShelfSnapshot(next);
   }, [isOnline, albumsData, artistsData]);
 
-  const { data: missing, refetch: refetchMissing } = useQuery({
+  const { data: missing } = useQuery({
     queryKey: ['missing', 'summary'],
     queryFn: api.getMissingSummary,
     enabled: isOnline && sub === 'wanted',
@@ -115,7 +115,7 @@ export function MobileShelfTab({
   const handleRefresh = () => {
     if (sub === 'albums') return refetchAlbums();
     if (sub === 'artists') return refetchArtists();
-    if (sub === 'wanted') return refetchMissing();
+    if (sub === 'wanted') return scanMissingMut.mutateAsync();
     return refetchAudit();
   };
 
@@ -217,9 +217,10 @@ export function MobileShelfTab({
             icon="refresh"
             size="lg"
             variant="secondary"
+            disabled={scanMissingMut.isPending}
             onClick={() => void handleRefresh()}
-            label="Refresh library"
-            iconClassName={albumsFetching || artistsFetching ? 'animate-spin' : ''}
+            label={sub === 'wanted' ? 'Scan wanted tracks' : 'Refresh library'}
+            iconClassName={albumsFetching || artistsFetching || scanMissingMut.isPending ? 'animate-spin' : ''}
           />
         </div>
       </div>
@@ -374,15 +375,6 @@ export function MobileShelfTab({
             <span className="pd-caption pd-tabular text-[var(--pd-ink-2)]">
               {missing?.total_missing_tracks ?? 0} missing tracks
             </span>
-            <Button
-              variant="secondary"
-              size="md"
-              icon="refresh"
-              loading={scanMissingMut.isPending}
-              onClick={() => scanMissingMut.mutate()}
-            >
-              Scan Now
-            </Button>
           </div>
           {filteredGroups.length === 0 ? (
             <EmptyState

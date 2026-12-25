@@ -33,7 +33,14 @@ impl ItunesClient {
             "https://itunes.apple.com/search?term={}&media=music&entity=album&limit=10",
             urlencoding::encode(q)
         );
-        let res: ItunesResponse = self.http.get(&url).send().await?.json().await?;
+        let res: ItunesResponse = self
+            .http
+            .get(&url)
+            .send()
+            .await?
+            .error_for_status()?
+            .json()
+            .await?;
         Ok(res.results)
     }
 
@@ -43,7 +50,14 @@ impl ItunesClient {
             "https://itunes.apple.com/lookup?id={}&entity=song",
             urlencoding::encode(id)
         );
-        let res: ItunesResponse = self.http.get(&url).send().await?.json().await?;
+        let res: ItunesResponse = self
+            .http
+            .get(&url)
+            .send()
+            .await?
+            .error_for_status()?
+            .json()
+            .await?;
         Ok(res.results)
     }
 }
