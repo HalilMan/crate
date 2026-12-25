@@ -2,7 +2,7 @@
 
 > Repository: `C:\Users\roblo\Documents\PROJEKT CODE\Crate` (`https://github.com/HalilMan/crate`)
 > Design System Spec: `DESIGN_SYSTEM.md` (**Platter 1 Dynamic / P1D**)
-> Shipped Baseline: **`v2.1.0`** (v2.0.0 P1D redesign + v2.0.1 Windows ICO & tooltip polish + v2.0.2 narrow-width UI, Artist Follow & calm Downloads polish + v2.0.3 unified Artist discographies, Artwork Lightbox & persistent catalog cache + v2.1.0 Platter 1 Adaptive Android overhaul, live adaptive icons, cover-extracted Highlights & catalog reliability fixes)
+> Shipped Baseline: **`v2.1.1`** (v2.0.0 P1D redesign + v2.0.1 Windows ICO & tooltip polish + v2.0.2 narrow-width UI, Artist Follow & calm Downloads polish + v2.0.3 unified Artist discographies, Artwork Lightbox & persistent catalog cache + v2.1.0 Platter 1 Adaptive Android overhaul, live adaptive icons, cover-extracted Highlights & catalog reliability fixes + v2.1.1 Android splash/actionbar & adaptive icon safe-zone fix)
 
 ---
 
@@ -60,6 +60,13 @@
 - [x] **Android Live Icon Switching:** Option B Adaptive & One UI monochrome launcher icons (`icon-1`–`icon-4`) with safe `activity-alias` live switching (`AppIconPlugin`).
 - [x] **Home Highlights & Recommendations Polish:** Cover-extracted dynamic gradients on Home Highlights cards (Desktop & Mobile, borderless, 16px radius) + rotating Home Highlights & Recommendations.
 - [x] **Catalog Reliability & Fallbacks:** Fixed catalog metadata concurrency/timeouts/cache locking (`69/69` backend tests passing), Radar cache fix, and 1:1 square missing-cover fallback.
+
+---
+
+## Milestone `v2.1.1` - Android Splash, Top-Bar & Adaptive Icon Safe-Zone Fix ✅ READY
+- [x] Removed `android:background="@drawable/splash"` from `AppTheme.NoActionBarLaunch`, enforced `windowActionBar=false` / `windowNoTitle=true` across all themes, added `values-v31/styles.xml`, and wired `SplashScreen.installSplashScreen(this)` in `MainActivity.java`.
+- [x] Configured Capacitor `SplashScreen` with `androidScaleType: 'CENTER_INSIDE'` and `#0e0d0c` background matching `@color/crateBackground`.
+- [x] Regenerated all 4 `ic_launcher_icon{1..4}` adaptive/monochrome/legacy sets and all 11 splash screens (including `land-xxhdpi` and `land-xxxhdpi`) from the `500×500px` safe-zone exports.
 
 ---
 

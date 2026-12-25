@@ -13,6 +13,23 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
+    version: '2.1.1',
+    date: 'December 2026',
+    headline: 'Android Splash, Top-Bar & Adaptive Icon Safe-Zone Fix',
+    summary:
+      'Removes the native Android launch-theme artifact on Android 12–16 devices, prevents splash image stretching, and updates all 4 adaptive launcher icon sets with the newly padded 500×500px safe-zone vinyl exports.',
+    sections: [
+      {
+        category: 'Fixes',
+        items: [
+          'Removed android:background="@drawable/splash" from AppTheme.NoActionBarLaunch and enforced windowActionBar=false / windowNoTitle=true across all Android themes (plus values-v31/styles.xml) so the native ActionBar and stretched splash strip never appear above Home',
+          'Installed AndroidX SplashScreen before super.onCreate() in MainActivity and configured Capacitor SplashScreen with CENTER_INSIDE scaling and matching #0e0d0c background',
+          'Regenerated all 4 ic_launcher_icon{1..4} adaptive, monochrome, legacy, and dark splash screen sets (including land-xxhdpi and land-xxxhdpi) from the 500×500px safe-zone exports',
+        ],
+      },
+    ],
+  },
+  {
     version: '2.1.0',
     date: 'December 2026',
     headline: 'Platter 1 Adaptive (P1A) Mobile Overhaul, Adaptive Icons & Cover-Extracted Gradients',

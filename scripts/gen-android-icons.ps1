@@ -167,7 +167,7 @@ function Write-AdaptiveXml {
 }
 
 $transparent = [System.Drawing.Color]::FromArgb(0, 0, 0, 0)
-$canvasBg = [System.Drawing.Color]::FromArgb(255, 9, 9, 11) # #09090b
+$canvasBg = [System.Drawing.Color]::FromArgb(255, 14, 13, 12) # #0e0d0c (@color/crateBackground)
 
 $densities = @{
   'mdpi'    = @{ icon = 48;  layer = 108 }
@@ -226,7 +226,7 @@ foreach ($idx in 1..4) {
   if ($idx -eq 1) {
     Write-AdaptiveXml -BaseName 'ic_launcher' -AnyDpiDir $anyDpiDir
 
-    # Dark #09090b Splash screens
+    # Dark #0e0d0c Splash screens (1:1 centered badge, never stretched)
     $splashes = @(
       @{ dir = 'drawable';              w = 480;  h = 800;  scale = 0.34 },
       @{ dir = 'drawable-port-mdpi';    w = 320;  h = 480;  scale = 0.36 },
@@ -236,7 +236,9 @@ foreach ($idx in 1..4) {
       @{ dir = 'drawable-port-xxxhdpi'; w = 1280; h = 1920; scale = 0.26 },
       @{ dir = 'drawable-land-mdpi';    w = 480;  h = 320;  scale = 0.36 },
       @{ dir = 'drawable-land-hdpi';    w = 800;  h = 480;  scale = 0.34 },
-      @{ dir = 'drawable-land-xhdpi';   w = 1280; h = 720;  scale = 0.32 }
+      @{ dir = 'drawable-land-xhdpi';   w = 1280; h = 720;  scale = 0.32 },
+      @{ dir = 'drawable-land-xxhdpi';  w = 1600; h = 960;  scale = 0.30 },
+      @{ dir = 'drawable-land-xxxhdpi'; w = 1920; h = 1280; scale = 0.28 }
     )
 
     foreach ($sp in $splashes) {

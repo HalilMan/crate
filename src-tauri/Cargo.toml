@@ -1,6 +1,6 @@
 [package]
 name = "music-manager"
-version = "2.1.0"
+version = "2.1.1"
 description = "Crate — Hi-Fi Music Library & Smart Soulseek Downloader"
 authors = ["roblo"]
 edition = "2021"
