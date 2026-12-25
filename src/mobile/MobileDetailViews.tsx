@@ -1726,7 +1726,7 @@ export function MobileArtistView({
           }}
           className="flex items-center gap-4 pb-2"
         >
-          <Skeleton className="h-[88px] w-[88px] shrink-0" radius="pill" />
+          <Skeleton className="aspect-square h-[88px] w-[88px] shrink-0 rounded-full" radius="pill" />
           <div className="flex-1 space-y-2">
             <Skeleton className="h-6 w-44" radius="sm" />
             <Skeleton className="h-3.5 w-32" radius="sm" />
@@ -1761,7 +1761,7 @@ export function MobileArtistView({
                 loading="eager"
                 fallbackIconName="person"
                 fallbackIconSize={34}
-                className="h-full w-full object-cover"
+                className="aspect-square h-full w-full rounded-full overflow-hidden object-cover"
               />
             </button>
 
@@ -1802,14 +1802,14 @@ export function MobileArtistView({
         </section>
       )}
 
-      {/* Clean horizontally-scrollable 44px P1A Pill Tabs with elastic overscroll + edge fades (no noisy counts) */}
+      {/* Clean horizontally-scrollable sleek 32px P1A Pill Tabs (44px touch target via py-1.5) */}
       <div
         ref={filterPillsRail.railRef}
         {...filterPillsRail.railHandlers}
         style={filterPillsRail.railStyle}
         role="tablist"
         aria-label="Artist discography tabs"
-        className="pd-scrollbar-none -mx-4 flex scroll-pl-4 scroll-pr-4 items-center gap-2 overflow-x-auto px-4"
+        className="pd-scrollbar-none -mx-4 flex scroll-pl-4 scroll-pr-4 items-center gap-1.5 overflow-x-auto px-4"
       >
         {(
           [
@@ -1827,19 +1827,23 @@ export function MobileArtistView({
               role="tab"
               aria-selected={active}
               onClick={() => setTab(item.value)}
-              style={{
-                borderRadius: 'var(--r-pill)',
-                backgroundColor: active ? 'var(--pd-accent-soft)' : 'var(--pd-surface-2)',
-                border: active
-                  ? '1px solid color-mix(in srgb, var(--pd-accent) 34%, transparent)'
-                  : '1px solid var(--pd-hairline)',
-                color: active ? 'var(--pd-accent)' : 'var(--pd-ink-2)',
-              }}
-              className={`pd-press pd-body-sm inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap px-4 cursor-pointer transition-colors ${
-                active ? 'font-semibold' : 'font-medium hover:text-[var(--pd-ink-1)]'
-              }`}
+              className="group inline-flex shrink-0 cursor-pointer items-center py-1.5"
             >
-              {item.label}
+              <span
+                style={{
+                  borderRadius: 'var(--r-pill)',
+                  backgroundColor: active ? 'var(--pd-accent-soft)' : 'var(--pd-surface-2)',
+                  border: active
+                    ? '1px solid color-mix(in srgb, var(--pd-accent) 34%, transparent)'
+                    : '1px solid var(--pd-hairline)',
+                  color: active ? 'var(--pd-accent)' : 'var(--pd-ink-2)',
+                }}
+                className={`pd-press inline-flex h-8 items-center whitespace-nowrap px-3 text-[12px] leading-none transition-colors ${
+                  active ? 'font-semibold' : 'font-medium group-hover:text-[var(--pd-ink-1)]'
+                }`}
+              >
+                {item.label}
+              </span>
             </button>
           );
         })}

@@ -647,8 +647,9 @@ export function MobileDigTab({
           </div>
         </div>
 
-        {/* Artist-page-style horizontal elastic filter pills above active search results */}
-        {((effectiveMode === 'catalog' && Boolean(submitted.trim())) ||
+        {/* Artist-page-style sleek compact 32px elastic filter pills (44px touch target via py-1.5) */}
+        {(hasActiveFilter ||
+          (effectiveMode === 'catalog' && Boolean(submitted.trim())) ||
           (effectiveMode === 'peers' &&
             Boolean(peerSearchMut.data || peerSearchMut.isPending || submitted.trim()))) && (
           <div
@@ -659,8 +660,32 @@ export function MobileDigTab({
             aria-label={
               effectiveMode === 'catalog' ? 'Catalog search filters' : 'Soulseek search filters'
             }
-            className="pd-scrollbar-none -mx-4 flex scroll-pl-4 scroll-pr-4 items-center gap-2 overflow-x-auto px-4"
+            className="pd-scrollbar-none -mx-4 flex scroll-pl-4 scroll-pr-4 items-center gap-1.5 overflow-x-auto px-4"
           >
+            <button
+              type="button"
+              aria-label="Sort and filter"
+              aria-pressed={hasActiveFilter}
+              onClick={() => setFilterSheetOpen(true)}
+              className="group inline-flex shrink-0 cursor-pointer items-center py-1.5"
+            >
+              <span
+                style={{
+                  borderRadius: 'var(--r-pill)',
+                  backgroundColor: hasActiveFilter
+                    ? 'var(--pd-accent-soft)'
+                    : 'var(--pd-surface-2)',
+                  border: hasActiveFilter
+                    ? '1px solid color-mix(in srgb, var(--pd-accent) 34%, transparent)'
+                    : '1px solid var(--pd-hairline-strong)',
+                  color: hasActiveFilter ? 'var(--pd-accent)' : 'var(--pd-ink-2)',
+                }}
+                className="pd-press inline-flex h-8 w-8 items-center justify-center transition-colors group-hover:text-[var(--pd-ink-1)]"
+              >
+                <Icon name="tune" size={16} />
+              </span>
+            </button>
+
             {effectiveMode === 'catalog'
               ? (
                   [
@@ -678,19 +703,25 @@ export function MobileDigTab({
                       role="tab"
                       aria-selected={active}
                       onClick={() => setCatalogSection(item.value)}
-                      style={{
-                        borderRadius: 'var(--r-pill)',
-                        backgroundColor: active ? 'var(--pd-accent-soft)' : 'var(--pd-surface-2)',
-                        border: active
-                          ? '1px solid color-mix(in srgb, var(--pd-accent) 34%, transparent)'
-                          : '1px solid var(--pd-hairline)',
-                        color: active ? 'var(--pd-accent)' : 'var(--pd-ink-2)',
-                      }}
-                      className={`pd-press pd-body-sm inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap px-4 cursor-pointer transition-colors ${
-                        active ? 'font-semibold' : 'font-medium hover:text-[var(--pd-ink-1)]'
-                      }`}
+                      className="group inline-flex shrink-0 cursor-pointer items-center py-1.5"
                     >
-                      {item.label}
+                      <span
+                        style={{
+                          borderRadius: 'var(--r-pill)',
+                          backgroundColor: active
+                            ? 'var(--pd-accent-soft)'
+                            : 'var(--pd-surface-2)',
+                          border: active
+                            ? '1px solid color-mix(in srgb, var(--pd-accent) 34%, transparent)'
+                            : '1px solid var(--pd-hairline)',
+                          color: active ? 'var(--pd-accent)' : 'var(--pd-ink-2)',
+                        }}
+                        className={`pd-press inline-flex h-8 items-center whitespace-nowrap px-3 text-[12px] leading-none transition-colors ${
+                          active ? 'font-semibold' : 'font-medium group-hover:text-[var(--pd-ink-1)]'
+                        }`}
+                      >
+                        {item.label}
+                      </span>
                     </button>
                   );
                 })
@@ -731,21 +762,27 @@ export function MobileDigTab({
                     role="tab"
                     aria-selected={item.active}
                     onClick={item.onClick}
-                    style={{
-                      borderRadius: 'var(--r-pill)',
-                      backgroundColor: item.active
-                        ? 'var(--pd-accent-soft)'
-                        : 'var(--pd-surface-2)',
-                      border: item.active
-                        ? '1px solid color-mix(in srgb, var(--pd-accent) 34%, transparent)'
-                        : '1px solid var(--pd-hairline)',
-                      color: item.active ? 'var(--pd-accent)' : 'var(--pd-ink-2)',
-                    }}
-                    className={`pd-press pd-body-sm inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap px-4 cursor-pointer transition-colors ${
-                      item.active ? 'font-semibold' : 'font-medium hover:text-[var(--pd-ink-1)]'
-                    }`}
+                    className="group inline-flex shrink-0 cursor-pointer items-center py-1.5"
                   >
-                    {item.label}
+                    <span
+                      style={{
+                        borderRadius: 'var(--r-pill)',
+                        backgroundColor: item.active
+                          ? 'var(--pd-accent-soft)'
+                          : 'var(--pd-surface-2)',
+                        border: item.active
+                          ? '1px solid color-mix(in srgb, var(--pd-accent) 34%, transparent)'
+                          : '1px solid var(--pd-hairline)',
+                        color: item.active ? 'var(--pd-accent)' : 'var(--pd-ink-2)',
+                      }}
+                      className={`pd-press inline-flex h-8 items-center whitespace-nowrap px-3 text-[12px] leading-none transition-colors ${
+                        item.active
+                          ? 'font-semibold'
+                          : 'font-medium group-hover:text-[var(--pd-ink-1)]'
+                      }`}
+                    >
+                      {item.label}
+                    </span>
                   </button>
                 ))}
           </div>
@@ -905,7 +942,7 @@ export function MobileDigTab({
                         alt={ar.display_name}
                         radius="pill"
                         fallbackIconName="person"
-                        className="h-11 w-11 shrink-0"
+                        className="aspect-square h-11 w-11 shrink-0 rounded-full overflow-hidden"
                       />
                       <div className="min-w-0 flex-1">
                         <p className="pd-body-sm truncate font-medium text-[var(--pd-ink-1)]">
@@ -932,7 +969,7 @@ export function MobileDigTab({
                         alt={ar.display_name}
                         radius="pill"
                         fallbackIconName="person"
-                        className="aspect-square w-full"
+                        className="aspect-square w-full rounded-full overflow-hidden"
                       />
                       <p className="pd-body-sm mt-2 w-full truncate font-medium text-[var(--pd-ink-1)]">
                         {ar.display_name}
@@ -1009,7 +1046,7 @@ export function MobileDigTab({
                         alt={ar.name}
                         radius="pill"
                         fallbackIconName="person"
-                        className="h-[108px] w-[108px]"
+                        className="aspect-square h-[108px] w-[108px] shrink-0 rounded-full overflow-hidden"
                       />
                       <p className="pd-body-sm mt-2 w-full truncate font-medium text-[var(--pd-ink-1)]">
                         {ar.name}

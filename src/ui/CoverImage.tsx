@@ -139,14 +139,19 @@ export function CoverImage({
   };
 
   const radiusStyle: CSSProperties = { borderRadius: RADIUS_MAP[radius], ...style };
+  const isPill = radius === 'pill';
   const ratioClass = ratio === 'none' ? '' : 'aspect-square w-full';
   const hasExplicitSize = /\bh-(?:\d+|\[[^\]]+\])\b/.test(className) && !/\bh-full\b/.test(className);
   const appliedRatioClass = hasExplicitSize ? '' : ratioClass;
+  const pillGuardClass = isPill ? 'aspect-square rounded-full overflow-hidden' : '';
+  const resolvedFallbackClassName = appliedRatioClass
+    ? fallbackClassName.replace(/\bh-full\b/g, '').trim()
+    : fallbackClassName;
 
   if (!activeUrl) {
     return (
       <div
-        className={`${appliedRatioClass} overflow-hidden ${fallbackClassName} ${hasExplicitSize ? className : ''}`}
+        className={`${appliedRatioClass} ${pillGuardClass} overflow-hidden ${resolvedFallbackClassName} ${hasExplicitSize ? className : ''}`}
         style={radiusStyle}
       >
         {fallbackIcon ?? <Icon name={fallbackIconName} size={fallbackIconSize} />}
@@ -174,7 +179,7 @@ export function CoverImage({
         }
       }}
       onError={handleError}
-      className={`${appliedRatioClass} object-cover ${className}`}
+      className={`${appliedRatioClass} ${pillGuardClass} object-cover ${className}`}
     />
   );
 }

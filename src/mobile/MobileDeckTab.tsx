@@ -670,28 +670,12 @@ export function MobileDeckTab({
         <LongPressDeckCard onLongPress={openJobMenu}>
           <div className="flex items-center gap-3">
             <div className="min-w-0 flex-1 space-y-0.5">
-              <div className="flex items-center justify-between gap-2">
-                <MarqueeText
-                  as="p"
-                  className="pd-body-md min-w-0 flex-1 font-medium text-[var(--pd-ink-1)]"
-                >
-                  {j.target_track}
-                </MarqueeText>
-                <Badge
-                  tone={
-                    j.status === 'completed'
-                      ? 'ok'
-                      : j.status === 'failed'
-                        ? 'err'
-                        : j.status === 'needs_review' || j.status === 'awaiting_selection'
-                          ? 'warn'
-                          : 'neutral'
-                  }
-                  className="shrink-0"
-                >
-                  {statusLabel}
-                </Badge>
-              </div>
+              <MarqueeText
+                as="p"
+                className="pd-body-md min-w-0 font-medium text-[var(--pd-ink-1)]"
+              >
+                {j.target_track}
+              </MarqueeText>
               <p className="pd-caption truncate text-[var(--pd-ink-2)]">
                 {j.target_artist} · {j.target_album}
               </p>
@@ -708,8 +692,22 @@ export function MobileDeckTab({
             <div
               data-longpress-ignore="true"
               onClick={(e) => e.stopPropagation()}
-              className="flex shrink-0 items-center"
+              className="flex shrink-0 items-center gap-2"
             >
+              <Badge
+                tone={
+                  j.status === 'completed'
+                    ? 'ok'
+                    : j.status === 'failed'
+                      ? 'err'
+                      : j.status === 'needs_review' || j.status === 'awaiting_selection'
+                        ? 'warn'
+                        : 'neutral'
+                }
+                className="shrink-0"
+              >
+                {statusLabel}
+              </Badge>
               {primaryAction}
             </div>
           </div>
@@ -921,12 +919,13 @@ export function MobileDeckTab({
                       </div>
                     </div>
                   </button>
-                  <IconButton
-                    icon="more_vert"
-                    size="lg"
-                    variant="ghost"
-                    pill
-                    onClick={() => {
+                  <div className="flex shrink-0 items-center gap-2">
+                    <IconButton
+                      icon="more_vert"
+                      size="lg"
+                      variant="ghost"
+                      pill
+                      onClick={() => {
                       const actions: MobileActionSheetItem[] = [];
                       if (grp.suspectIds.length > 0) {
                         actions.push({
@@ -970,8 +969,9 @@ export function MobileDeckTab({
                         actions,
                       });
                     }}
-                    label={`Actions for ${grp.album || 'album'}`}
-                  />
+                      label={`Actions for ${grp.album || 'album'}`}
+                    />
+                  </div>
                 </div>
                 <div
                   style={{

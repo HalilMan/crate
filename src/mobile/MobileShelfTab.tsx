@@ -559,7 +559,7 @@ export function MobileShelfTab({
             <div className="grid grid-cols-2 gap-x-4 gap-y-5">
               {Array.from({ length: 6 }).map((_, i) => (
                 <div key={i} className="flex flex-col items-center space-y-2">
-                  <Skeleton className="aspect-square w-full" radius="pill" />
+                  <Skeleton className="aspect-square w-full rounded-full" radius="pill" />
                   <Skeleton className="h-3.5 w-3/4" radius="sm" />
                   <Skeleton className="h-3 w-1/2" radius="sm" />
                 </div>
@@ -592,7 +592,7 @@ export function MobileShelfTab({
                     alt={ar.display_name}
                     radius="pill"
                     fallbackIconName="person"
-                    className="h-12 w-12 shrink-0"
+                    className="aspect-square h-12 w-12 shrink-0 rounded-full overflow-hidden"
                   />
                   <div className="min-w-0 flex-1">
                     <p className="pd-body-md truncate font-medium text-[var(--pd-ink-1)]">
@@ -628,7 +628,7 @@ export function MobileShelfTab({
                     alt={ar.display_name}
                     radius="pill"
                     fallbackIconName="person"
-                    className="aspect-square w-full"
+                    className="aspect-square w-full rounded-full overflow-hidden"
                   />
                   <p className="pd-body-sm mt-2 w-full truncate font-medium text-[var(--pd-ink-1)]">
                     {ar.display_name}
