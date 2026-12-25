@@ -14,6 +14,7 @@ import {
   EmptyState,
   Icon,
   IconButton,
+  MarqueeText,
   SearchInput,
   Segmented,
 } from '../ui';
@@ -23,6 +24,7 @@ import {
   type MobileActionSheetItem,
   type MobileCertPayload,
 } from './MobileSheets';
+import { useLongPress } from './useLongPress';
 import { usePullToRefresh } from './usePullToRefresh';
 
 type DeckFilter = 'active' | 'action' | 'done' | 'all';
@@ -60,7 +62,7 @@ function formatJobStatus(status: DownloadJob['status'], pct: number): string {
     case 'awaiting_selection':
       return 'Pick source';
     case 'needs_review':
-      return 'Review needed';
+      return 'Suspect';
     default:
       return 'Active';
   }
@@ -257,6 +259,35 @@ function SwipeableDeckRow({
       >
         {children}
       </div>
+    </div>
+  );
+}
+
+function LongPressDeckCard({
+  onLongPress,
+  children,
+}: {
+  onLongPress: () => void;
+  children: ReactNode;
+}) {
+  const { pressing, handlers, consumeLongPress } = useLongPress({
+    delayMs: 450,
+    onLongPress,
+  });
+
+  return (
+    <div
+      {...handlers}
+      onClick={() => {
+        consumeLongPress();
+      }}
+      style={{
+        backgroundColor: pressing ? 'var(--pd-surface-2)' : 'var(--pd-surface-1)',
+        WebkitTouchCallout: 'none',
+      }}
+      className="select-none space-y-2 rounded-[16px] p-3.5 transition-colors"
+    >
+      {children}
     </div>
   );
 }
@@ -537,31 +568,37 @@ export function MobileDeckTab({
       });
     };
 
-    // Single calm tonal inline action per P1A §7.3 (never bright pink primary pill on every row)
+    // Single calm 44x44 icon action on the right; hold card (450ms / context menu) for full action sheet
     let primaryAction: ReactNode;
     if (j.status === 'needs_review') {
       primaryAction = (
-        <Button
-          variant="secondary"
-          size="sm"
+        <IconButton
           icon="check_circle"
-          className="min-h-[40px]"
+          size="lg"
+          variant="ghost"
+          pill
+          style={{
+            backgroundColor: 'color-mix(in srgb, var(--pd-ok) 15%, transparent)',
+            color: 'var(--pd-ok)',
+          }}
           onClick={() => approveMut.mutate(j.id)}
-        >
-          Approve
-        </Button>
+          label={`Approve ${j.target_track}`}
+        />
       );
     } else if (j.status === 'awaiting_selection') {
       primaryAction = (
-        <Button
-          variant="secondary"
-          size="sm"
+        <IconButton
           icon="tune"
-          className="min-h-[40px]"
+          size="lg"
+          variant="ghost"
+          pill
+          style={{
+            backgroundColor: 'var(--pd-accent-soft)',
+            color: 'var(--pd-accent)',
+          }}
           onClick={() => onOpenPicker(j)}
-        >
-          Pick
-        </Button>
+          label={`Pick source for ${j.target_track}`}
+        />
       );
     } else if (j.status === 'failed') {
       primaryAction = (
@@ -630,50 +667,50 @@ export function MobileDeckTab({
         leftLabel="Remove"
         onSwipeLeft={() => cancelMut.mutate(j.id)}
       >
-        <div className="space-y-1.5 bg-[var(--pd-surface-0)] py-2.5">
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              <p className="pd-body-md truncate font-medium text-[var(--pd-ink-1)]">
-                {j.target_track}
-              </p>
-              <p className="pd-caption mt-0.5 truncate text-[var(--pd-ink-2)]">
+        <LongPressDeckCard onLongPress={openJobMenu}>
+          <div className="flex items-center gap-3">
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <div className="flex items-center justify-between gap-2">
+                <MarqueeText
+                  as="p"
+                  className="pd-body-md min-w-0 flex-1 font-medium text-[var(--pd-ink-1)]"
+                >
+                  {j.target_track}
+                </MarqueeText>
+                <Badge
+                  tone={
+                    j.status === 'completed'
+                      ? 'ok'
+                      : j.status === 'failed'
+                        ? 'err'
+                        : j.status === 'needs_review' || j.status === 'awaiting_selection'
+                          ? 'warn'
+                          : 'neutral'
+                  }
+                  className="shrink-0"
+                >
+                  {statusLabel}
+                </Badge>
+              </div>
+              <p className="pd-caption truncate text-[var(--pd-ink-2)]">
                 {j.target_artist} · {j.target_album}
               </p>
               {studioTelemetry &&
                 j.chosen_peer &&
                 (!displayError ||
                   !displayError.toLowerCase().includes(j.chosen_peer.toLowerCase())) && (
-                  <p className="pd-micro pd-tabular mt-0.5 truncate text-[var(--pd-ink-3)]">
+                  <p className="pd-micro pd-tabular truncate text-[var(--pd-ink-3)]">
                     Peer: {j.chosen_peer}
                   </p>
                 )}
             </div>
 
-            <div className="flex shrink-0 items-center justify-end gap-2">
-              <Badge
-                tone={
-                  j.status === 'completed'
-                    ? 'ok'
-                    : j.status === 'failed'
-                      ? 'err'
-                      : j.status === 'needs_review' || j.status === 'awaiting_selection'
-                        ? 'warn'
-                        : 'neutral'
-                }
-              >
-                {statusLabel}
-              </Badge>
-              <div className="flex shrink-0 items-center gap-0.5">
-                {primaryAction}
-                <IconButton
-                  icon="more_vert"
-                  size="lg"
-                  variant="ghost"
-                  pill
-                  onClick={openJobMenu}
-                  label={`More actions for ${j.target_track}`}
-                />
-              </div>
+            <div
+              data-longpress-ignore="true"
+              onClick={(e) => e.stopPropagation()}
+              className="flex shrink-0 items-center"
+            >
+              {primaryAction}
             </div>
           </div>
 
@@ -696,7 +733,7 @@ export function MobileDeckTab({
           {displayError && (
             <p className="pd-caption line-clamp-2 text-[var(--pd-warn)]">{displayError}</p>
           )}
-        </div>
+        </LongPressDeckCard>
       </SwipeableDeckRow>
     );
   };
@@ -766,7 +803,7 @@ export function MobileDeckTab({
         </Card>
       )}
 
-      {/* Clean 2-Row Toolbar (fits 328px cleanly with zero right-edge cutoff) */}
+      {/* Clean 2-Row Toolbar (fits 328px cleanly with zero right-edge cutoff or tab truncation) */}
       <div className="space-y-2.5">
         <Segmented<DeckFilter>
           size="lg"
@@ -774,10 +811,10 @@ export function MobileDeckTab({
           value={filter}
           onChange={setFilter}
           options={[
-            { value: 'active', label: 'Active', badge: counts.active > 0 ? counts.active : undefined },
-            { value: 'action', label: 'Issues', badge: counts.action > 0 ? counts.action : undefined },
-            { value: 'done', label: 'Done', badge: counts.done > 0 ? counts.done : undefined },
-            { value: 'all', label: 'All', badge: counts.all > 0 ? counts.all : undefined },
+            { value: 'all', label: 'All' },
+            { value: 'active', label: 'Active' },
+            { value: 'action', label: 'Issues' },
+            { value: 'done', label: 'Done' },
           ]}
         />
 
@@ -839,20 +876,13 @@ export function MobileDeckTab({
           description="Queue tracks from Search or Library to start downloading."
         />
       ) : grouped ? (
-        <div className="space-y-4">
+        <div className="space-y-3">
           {grouped.map(([key, grp]) => {
             const isCollapsed = !!collapsedAlbums[key];
             const pct = Math.max(0, Math.min(100, Math.round(grp.avgProgress)));
             return (
-              <section key={key} className="space-y-1">
-                <div
-                  style={{
-                    borderRadius: 'var(--r-md)',
-                    backgroundColor: 'var(--pd-surface-1)',
-                    border: '1px solid var(--pd-hairline)',
-                  }}
-                  className="flex min-h-[56px] items-center gap-2 px-2.5 py-2"
-                >
+              <section key={key} className="space-y-2">
+                <div className="flex min-h-[60px] items-center gap-2 rounded-[16px] bg-[var(--pd-surface-1)] p-3.5">
                   <button
                     type="button"
                     aria-expanded={!isCollapsed}
@@ -950,9 +980,7 @@ export function MobileDeckTab({
                   className={`grid ${isCollapsed ? 'grid-rows-[0fr]' : 'grid-rows-[1fr]'}`}
                 >
                   <div className="overflow-hidden">
-                    <div className="divide-y divide-[var(--pd-hairline)]">
-                      {grp.items.map(renderJobCard)}
-                    </div>
+                    <div className="space-y-2">{grp.items.map(renderJobCard)}</div>
                   </div>
                 </div>
               </section>
@@ -960,7 +988,7 @@ export function MobileDeckTab({
           })}
         </div>
       ) : (
-        <div className="divide-y divide-[var(--pd-hairline)]">{filtered.map(renderJobCard)}</div>
+        <div className="space-y-2.5">{filtered.map(renderJobCard)}</div>
       )}
 
       <MobileActionSheet

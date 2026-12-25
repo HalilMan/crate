@@ -28,6 +28,7 @@ import {
   EmptyState,
   Icon,
   IconButton,
+  MarqueeText,
   Skeleton,
   copyTextWithToast,
 } from '../ui';
@@ -37,7 +38,8 @@ import {
   type MobileActionSheetItem,
   type MobileCertPayload,
 } from './MobileSheets';
-import { hasSeenLongPressHint, useLongPress } from './useLongPress';
+import { useElasticRail } from './useElasticRail';
+import { useLongPress } from './useLongPress';
 
 export interface MobileHeaderActionConfig {
   label: string;
@@ -94,6 +96,7 @@ function MobileLongPressTrackRow({
   title,
   subtitle,
   active,
+  playing,
   muted,
   canPlay,
   onTap,
@@ -104,6 +107,7 @@ function MobileLongPressTrackRow({
   title: string;
   subtitle: string;
   active?: boolean;
+  playing?: boolean;
   muted?: boolean;
   canPlay?: boolean;
   onTap?: () => void;
@@ -140,20 +144,31 @@ function MobileLongPressTrackRow({
     >
       <div className="pd-caption pd-tabular flex w-7 shrink-0 items-center justify-center text-[var(--pd-ink-3)]">
         {active ? (
-          <Icon name="graphic_eq" size={18} filled className="text-[var(--pd-accent)]" />
+          <span
+            className="pd-eq-bars"
+            data-playing={playing ? 'true' : 'false'}
+            aria-label={playing ? 'Playing' : 'Paused'}
+          >
+            <span className="pd-eq-bar" />
+            <span className="pd-eq-bar" />
+            <span className="pd-eq-bar" />
+            <span className="pd-eq-bar" />
+            <span className="pd-eq-bar" />
+          </span>
         ) : (
           <span>{trackNumber}</span>
         )}
       </div>
 
       <div className="min-w-0 flex-1">
-        <p
-          className={`pd-body-md truncate font-medium ${
+        <MarqueeText
+          as="p"
+          className={`pd-body-md font-medium ${
             active ? 'text-[var(--pd-accent)]' : 'text-[var(--pd-ink-1)]'
           }`}
         >
           {title}
-        </p>
+        </MarqueeText>
         <p className="pd-caption pd-tabular truncate text-[var(--pd-ink-2)]">{subtitle}</p>
       </div>
 
@@ -197,6 +212,7 @@ export function MobileAlbumView({
   const studioTelemetry = useUiPrefsStore((s) => s.studioTelemetry);
   const playTrack = usePlayerStore((s) => s.playTrack);
   const currentTrackUrl = usePlayerStore((s) => s.current?.srcUrl ?? null);
+  const isPlayerPlaying = usePlayerStore((s) => s.playing);
   const pushToast = useDownloadsUiStore((s) => s.pushToast);
   const enqueueMut = useEnqueueDownloads();
   const enqueueOffline = useOfflineQueueStore((s) => s.enqueueOffline);
@@ -205,7 +221,6 @@ export function MobileAlbumView({
   const [coverLightboxOpen, setCoverLightboxOpen] = useState(false);
   const [coverBust, setCoverBust] = useState(0);
   const [auditingTrackId, setAuditingTrackId] = useState<number | null>(null);
-  const [showLongPressHint, setShowLongPressHint] = useState(() => !hasSeenLongPressHint());
   const [menuTarget, setMenuTarget] = useState<{
     title: string;
     subtitle?: string;
@@ -580,7 +595,6 @@ export function MobileAlbumView({
     onPlay: () => void;
     job?: DownloadJob;
   }) => {
-    setShowLongPressHint(false);
     const actions: MobileActionSheetItem[] = [];
     const isLossy =
       opts.localQualityTier === 'lossy_upgradeable' || opts.localCodec?.toLowerCase() === 'mp3';
@@ -750,16 +764,21 @@ export function MobileAlbumView({
     });
   };
 
+  const hasGrabAction = missingTracks.length > 0 || (!isOnline && catTracks.length > 0);
+  const hasPlayAction = playableQueue.length > 0;
+  const dualHeroActions = hasGrabAction && hasPlayAction;
+
   return (
-    <div className="space-y-4">
-      {/* Container-Free P1A Album Hero directly on canvas with subtle ambient cover wash */}
+    <div className="space-y-2">
+      {/* Container-Free P1A Album Hero flowing seamlessly behind the transparent top bar */}
       <section
         style={{
+          paddingTop: 'calc(var(--p1a-safe-top, env(safe-area-inset-top, 0px)) + var(--p1a-topbar-h, 56px) + 8px)',
           backgroundImage: ambientRgb
-            ? `radial-gradient(ellipse 95% 90% at 50% 0%, rgba(${ambientRgb}, 0.28), transparent 72%)`
-            : `radial-gradient(ellipse 95% 90% at 50% 0%, var(--pd-accent-soft), transparent 72%)`,
+            ? `radial-gradient(ellipse 115% 100% at 50% 0%, rgba(${ambientRgb}, 0.34), transparent 76%)`
+            : `radial-gradient(ellipse 115% 100% at 50% 0%, var(--pd-accent-soft), transparent 76%)`,
         }}
-        className="-mx-4 -mt-3 px-4 pt-3 pb-4"
+        className="-mx-4 px-4 pb-2"
       >
         <div className="flex items-start gap-4">
           <button
@@ -784,75 +803,95 @@ export function MobileAlbumView({
           </button>
 
           <div className="min-w-0 flex-1 pt-0.5">
-            <h1 className="pd-display-md selectable line-clamp-2 text-[var(--pd-ink-1)]">
+            <MarqueeText as="h1" className="pd-display-md selectable text-[var(--pd-ink-1)]">
               {title}
-            </h1>
+            </MarqueeText>
             <button
               type="button"
               disabled={!canOpenArtist}
               onClick={handleArtistClick}
-              className={`pd-body-sm -my-2 inline-flex min-h-[44px] max-w-full items-center truncate text-left font-medium ${
+              className={`pd-body-sm -my-2 inline-flex min-h-[44px] max-w-full items-center text-left font-medium ${
                 canOpenArtist
                   ? 'cursor-pointer text-[var(--pd-ink-1)] hover:underline'
                   : 'text-[var(--pd-ink-2)]'
               }`}
             >
-              <span className="truncate">{artistName}</span>
+              <MarqueeText as="span" className="max-w-full">
+                {artistName}
+              </MarqueeText>
             </button>
             <p className="pd-caption pd-tabular mt-1 text-[var(--pd-ink-2)]">
               {metaParts.join(' · ')}
             </p>
-            {catTracks.length > 0 && missingTracks.length === 0 && isOnline && (
-              <div className="mt-2">
-                <Badge tone="ok" icon="check_circle">
-                  Complete
-                </Badge>
-              </div>
+            {effectiveLocalId && missingTracks.length > 0 && isOnline && (
+              <p className="pd-micro pd-tabular mt-1 text-[var(--pd-accent)]">
+                {missingTracks.length} {missingTracks.length === 1 ? 'track' : 'tracks'} missing
+              </p>
             )}
           </div>
         </div>
 
-        {/* Clean 44px Primary + Secondary Hero Actions */}
-        <div className="mt-4 flex flex-wrap items-center gap-2.5">
-          {showPrimaryPlay && playableQueue.length > 0 && (
-            <Button
-              variant="primary"
-              size="lg"
-              icon="play_arrow"
-              iconFilled
-              onClick={handlePlayAlbum}
-              className="flex-1"
-            >
-              {hasLocalPlayable ? 'Play' : 'Preview'}
-            </Button>
-          )}
+        {/* Compact single-row 44px Hero Actions sitting snugly beneath cover */}
+        {(hasPlayAction || hasGrabAction) && (
+          <div className="mt-2.5 flex items-center gap-2">
+            {showPrimaryPlay && hasPlayAction && (
+              <Button
+                variant="primary"
+                size={dualHeroActions ? 'md' : 'lg'}
+                icon="play_arrow"
+                iconFilled
+                onClick={handlePlayAlbum}
+                style={
+                  dualHeroActions
+                    ? { height: 'var(--pd-h-lg)', paddingLeft: '16px', paddingRight: '16px', gap: '6px' }
+                    : undefined
+                }
+                className={dualHeroActions ? 'shrink-0' : 'flex-1'}
+              >
+                {hasLocalPlayable ? 'Play' : 'Preview'}
+              </Button>
+            )}
 
-          {(missingTracks.length > 0 || (!isOnline && catTracks.length > 0)) && (
-            <Button
-              variant={showPrimaryPlay ? 'secondary' : 'primary'}
-              size="lg"
-              icon={isOnline ? 'download' : 'cloud_off'}
-              onClick={() => void handleGrabMissing()}
-              className="flex-1"
-            >
-              {isOnline
-                ? `Grab Missing (${missingTracks.length})`
-                : `Queue Offline (${catTracks.length})`}
-            </Button>
-          )}
+            {hasGrabAction && (
+              <Button
+                variant={showPrimaryPlay ? 'secondary' : 'primary'}
+                size={dualHeroActions ? 'md' : 'lg'}
+                icon={isOnline ? 'download' : 'cloud_off'}
+                onClick={() => void handleGrabMissing()}
+                style={
+                  dualHeroActions
+                    ? { height: 'var(--pd-h-lg)', paddingLeft: '14px', paddingRight: '14px', gap: '6px' }
+                    : undefined
+                }
+                className="min-w-0 flex-1"
+              >
+                {isOnline
+                  ? `Grab Missing (${missingTracks.length})`
+                  : `Queue Offline (${catTracks.length})`}
+              </Button>
+            )}
 
-          {!showPrimaryPlay && playableQueue.length > 0 && (
-            <Button
-              variant="secondary"
-              size="lg"
-              icon="play_arrow"
-              iconFilled
-              onClick={handlePlayAlbum}
-            >
-              Preview
-            </Button>
-          )}
-        </div>
+            {!showPrimaryPlay && hasPlayAction && (
+              <Button
+                variant="secondary"
+                size="md"
+                icon="play_arrow"
+                iconFilled
+                onClick={handlePlayAlbum}
+                style={{
+                  height: 'var(--pd-h-lg)',
+                  paddingLeft: '14px',
+                  paddingRight: '14px',
+                  gap: '6px',
+                  borderRadius: 'var(--r-pill)',
+                }}
+                className="shrink-0"
+              >
+                Preview
+              </Button>
+            )}
+          </div>
+        )}
       </section>
 
       {/* Only show skeletons when NEITHER local nor catalog tracks are loaded (prevents loading jump) */}
@@ -870,13 +909,6 @@ export function MobileAlbumView({
         </div>
       ) : (
         <section>
-          {showLongPressHint && (catTracks.length > 0 || localTracks.length > 0) && (
-            <p className="pd-micro mb-1 flex items-center gap-1.5 text-[var(--pd-ink-3)]">
-              <Icon name="touch_app" size={14} className="text-[var(--pd-ink-3)]" />
-              <span>Hold any track for options</span>
-            </p>
-          )}
-
           {catTracks.length > 0 ? (
             <div className="divide-y divide-[var(--pd-hairline)]">
               {catTracks.map((t) => {
@@ -1040,6 +1072,7 @@ export function MobileAlbumView({
                     title={t.title}
                     subtitle={subtitleParts.join(' · ')}
                     active={isPlayingRow}
+                    playing={isPlayingRow && isPlayerPlaying}
                     muted={!t.local_track_id && !activeJob}
                     canPlay={canPlay}
                     onTap={handlePlay}
@@ -1154,6 +1187,7 @@ export function MobileAlbumView({
                     title={t.title}
                     subtitle={subtitleParts.join(' · ')}
                     active={isPlayingRow}
+                    playing={isPlayingRow && isPlayerPlaying}
                     canPlay={canPlay}
                     onTap={handlePlay}
                     onLongPress={() =>
@@ -1248,6 +1282,7 @@ export function MobileArtistView({
   const [tab, setTab] = useState<MobileArtistTab>('overview');
   const [avatarLightboxOpen, setAvatarLightboxOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const filterPillsRail = useElasticRail({ fadePx: 18 });
 
   const localDirectQuery = useQuery({
     queryKey: ['library', 'artist', localArtistId],
@@ -1682,10 +1717,15 @@ export function MobileArtistView({
   ];
 
   return (
-    <div className="space-y-5">
-      {/* Container-Free P1A Artist Hero directly on canvas with circular avatar + Dynamic Color wash */}
+    <div className="space-y-4">
+      {/* Container-Free P1A Artist Hero flowing seamlessly behind the transparent top bar */}
       {isInitialLoading ? (
-        <div className="flex items-center gap-4 pt-1">
+        <div
+          style={{
+            paddingTop: 'calc(var(--p1a-safe-top, env(safe-area-inset-top, 0px)) + var(--p1a-topbar-h, 56px) + 8px)',
+          }}
+          className="flex items-center gap-4 pb-2"
+        >
           <Skeleton className="h-[88px] w-[88px] shrink-0" radius="pill" />
           <div className="flex-1 space-y-2">
             <Skeleton className="h-6 w-44" radius="sm" />
@@ -1695,11 +1735,12 @@ export function MobileArtistView({
       ) : (
         <section
           style={{
+            paddingTop: 'calc(var(--p1a-safe-top, env(safe-area-inset-top, 0px)) + var(--p1a-topbar-h, 56px) + 8px)',
             backgroundImage: ambientRgb
-              ? `radial-gradient(ellipse 95% 90% at 50% 0%, rgba(${ambientRgb}, 0.28), transparent 72%)`
-              : `radial-gradient(ellipse 95% 90% at 50% 0%, var(--pd-accent-soft), transparent 72%)`,
+              ? `radial-gradient(ellipse 115% 100% at 50% 0%, rgba(${ambientRgb}, 0.34), transparent 76%)`
+              : `radial-gradient(ellipse 115% 100% at 50% 0%, var(--pd-accent-soft), transparent 76%)`,
           }}
-          className="-mx-4 -mt-3 px-4 pt-3 pb-4"
+          className="-mx-4 px-4 pb-3"
         >
           <div className="flex items-center gap-4">
             <button
@@ -1725,9 +1766,9 @@ export function MobileArtistView({
             </button>
 
             <div className="min-w-0 flex-1">
-              <h1 className="pd-display-md selectable line-clamp-2 text-[var(--pd-ink-1)]">
+              <MarqueeText as="h1" className="pd-display-md selectable text-[var(--pd-ink-1)]">
                 {artistName}
-              </h1>
+              </MarqueeText>
               <p className="pd-caption pd-tabular mt-1 text-[var(--pd-ink-2)]">
                 {[
                   localData
@@ -1743,54 +1784,39 @@ export function MobileArtistView({
             </div>
           </div>
 
-          {(canFollow || effectiveLocalId) && (
-            <div className="mt-4 flex flex-wrap items-center gap-2.5">
-              {canFollow && (
-                <Button
-                  variant={isTracked ? 'primary' : 'secondary'}
-                  size="lg"
-                  icon="favorite"
-                  iconFilled={isTracked}
-                  loading={followPending}
-                  onClick={handleToggleFollow}
-                >
-                  {isTracked ? 'Following' : 'Follow'}
-                </Button>
-              )}
-              {effectiveLocalId && (
-                <Button
-                  variant={isLocalOnly ? 'danger' : 'secondary'}
-                  size="lg"
-                  icon="visibility_off"
-                  onClick={() => patchLocalMut.mutate({ is_local_only: !isLocalOnly })}
-                >
-                  {isLocalOnly ? 'Hidden from Wanted' : 'Hide from Wanted'}
-                </Button>
-              )}
+          {canFollow && (
+            <div className="mt-3.5 flex items-center gap-2">
+              <Button
+                variant={isTracked ? 'primary' : 'secondary'}
+                size="lg"
+                icon="favorite"
+                iconFilled={isTracked}
+                loading={followPending}
+                style={{ borderRadius: 'var(--r-pill)' }}
+                onClick={handleToggleFollow}
+              >
+                {isTracked ? 'Following' : 'Follow'}
+              </Button>
             </div>
           )}
         </section>
       )}
 
-      {/* Clean horizontally-scrollable 44px P1A Pill Tabs (zero truncation at 360px) */}
+      {/* Clean horizontally-scrollable 44px P1A Pill Tabs with elastic overscroll + edge fades (no noisy counts) */}
       <div
+        ref={filterPillsRail.railRef}
+        {...filterPillsRail.railHandlers}
+        style={filterPillsRail.railStyle}
         role="tablist"
         aria-label="Artist discography tabs"
-        className="pd-scrollbar-none -mx-4 flex scroll-pl-4 items-center gap-2 overflow-x-auto px-4"
+        className="pd-scrollbar-none -mx-4 flex scroll-pl-4 scroll-pr-4 items-center gap-2 overflow-x-auto px-4"
       >
         {(
           [
-            { value: 'overview', label: 'Overview', count: undefined },
-            { value: 'albums', label: 'Albums', count: albumReleases.length },
-            { value: 'singles_eps', label: 'Singles & EPs', count: singleEpReleases.length },
-            {
-              value: 'not_in_library',
-              label: 'Not in Library',
-              count:
-                isResolvingCatalog && notInLibraryReleases.length === 0
-                  ? undefined
-                  : notInLibraryReleases.length,
-            },
+            { value: 'overview', label: 'Overview' },
+            { value: 'albums', label: 'Albums' },
+            { value: 'singles_eps', label: 'Singles & EPs' },
+            { value: 'not_in_library', label: 'Not in Library' },
           ] as const
         ).map((item) => {
           const active = tab === item.value;
@@ -1809,25 +1835,11 @@ export function MobileArtistView({
                   : '1px solid var(--pd-hairline)',
                 color: active ? 'var(--pd-accent)' : 'var(--pd-ink-2)',
               }}
-              className={`pd-press pd-body-sm inline-flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap px-3.5 cursor-pointer transition-colors ${
+              className={`pd-press pd-body-sm inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap px-4 cursor-pointer transition-colors ${
                 active ? 'font-semibold' : 'font-medium hover:text-[var(--pd-ink-1)]'
               }`}
             >
-              <span>{item.label}</span>
-              {item.count !== undefined && (
-                <span
-                  style={{
-                    borderRadius: 'var(--r-pill)',
-                    backgroundColor: active
-                      ? 'color-mix(in srgb, var(--pd-accent) 18%, transparent)'
-                      : 'var(--pd-surface-3)',
-                    color: active ? 'var(--pd-accent)' : 'var(--pd-ink-3)',
-                  }}
-                  className="pd-micro pd-tabular inline-flex h-5 min-w-[20px] items-center justify-center px-1.5"
-                >
-                  {item.count}
-                </span>
-              )}
+              {item.label}
             </button>
           );
         })}

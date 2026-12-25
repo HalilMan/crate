@@ -488,14 +488,20 @@ export function MobileShell() {
       }
       className="p1a-shell relative flex h-[100dvh] w-full flex-col overflow-hidden bg-[var(--pd-surface-0)] text-[var(--pd-ink-1)]"
     >
-      {/* P1A 56px Page-Title Top App Bar (opaque surface-0, warning-only PC pill, zero Crate logo) */}
+      {/* P1A 56px Page-Title Top App Bar — transparent at scroll y=0 on detail views so hero wash flows seamlessly */}
       <header
         style={{
           paddingTop: 'var(--p1a-safe-top)',
-          backgroundColor: 'var(--pd-surface-0)',
+          backgroundColor: isDetailView
+            ? scrolled
+              ? 'var(--pd-surface-1)'
+              : 'transparent'
+            : scrolled
+              ? 'var(--pd-surface-1)'
+              : 'var(--pd-surface-0)',
           borderBottom: scrolled ? '1px solid var(--pd-hairline)' : '1px solid transparent',
         }}
-        className="z-30 shrink-0"
+        className={isDetailView ? 'absolute left-0 right-0 top-0 z-30' : 'z-30 shrink-0'}
       >
         <div
           style={{
@@ -604,7 +610,7 @@ export function MobileShell() {
         style={{
           paddingLeft: 'var(--p1a-gutter)',
           paddingRight: 'var(--p1a-gutter)',
-          paddingTop: '12px',
+          paddingTop: isDetailView ? '0px' : '12px',
           paddingBottom:
             'calc(var(--p1a-nav-h) + var(--p1a-safe-bottom) + var(--p1a-mini-offset, 0px) + 20px)',
         }}
@@ -616,6 +622,9 @@ export function MobileShell() {
               type="button"
               onClick={openSettings}
               style={{
+                marginTop: isDetailView
+                  ? 'calc(var(--p1a-safe-top) + var(--p1a-topbar-h) + 8px)'
+                  : undefined,
                 borderRadius: 'var(--r-lg)',
                 backgroundColor: 'color-mix(in srgb, var(--pd-err) 12%, transparent)',
                 border: '1px solid color-mix(in srgb, var(--pd-err) 35%, transparent)',
@@ -806,7 +815,7 @@ export function MobileShell() {
                   onClick={() => switchRootTab(id)}
                   className="flex min-h-[56px] flex-1 flex-col items-center justify-center gap-1"
                 >
-                  <div className="relative flex h-8 w-16 items-center justify-center">
+                  <div className="relative flex h-8 w-14 items-center justify-center">
                     <span
                       aria-hidden="true"
                       style={{
@@ -833,7 +842,7 @@ export function MobileShell() {
                           backgroundColor: warn ? 'var(--pd-warn)' : 'var(--pd-accent)',
                           color: warn ? '#141416' : 'var(--pd-accent-ink)',
                         }}
-                        className="pd-micro pd-tabular absolute right-[10px] top-[2px] z-20 inline-flex h-[18px] min-w-[18px] items-center justify-center px-1 text-[11px] leading-none"
+                        className="pd-micro pd-tabular absolute right-[6px] top-[2px] z-20 inline-flex h-[18px] min-w-[18px] items-center justify-center px-1 text-[11px] leading-none"
                       >
                         {badge > 99 ? '99+' : badge}
                       </span>

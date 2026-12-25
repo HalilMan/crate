@@ -123,9 +123,9 @@ pub async fn dismiss_radar_drop(db: &Database, release_id: &str) -> Result<()> {
         }
         let payload = serde_json::to_string(&list)?;
         conn.execute(
-            "INSERT INTO catalog_cache (cache_key, payload_json, expires_at)
-             VALUES (?1, ?2, ?3)
-             ON CONFLICT(cache_key) DO UPDATE SET payload_json = excluded.payload_json, expires_at = excluded.expires_at",
+            "INSERT INTO catalog_cache (cache_key, provider, payload_json, expires_at)
+             VALUES (?1, 'local', ?2, ?3)
+             ON CONFLICT(cache_key) DO UPDATE SET provider = excluded.provider, payload_json = excluded.payload_json, expires_at = excluded.expires_at",
             params![RADAR_DISMISSED_KEY, payload, now + 365 * 86400],
         )?;
 
@@ -262,9 +262,9 @@ pub async fn compute_new_drops(catalog: &CatalogService, force_refresh: bool) ->
             .db
             .run(move |conn| {
                 conn.execute(
-                    "INSERT INTO catalog_cache (cache_key, payload_json, expires_at)
-                     VALUES (?1, ?2, ?3)
-                     ON CONFLICT(cache_key) DO UPDATE SET payload_json = excluded.payload_json, expires_at = excluded.expires_at",
+                    "INSERT INTO catalog_cache (cache_key, provider, payload_json, expires_at)
+                     VALUES (?1, 'local', ?2, ?3)
+                     ON CONFLICT(cache_key) DO UPDATE SET provider = excluded.provider, payload_json = excluded.payload_json, expires_at = excluded.expires_at",
                     params![RADAR_CACHE_KEY, json, exp],
                 )?;
                 Ok(())

@@ -349,8 +349,123 @@ pre,
 
 .p1a-shell header {
   transition:
-    background-color 320ms var(--pd-ease-decel),
-    border-color 150ms var(--pd-ease-decel);
+    background-color 220ms var(--pd-ease-decel),
+    border-color 180ms var(--pd-ease-decel);
+}
+
+/* Smooth fade-masked auto-scroll marquee for overflowing titles */
+.pd-marquee-host {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.pd-marquee-host[data-overflow="true"] {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    #000 0%,
+    #000 calc(100% - 22px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    #000 0%,
+    #000 calc(100% - 22px),
+    transparent 100%
+  );
+}
+
+.pd-marquee-track {
+  display: inline-block;
+  white-space: nowrap;
+  will-change: transform;
+}
+
+@keyframes pd-marquee-pingpong {
+  0%,
+  20% {
+    transform: translate3d(0, 0, 0);
+  }
+  48%,
+  68% {
+    transform: translate3d(calc(-1 * var(--pd-marquee-shift, 0px)), 0, 0);
+  }
+  94%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.pd-marquee-host[data-overflow="true"] .pd-marquee-track {
+  animation: pd-marquee-pingpong var(--pd-marquee-dur, 10s) ease-in-out infinite;
+}
+
+/* Custom 5-bar micro-equalizer (animates in staggered wave when playing, settles to 5 tiny 2px dots when paused or reduced motion) */
+.pd-eq-bars {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 14px;
+}
+
+.pd-eq-bar {
+  width: 2px;
+  height: 2px;
+  border-radius: 9999px;
+  background-color: var(--pd-accent);
+  transition: height 180ms var(--pd-ease-decel);
+}
+
+@keyframes pd-eq-wave-1 {
+  0%, 100% { height: 4px; }
+  45% { height: 11px; }
+  75% { height: 6px; }
+}
+
+@keyframes pd-eq-wave-2 {
+  0%, 100% { height: 8px; }
+  35% { height: 14px; }
+  70% { height: 4px; }
+}
+
+@keyframes pd-eq-wave-3 {
+  0%, 100% { height: 13px; }
+  40% { height: 5px; }
+  80% { height: 11px; }
+}
+
+@keyframes pd-eq-wave-4 {
+  0%, 100% { height: 6px; }
+  30% { height: 12px; }
+  65% { height: 4px; }
+}
+
+@keyframes pd-eq-wave-5 {
+  0%, 100% { height: 9px; }
+  50% { height: 3px; }
+  85% { height: 12px; }
+}
+
+.pd-eq-bars[data-playing="true"] .pd-eq-bar:nth-child(1) {
+  animation: pd-eq-wave-1 820ms ease-in-out infinite;
+}
+
+.pd-eq-bars[data-playing="true"] .pd-eq-bar:nth-child(2) {
+  animation: pd-eq-wave-2 740ms ease-in-out -180ms infinite;
+}
+
+.pd-eq-bars[data-playing="true"] .pd-eq-bar:nth-child(3) {
+  animation: pd-eq-wave-3 880ms ease-in-out -320ms infinite;
+}
+
+.pd-eq-bars[data-playing="true"] .pd-eq-bar:nth-child(4) {
+  animation: pd-eq-wave-4 760ms ease-in-out -120ms infinite;
+}
+
+.pd-eq-bars[data-playing="true"] .pd-eq-bar:nth-child(5) {
+  animation: pd-eq-wave-5 840ms ease-in-out -260ms infinite;
 }
 
 .p1a-bottom-nav {
@@ -737,6 +852,16 @@ input[type="number"]::-webkit-outer-spin-button,
     animation: none !important;
   }
 
+  .pd-marquee-host[data-overflow="true"] .pd-marquee-track {
+    animation: none !important;
+    transform: none !important;
+  }
+
+  .pd-eq-bars[data-playing="true"] .pd-eq-bar {
+    animation: none !important;
+    height: 2px !important;
+  }
+
   .animate-spin {
     animation-duration: 2.8s !important;
   }
@@ -792,6 +917,18 @@ html[data-pd-reduce-motion="true"] .pd-skeleton,
 .pd1-root[data-pd-reduce-motion="true"] .pd-view-enter,
 .pd1-root[data-pd-reduce-motion="true"] .pd-skeleton {
   animation: none !important;
+}
+
+html[data-pd-reduce-motion="true"] .pd-marquee-host[data-overflow="true"] .pd-marquee-track,
+.pd1-root[data-pd-reduce-motion="true"] .pd-marquee-host[data-overflow="true"] .pd-marquee-track {
+  animation: none !important;
+  transform: none !important;
+}
+
+html[data-pd-reduce-motion="true"] .pd-eq-bars[data-playing="true"] .pd-eq-bar,
+.pd1-root[data-pd-reduce-motion="true"] .pd-eq-bars[data-playing="true"] .pd-eq-bar {
+  animation: none !important;
+  height: 2px !important;
 }
 
 html[data-pd-reduce-motion="true"] .animate-spin,

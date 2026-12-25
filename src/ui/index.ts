@@ -19,6 +19,7 @@ export { EmptyState, type EmptyStateProps } from './EmptyState';
 export { Icon, type IconProps, type IconSize } from './Icon';
 export { IconButton, type IconButtonProps, type IconButtonVariant } from './IconButton';
 export { Input, type InputProps } from './Input';
+export { MarqueeText, type MarqueeTextProps } from './MarqueeText';
 export { ConfirmModal, Modal, type ConfirmModalProps, type ModalProps } from './Modal';
 export { SearchInput, type SearchInputProps } from './SearchInput';
 export { Segmented, type SegmentedOption, type SegmentedProps } from './Segmented';

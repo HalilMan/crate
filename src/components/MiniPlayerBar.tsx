@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { useAmbientArtworkColor } from '../lib/artworkColor';
 import { mediaUrl } from '../state/connection';
 import { useUiPrefsStore } from '../state/uiPrefs';
-import { CoverImage, Icon, Slider, copyTextWithToast, openCrateContextMenu, usePresence } from '../ui';
+import { CoverImage, Icon, MarqueeText, Slider, copyTextWithToast, openCrateContextMenu, usePresence } from '../ui';
 
 const VOLUME_STORAGE_KEY = 'crate.player.volume.v1';
 
@@ -457,9 +457,12 @@ export function MiniPlayerBar({
             </div>
 
             <div className="min-w-0 flex-1">
-              <p className="pd-body-md truncate font-semibold leading-tight text-[var(--pd-ink-1)]">
+              <MarqueeText
+                as="p"
+                className="pd-body-md font-semibold leading-tight text-[var(--pd-ink-1)]"
+              >
                 {displayTrack.title}
-              </p>
+              </MarqueeText>
               <p className="pd-caption mt-0.5 truncate leading-tight text-[var(--pd-ink-2)]">
                 {displayTrack.artist}
               </p>
