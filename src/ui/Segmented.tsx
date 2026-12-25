@@ -91,7 +91,7 @@ export function Segmented<T extends string>({
         border: '1px solid var(--pd-hairline)',
         padding: '4px',
       }}
-      className={`relative inline-flex max-w-full shrink-0 items-center gap-0.5 overflow-hidden ${fullWidth ? 'w-full' : ''} ${className}`}
+      className={`pd-scrollbar-none relative inline-flex max-w-full shrink-0 items-center gap-0.5 overflow-x-auto overflow-y-hidden ${fullWidth ? 'w-full' : ''} ${className}`}
     >
       {thumb.ready && (
         <span
@@ -137,12 +137,12 @@ export function Segmented<T extends string>({
               backgroundColor: 'transparent',
               color: active ? 'var(--pd-ink-1)' : 'var(--pd-ink-2)',
             }}
-            className={`pd-press relative z-[1] inline-flex min-w-0 items-center justify-center font-medium whitespace-nowrap cursor-pointer transition-colors ${
-              iconOnly ? 'px-0' : fullWidth ? 'gap-1 px-1.5' : 'gap-1.5 px-3'
-            } ${fullWidth ? 'flex-1' : ''} ${!active ? 'hover:text-[var(--pd-ink-1)]' : ''}`}
+            className={`pd-press relative z-[1] inline-flex shrink-0 items-center justify-center font-medium whitespace-nowrap cursor-pointer transition-colors ${
+              iconOnly ? 'px-0' : fullWidth ? 'gap-1 px-2.5' : 'gap-1.5 px-3'
+            } ${fullWidth ? 'flex-auto' : ''} ${!active ? 'hover:text-[var(--pd-ink-1)]' : ''}`}
           >
             {opt.icon && <Icon name={opt.icon} size={spec.iconSize - 2} filled={active} />}
-            {opt.label && <span className="truncate">{opt.label}</span>}
+            {opt.label && <span>{opt.label}</span>}
             {opt.badge !== undefined && (
               <span
                 style={{

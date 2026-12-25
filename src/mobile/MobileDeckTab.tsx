@@ -14,6 +14,7 @@ import {
   EmptyState,
   Icon,
   IconButton,
+  MarqueeText,
   SearchInput,
   Segmented,
 } from '../ui';
@@ -634,9 +635,12 @@ export function MobileDeckTab({
           <div className="flex items-center gap-2.5">
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
-                <p className="pd-body-md truncate font-medium text-[var(--pd-ink-1)]">
+                <MarqueeText
+                  as="p"
+                  className="pd-body-md min-w-0 flex-1 font-medium text-[var(--pd-ink-1)]"
+                >
                   {j.target_track}
-                </p>
+                </MarqueeText>
                 <Badge
                   tone={
                     j.status === 'completed'
@@ -766,7 +770,7 @@ export function MobileDeckTab({
         </Card>
       )}
 
-      {/* Clean 2-Row Toolbar (fits 328px cleanly with zero right-edge cutoff) */}
+      {/* Clean 2-Row Toolbar (fits 328px cleanly with zero right-edge cutoff or tab truncation) */}
       <div className="space-y-2.5">
         <Segmented<DeckFilter>
           size="lg"
@@ -774,10 +778,10 @@ export function MobileDeckTab({
           value={filter}
           onChange={setFilter}
           options={[
-            { value: 'active', label: 'Active', badge: counts.active > 0 ? counts.active : undefined },
-            { value: 'action', label: 'Issues', badge: counts.action > 0 ? counts.action : undefined },
-            { value: 'done', label: 'Done', badge: counts.done > 0 ? counts.done : undefined },
-            { value: 'all', label: 'All', badge: counts.all > 0 ? counts.all : undefined },
+            { value: 'all', label: 'All' },
+            { value: 'active', label: 'Active' },
+            { value: 'action', label: 'Issues' },
+            { value: 'done', label: 'Done' },
           ]}
         />
 

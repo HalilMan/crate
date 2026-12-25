@@ -13,10 +13,10 @@ export const MOBILE_APP_ICON_OPTIONS: readonly {
   shortLabel: string;
   src: string;
 }[] = [
-  { id: 'icon1', label: 'Classic Crimson', shortLabel: 'Classic', src: '/app-icons/icon1.png' },
-  { id: 'icon2', label: 'Obsidian Silver', shortLabel: 'Obsidian', src: '/app-icons/icon2.png' },
+  { id: 'icon1', label: 'Classic Crimson', shortLabel: 'Crimson', src: '/app-icons/icon1.png' },
+  { id: 'icon2', label: 'Obsidian Silver', shortLabel: 'Silver', src: '/app-icons/icon2.png' },
   { id: 'icon3', label: 'Bone & Oxblood', shortLabel: 'Bone', src: '/app-icons/icon3.png' },
-  { id: 'icon4', label: 'Aubergine', shortLabel: 'Aubergine', src: '/app-icons/icon4.png' },
+  { id: 'icon4', label: 'Aubergine', shortLabel: 'Plum', src: '/app-icons/icon4.png' },
 ] as const;
 
 interface AppIconNativePlugin {

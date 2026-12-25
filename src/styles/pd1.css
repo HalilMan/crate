@@ -349,8 +349,56 @@ pre,
 
 .p1a-shell header {
   transition:
-    background-color 320ms var(--pd-ease-decel),
-    border-color 150ms var(--pd-ease-decel);
+    background-color 220ms var(--pd-ease-decel),
+    border-color 180ms var(--pd-ease-decel);
+}
+
+/* Smooth fade-masked auto-scroll marquee for overflowing titles */
+.pd-marquee-host {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.pd-marquee-host[data-overflow="true"] {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    #000 0%,
+    #000 calc(100% - 22px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    #000 0%,
+    #000 calc(100% - 22px),
+    transparent 100%
+  );
+}
+
+.pd-marquee-track {
+  display: inline-block;
+  white-space: nowrap;
+  will-change: transform;
+}
+
+@keyframes pd-marquee-pingpong {
+  0%,
+  20% {
+    transform: translate3d(0, 0, 0);
+  }
+  48%,
+  68% {
+    transform: translate3d(calc(-1 * var(--pd-marquee-shift, 0px)), 0, 0);
+  }
+  94%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.pd-marquee-host[data-overflow="true"] .pd-marquee-track {
+  animation: pd-marquee-pingpong var(--pd-marquee-dur, 10s) ease-in-out infinite;
 }
 
 .p1a-bottom-nav {
@@ -737,6 +785,11 @@ input[type="number"]::-webkit-outer-spin-button,
     animation: none !important;
   }
 
+  .pd-marquee-host[data-overflow="true"] .pd-marquee-track {
+    animation: none !important;
+    transform: none !important;
+  }
+
   .animate-spin {
     animation-duration: 2.8s !important;
   }
@@ -792,6 +845,12 @@ html[data-pd-reduce-motion="true"] .pd-skeleton,
 .pd1-root[data-pd-reduce-motion="true"] .pd-view-enter,
 .pd1-root[data-pd-reduce-motion="true"] .pd-skeleton {
   animation: none !important;
+}
+
+html[data-pd-reduce-motion="true"] .pd-marquee-host[data-overflow="true"] .pd-marquee-track,
+.pd1-root[data-pd-reduce-motion="true"] .pd-marquee-host[data-overflow="true"] .pd-marquee-track {
+  animation: none !important;
+  transform: none !important;
 }
 
 html[data-pd-reduce-motion="true"] .animate-spin,

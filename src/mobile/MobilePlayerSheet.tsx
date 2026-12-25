@@ -16,6 +16,7 @@ import {
   CoverImage,
   Icon,
   IconButton,
+  MarqueeText,
   Slider,
   usePresence,
 } from '../ui';
@@ -61,13 +62,9 @@ export function MobilePlayerSheet({
     playing,
     progress,
     duration,
-    volume,
-    muted,
     togglePlay,
     nextTrack,
     prevTrack,
-    setVolume,
-    toggleMute,
     stop,
   } = usePlayerStore();
   const isOnline = useConnectionStore((s) => s.pcStatus === 'online');
@@ -141,10 +138,6 @@ export function MobilePlayerSheet({
 
   const hasPrev = queue.length > 1 && queueIndex > 0;
   const hasNext = queue.length > 1 && queueIndex >= 0 && queueIndex < queue.length - 1;
-  const effectiveVol = muted ? 0 : volume;
-  const volPct = Math.round(effectiveVol * 100);
-  const volumeIconName =
-    effectiveVol === 0 ? 'volume_off' : effectiveVol < 0.5 ? 'volume_down' : 'volume_up';
 
   const canOpenAlbum = Boolean(
     displayTrack.localAlbumId || (displayTrack.catalogProvider && displayTrack.catalogId),
@@ -280,7 +273,9 @@ export function MobilePlayerSheet({
               {displayTrack.isPreview ? '30s Catalog Preview' : 'Now Playing'}
             </p>
             {displayTrack.album && (
-              <p className="pd-caption truncate text-[var(--pd-ink-3)]">{displayTrack.album}</p>
+              <MarqueeText as="p" className="pd-caption text-[var(--pd-ink-3)]">
+                {displayTrack.album}
+              </MarqueeText>
             )}
           </div>
 
@@ -332,9 +327,9 @@ export function MobilePlayerSheet({
 
         {/* Track Title + Clickable Artist & Album Links */}
         <div className="space-y-0.5 text-left">
-          <h1 className="pd-display-md selectable line-clamp-2 text-[var(--pd-ink-1)]">
+          <MarqueeText as="h1" className="pd-display-md selectable text-[var(--pd-ink-1)]">
             {displayTrack.title}
-          </h1>
+          </MarqueeText>
 
           <div className="-my-1.5 flex flex-wrap items-center gap-x-1.5">
             {canOpenArtist ? (
@@ -400,92 +395,76 @@ export function MobilePlayerSheet({
           </div>
         </div>
 
-        {/* Transport Controls (Previous / Play-Pause / Next / Stop — all >= 48px) */}
-        <div className="flex items-center justify-center gap-4">
-          <button
-            type="button"
-            aria-label="Previous track"
-            onClick={handlePrev}
-            className="pd-press inline-flex h-12 w-12 items-center justify-center rounded-full text-[var(--pd-ink-1)] transition-colors hover:bg-[var(--pd-surface-2)] cursor-pointer"
-          >
-            <Icon name="skip_previous" size={30} filled />
-          </button>
+        {/* Dead-Centered Transport Cluster: Previous | Play/Pause | Next centered via 1fr_auto_1fr, calm borderless Stop on right */}
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center">
+          <div aria-hidden="true" />
 
-          <button
-            type="button"
-            aria-label={playing ? 'Pause' : 'Play'}
-            onClick={togglePlay}
-            style={{
-              backgroundColor: 'var(--pd-accent)',
-              color: 'var(--pd-accent-ink)',
-              boxShadow: '0 8px 24px var(--pd-accent-glow)',
-            }}
-            className="pd-press inline-flex h-16 w-16 shrink-0 items-center justify-center rounded-full cursor-pointer hover:brightness-110"
-          >
-            <Icon name={playing ? 'pause' : 'play_arrow'} size={36} filled />
-          </button>
+          <div className="flex items-center justify-center gap-4">
+            <button
+              type="button"
+              aria-label="Previous track"
+              onClick={handlePrev}
+              className="pd-press inline-flex h-12 w-12 items-center justify-center rounded-full text-[var(--pd-ink-1)] transition-colors hover:bg-[var(--pd-surface-2)] cursor-pointer"
+            >
+              <Icon name="skip_previous" size={30} filled />
+            </button>
 
-          <button
-            type="button"
-            aria-label="Next track"
-            disabled={!hasNext}
-            onClick={nextTrack}
-            className={`pd-press inline-flex h-12 w-12 items-center justify-center rounded-full transition-colors ${
-              hasNext
-                ? 'text-[var(--pd-ink-1)] hover:bg-[var(--pd-surface-2)] cursor-pointer'
-                : 'text-[var(--pd-ink-3)] opacity-35'
-            }`}
-          >
-            <Icon name="skip_next" size={30} filled />
-          </button>
+            <button
+              type="button"
+              aria-label={playing ? 'Pause' : 'Play'}
+              onClick={togglePlay}
+              style={{
+                backgroundColor: 'var(--pd-accent)',
+                color: 'var(--pd-accent-ink)',
+                boxShadow: '0 8px 24px var(--pd-accent-glow)',
+              }}
+              className="pd-press inline-flex h-16 w-16 shrink-0 items-center justify-center rounded-full cursor-pointer hover:brightness-110"
+            >
+              <Icon name={playing ? 'pause' : 'play_arrow'} size={36} filled />
+            </button>
 
-          <button
-            type="button"
-            aria-label="Stop playback"
-            onClick={handleStop}
-            style={{
-              backgroundColor: 'var(--pd-surface-2)',
-              border: '1px solid var(--pd-hairline)',
-            }}
-            className="pd-press inline-flex h-12 w-12 items-center justify-center rounded-full text-[var(--pd-ink-2)] transition-colors hover:text-[var(--pd-ink-1)] cursor-pointer"
-          >
-            <Icon name="stop" size={24} filled />
-          </button>
+            <button
+              type="button"
+              aria-label="Next track"
+              disabled={!hasNext}
+              onClick={nextTrack}
+              className={`pd-press inline-flex h-12 w-12 items-center justify-center rounded-full transition-colors ${
+                hasNext
+                  ? 'text-[var(--pd-ink-1)] hover:bg-[var(--pd-surface-2)] cursor-pointer'
+                  : 'text-[var(--pd-ink-3)] opacity-35'
+              }`}
+            >
+              <Icon name="skip_next" size={30} filled />
+            </button>
+          </div>
+
+          <div className="flex items-center justify-end">
+            <button
+              type="button"
+              aria-label="Stop playback"
+              onClick={handleStop}
+              className="pd-press inline-flex h-12 w-12 items-center justify-center rounded-full bg-transparent text-[var(--pd-ink-2)] transition-colors hover:bg-[var(--pd-surface-2)]/60 hover:text-[var(--pd-ink-1)] cursor-pointer"
+            >
+              <Icon name="stop" size={24} filled />
+            </button>
+          </div>
         </div>
 
-        {/* Volume / Mute Control */}
-        <div className="flex items-center gap-2.5">
-          <IconButton
-            icon={volumeIconName}
-            size="lg"
-            variant="ghost"
-            pill
-            onClick={toggleMute}
-            label={muted ? 'Unmute' : 'Mute'}
-            className="-ml-2 shrink-0"
-          />
-          <Slider
-            aria-label="Volume"
-            min={0}
-            max={100}
-            step={1}
-            value={volPct}
-            onChange={(v) => setVolume(v / 100)}
-            className="min-w-0 flex-1"
-          />
-          <span className="pd-micro pd-tabular w-9 shrink-0 text-right text-[var(--pd-ink-2)]">
-            {volPct}%
-          </span>
-        </div>
-
-        {/* Quick Actions: Open Album + Mastering Certificate */}
+        {/* Clean Un-Truncated Compact Footer Actions */}
         <div className="grid grid-cols-2 gap-2.5 pt-1">
           <Button
             variant="secondary"
-            size="lg"
+            size="md"
             icon="album"
             fullWidth
             disabled={!canOpenAlbum}
+            style={{
+              height: 'var(--pd-h-lg)',
+              paddingLeft: '12px',
+              paddingRight: '12px',
+              gap: '6px',
+              borderRadius: 'var(--r-pill)',
+            }}
             onClick={() => {
               onClose();
               onOpenAlbum(displayTrack);
@@ -495,14 +474,21 @@ export function MobilePlayerSheet({
           </Button>
           <Button
             variant="secondary"
-            size="lg"
+            size="md"
             icon="graphic_eq"
             fullWidth
             loading={auditing}
             disabled={!canInspectCert}
+            style={{
+              height: 'var(--pd-h-lg)',
+              paddingLeft: '12px',
+              paddingRight: '12px',
+              gap: '6px',
+              borderRadius: 'var(--r-pill)',
+            }}
             onClick={() => void handleOpenCert()}
           >
-            Mastering Cert
+            Certificate
           </Button>
         </div>
       </div>

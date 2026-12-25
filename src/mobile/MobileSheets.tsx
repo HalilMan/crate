@@ -502,10 +502,19 @@ export function MobileSettingsPage({
             </div>
           </div>
           <Button
-            variant="secondary"
+            variant="ghost"
             size="md"
-            style={{ minHeight: '44px', paddingLeft: '14px', paddingRight: '14px' }}
-            className="shrink-0"
+            style={{
+              height: '44px',
+              minHeight: '44px',
+              paddingLeft: '14px',
+              paddingRight: '14px',
+              borderRadius: 'var(--r-pill)',
+              backgroundColor: `color-mix(in srgb, ${statusToneColor} 18%, rgba(255, 255, 255, 0.08))`,
+              border: `1px solid color-mix(in srgb, ${statusToneColor} 32%, transparent)`,
+              color: 'var(--pd-ink-1)',
+            }}
+            className="shrink-0 font-medium"
             onClick={() => void checkHealth()}
           >
             Ping
@@ -515,22 +524,30 @@ export function MobileSettingsPage({
         <div className="grid grid-cols-2 gap-2">
           <Button
             variant="primary"
-            size="lg"
+            size="md"
             icon="qr_code_scanner"
             fullWidth
-            style={{ paddingLeft: '12px', paddingRight: '12px' }}
-            className="gap-1.5"
+            style={{
+              height: 'var(--pd-h-lg)',
+              paddingLeft: '10px',
+              paddingRight: '10px',
+              gap: '6px',
+            }}
             onClick={() => setRepairing(true)}
           >
             Reconnect
           </Button>
           <Button
             variant="danger"
-            size="lg"
+            size="md"
             icon="link_off"
             fullWidth
-            style={{ paddingLeft: '12px', paddingRight: '12px' }}
-            className="gap-1.5"
+            style={{
+              height: 'var(--pd-h-lg)',
+              paddingLeft: '10px',
+              paddingRight: '10px',
+              gap: '6px',
+            }}
             onClick={() => {
               hapticMedium();
               void clearConnection();
@@ -548,22 +565,30 @@ export function MobileSettingsPage({
           <div className="grid grid-cols-2 gap-2">
             <Button
               variant="secondary"
-              size="lg"
+              size="md"
               icon={slskd?.paused_by_user ? 'play_arrow' : 'pause'}
               fullWidth
-              style={{ paddingLeft: '12px', paddingRight: '12px' }}
-              className="gap-1.5"
+              style={{
+                height: 'var(--pd-h-lg)',
+                paddingLeft: '10px',
+                paddingRight: '10px',
+                gap: '6px',
+              }}
               onClick={() => pauseMut.mutate()}
             >
               {slskd?.paused_by_user ? 'Resume' : 'Pause'}
             </Button>
             <Button
               variant="secondary"
-              size="lg"
+              size="md"
               icon="refresh"
               fullWidth
-              style={{ paddingLeft: '12px', paddingRight: '12px' }}
-              className="gap-1.5"
+              style={{
+                height: 'var(--pd-h-lg)',
+                paddingLeft: '10px',
+                paddingRight: '10px',
+                gap: '6px',
+              }}
               onClick={() => scanMut.mutate()}
             >
               Scan Disk
@@ -591,21 +616,21 @@ export function MobileSettingsPage({
                       : '1px solid var(--pd-hairline)',
                     backgroundColor: active ? 'var(--pd-accent-soft)' : 'var(--pd-surface-2)',
                   }}
-                  className="pd-press flex min-h-[44px] items-center justify-between gap-2 px-3 text-left"
+                  className="pd-press flex min-h-[44px] items-center justify-between gap-1.5 px-2.5 text-left"
                 >
-                  <span className="flex min-w-0 items-center gap-2">
+                  <span className="flex min-w-0 items-center gap-1.5">
                     <span
-                      className="h-4 w-4 shrink-0 rounded-[4px] border border-black/20"
+                      className="h-3.5 w-3.5 shrink-0 rounded-[4px] border border-black/20"
                       style={{ backgroundColor: t.canvas }}
                     />
-                    <span className="pd-body-sm truncate font-medium text-[var(--pd-ink-1)]">
+                    <span className="pd-body-sm whitespace-nowrap font-medium text-[var(--pd-ink-1)]">
                       {t.label}
                     </span>
                   </span>
                   {active && (
                     <Icon
                       name="check"
-                      size={18}
+                      size={16}
                       className="shrink-0 text-[var(--pd-accent)]"
                     />
                   )}
@@ -670,12 +695,12 @@ export function MobileSettingsPage({
           </div>
         </div>
 
-        <div className="space-y-2">
+        <div className="space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <span className="pd-body-sm font-semibold text-[var(--pd-ink-1)]">App Icon</span>
             <span className="pd-caption text-[var(--pd-ink-3)]">Launcher icon</span>
           </div>
-          <div className="grid grid-cols-4 gap-2">
+          <div className="grid grid-cols-4 gap-2 pt-0.5">
             {MOBILE_APP_ICON_OPTIONS.map((opt) => {
               const selected = appIcon === opt.id;
               return (
@@ -686,36 +711,27 @@ export function MobileSettingsPage({
                   aria-label={`Use ${opt.label} app icon`}
                   aria-pressed={selected}
                   onClick={() => void handleSelectAppIcon(opt.id)}
-                  style={{
-                    borderRadius: 'var(--r-md)',
-                    border: selected
-                      ? '1px solid var(--pd-accent)'
-                      : '1px solid var(--pd-hairline)',
-                    backgroundColor: selected ? 'var(--pd-accent-soft)' : 'var(--pd-surface-2)',
-                  }}
-                  className="pd-press flex min-h-[82px] flex-col items-center justify-center gap-1.5 px-1.5 py-2 text-center"
+                  className="pd-press flex min-h-[78px] flex-col items-center justify-start gap-2 pt-1 text-center cursor-pointer"
                 >
-                  <span className="relative block h-11 w-11 shrink-0 overflow-hidden rounded-[22%] shadow-sm">
+                  <span
+                    style={{
+                      boxShadow: selected
+                        ? '0 0 0 2px var(--pd-surface-1), 0 0 0 4px var(--pd-accent), 0 8px 18px rgba(0, 0, 0, 0.32)'
+                        : '0 2px 8px rgba(0, 0, 0, 0.22)',
+                    }}
+                    className={`relative block h-[52px] w-[52px] shrink-0 overflow-hidden rounded-[22%] transition-transform ${
+                      selected ? 'scale-[1.03]' : 'opacity-85 hover:opacity-100'
+                    }`}
+                  >
                     <img
                       src={opt.src}
                       alt={opt.label}
                       className="h-full w-full scale-[1.04] object-cover"
                     />
-                    {selected && (
-                      <span
-                        style={{
-                          backgroundColor: 'var(--pd-accent)',
-                          color: 'var(--pd-accent-ink)',
-                        }}
-                        className="absolute bottom-0.5 right-0.5 flex h-4 w-4 items-center justify-center rounded-full shadow"
-                      >
-                        <Icon name="check" size={12} />
-                      </span>
-                    )}
                   </span>
                   <span
-                    className={`pd-micro w-full truncate ${
-                      selected ? 'text-[var(--pd-accent)]' : 'text-[var(--pd-ink-2)]'
+                    className={`pd-caption whitespace-nowrap leading-none ${
+                      selected ? 'font-semibold text-[var(--pd-accent)]' : 'text-[var(--pd-ink-2)]'
                     }`}
                   >
                     {opt.shortLabel}
