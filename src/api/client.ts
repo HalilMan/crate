@@ -264,30 +264,43 @@ export const api = {
     ),
 
   // Catalog ("what he meant to write")
-  searchCatalog: (q: string) =>
-    apiFetch<CatalogSearchResponse>(`/api/v1/catalog/search?q=${encodeURIComponent(q)}`),
+  searchCatalog: (q: string, refresh = false) =>
+    apiFetch<CatalogSearchResponse>(
+      `/api/v1/catalog/search?q=${encodeURIComponent(q)}${refresh ? '&refresh=true' : ''}`,
+    ),
   resolveCatalogArtistByName: async (
     artistName: string,
     localArtistId?: number | null,
+    refresh = false,
   ): Promise<CatalogArtistResult | null> => {
     const trimmed = artistName.trim();
     const norm = normalizeArtistMatchName(trimmed);
     if (!norm || norm.length < 2 || GENERIC_ARTIST_NAMES.has(norm)) {
       return null;
     }
-    const res = await apiFetch<CatalogSearchResponse>(
-      `/api/v1/catalog/search?q=${encodeURIComponent(trimmed)}`,
+    const artists = await apiFetch<CatalogArtistResult[]>(
+      `/api/v1/catalog/artist/resolve?name=${encodeURIComponent(trimmed)}${refresh ? '&refresh=true' : ''}`,
     );
-    return pickMatchingCatalogArtist(trimmed, res.artists ?? [], localArtistId);
+    return pickMatchingCatalogArtist(trimmed, artists ?? [], localArtistId);
   },
-  getCatalogArtist: (provider: string, id: string, includeExtras = false) =>
+  getCatalogArtist: (provider: string, id: string, includeExtras = false, refresh = false) =>
     apiFetch<CatalogArtistDetail>(
-      `/api/v1/catalog/artist/${encodeURIComponent(provider)}/${encodeURIComponent(id)}?include_extras=${includeExtras}`,
+      `/api/v1/catalog/artist/${encodeURIComponent(provider)}/${encodeURIComponent(id)}?include_extras=${includeExtras}${refresh ? '&refresh=true' : ''}`,
     ),
-  getCatalogAlbum: (provider: string, id: string, localAlbumId?: number | null) =>
-    apiFetch<CatalogAlbumDetail>(
-      `/api/v1/catalog/album/${encodeURIComponent(provider)}/${encodeURIComponent(id)}${localAlbumId ? `?local_album_id=${localAlbumId}` : ''}`,
-    ),
+  getCatalogAlbum: (
+    provider: string,
+    id: string,
+    localAlbumId?: number | null,
+    refresh = false,
+  ) => {
+    const params = new URLSearchParams();
+    if (localAlbumId) params.set('local_album_id', String(localAlbumId));
+    if (refresh) params.set('refresh', 'true');
+    const qs = params.toString();
+    return apiFetch<CatalogAlbumDetail>(
+      `/api/v1/catalog/album/${encodeURIComponent(provider)}/${encodeURIComponent(id)}${qs ? `?${qs}` : ''}`,
+    );
+  },
   importPlaylist: (url: string) =>
     apiFetch<PlaylistImportResponse>('/api/v1/catalog/import-playlist', {
       method: 'POST',

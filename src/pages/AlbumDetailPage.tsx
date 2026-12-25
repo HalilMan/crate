@@ -121,9 +121,17 @@ export function AlbumDetailPage({
     mode === 'catalog' ? catalogId : (localQuery.data?.album.catalog_id ?? undefined);
 
   const catalogQuery = useQuery({
-    queryKey: ['catalog', 'album', resolvedProvider, resolvedId, localAlbumId],
+    queryKey: [
+      'catalog',
+      'album',
+      resolvedProvider?.trim().toLowerCase(),
+      resolvedId?.trim().toLowerCase(),
+      localAlbumId ?? null,
+    ],
     queryFn: () => api.getCatalogAlbum(resolvedProvider!, resolvedId!, localAlbumId),
     enabled: !!resolvedProvider && !!resolvedId,
+    staleTime: 30 * 60 * 1000,
+    gcTime: 60 * 60 * 1000,
   });
 
   const catAlbum = catalogQuery.data?.album;

@@ -40,7 +40,14 @@ import { APP_VERSION, useUpdaterStore } from './state/updater';
 import { ContextMenuHost, Icon, IconButton, TooltipHost } from './ui';
 
 const queryClient = new QueryClient({
-  defaultOptions: { queries: { staleTime: 15_000, retry: 1 } },
+  defaultOptions: {
+    queries: {
+      staleTime: 60_000,
+      gcTime: 30 * 60 * 1000,
+      refetchOnWindowFocus: false,
+      retry: 1,
+    },
+  },
 });
 
 export type ShelfSubTab = 'collection' | 'wanted' | 'lab';

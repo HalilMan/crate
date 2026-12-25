@@ -56,10 +56,12 @@ export function MobileDigTab({
   const effectiveMode = isOnline ? mode : 'catalog';
 
   const catalogQuery = useQuery({
-    queryKey: ['mobile-dig', isOnline ? 'pc' : 'offline', submitted],
+    queryKey: ['catalog', 'search', isOnline ? 'pc' : 'offline', submitted.trim().toLowerCase()],
     queryFn: () =>
       isOnline ? api.searchCatalog(submitted) : searchPublicCatalogOffline(submitted),
     enabled: effectiveMode === 'catalog' && submitted.trim().length > 0,
+    staleTime: 10 * 60 * 1000,
+    gcTime: 30 * 60 * 1000,
   });
 
   const peerSearchMut = useMutation({

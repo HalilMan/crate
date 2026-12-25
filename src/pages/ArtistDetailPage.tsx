@@ -173,7 +173,7 @@ export function ArtistDetailPage({
     queryKey: ['catalog', 'resolve-artist', localArtistId, localArtistDisplayName.toLowerCase()],
     queryFn: () => api.resolveCatalogArtistByName(localArtistDisplayName, localArtistId),
     enabled: needsCatalogResolve,
-    staleTime: 30 * 60 * 1000,
+    staleTime: 10 * 60 * 1000,
     gcTime: 60 * 60 * 1000,
     retry: false,
   });
@@ -182,10 +182,16 @@ export function ArtistDetailPage({
   const resolvedCatalogId = directCatalogId ?? resolvedCatalogMatchQuery.data?.id;
 
   const catalogQuery = useQuery({
-    queryKey: ['catalog', 'artist', resolvedProvider, resolvedCatalogId],
+    queryKey: [
+      'catalog',
+      'artist',
+      resolvedProvider?.trim().toLowerCase(),
+      resolvedCatalogId?.trim().toLowerCase(),
+    ],
     queryFn: () => api.getCatalogArtist(resolvedProvider!, resolvedCatalogId!, true),
     enabled: !!resolvedProvider && !!resolvedCatalogId,
-    staleTime: 10 * 60 * 1000,
+    staleTime: 30 * 60 * 1000,
+    gcTime: 60 * 60 * 1000,
     retry: 1,
   });
 

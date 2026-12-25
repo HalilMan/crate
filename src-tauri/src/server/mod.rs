@@ -294,6 +294,10 @@ pub fn build_router(state: AppState) -> Router {
         // Catalog
         .route("/api/v1/catalog/search", get(routes::catalog::search_catalog))
         .route(
+            "/api/v1/catalog/artist/resolve",
+            get(routes::catalog::resolve_catalog_artist),
+        )
+        .route(
             "/api/v1/catalog/artist/{provider}/{id}",
             get(routes::catalog::get_catalog_artist),
         )

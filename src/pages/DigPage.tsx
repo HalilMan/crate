@@ -211,10 +211,11 @@ export function DigPage({
     isFetching: catalogFetching,
     error: catalogError,
   } = useQuery({
-    queryKey: ['catalog', 'search', catalogQuery],
+    queryKey: ['catalog', 'search', catalogQuery.trim().toLowerCase()],
     queryFn: () => api.searchCatalog(catalogQuery),
     enabled: sourceMode === 'catalog' && catalogQuery.trim().length >= 2,
-    staleTime: 1000 * 60 * 5,
+    staleTime: 10 * 60 * 1000,
+    gcTime: 30 * 60 * 1000,
   });
 
   const peerSearchMut = useMutation({

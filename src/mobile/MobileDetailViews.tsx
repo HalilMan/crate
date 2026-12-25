@@ -64,12 +64,21 @@ export function MobileAlbumView({
       : (localQuery.data?.album.catalog_id ?? undefined);
 
   const catalogQuery = useQuery({
-    queryKey: ['mobile-album-catalog', mode, resolvedProvider, resolvedId, localAlbumId],
+    queryKey: [
+      'catalog',
+      'album',
+      mode === 'offline' || !isOnline ? 'offline' : 'pc',
+      resolvedProvider?.trim().toLowerCase(),
+      resolvedId?.trim().toLowerCase(),
+      localAlbumId ?? null,
+    ],
     queryFn: () =>
       mode === 'offline' || !isOnline
         ? getPublicAlbumOffline(resolvedProvider!, resolvedId!)
         : api.getCatalogAlbum(resolvedProvider!, resolvedId!, localAlbumId),
     enabled: !!resolvedProvider && !!resolvedId,
+    staleTime: 30 * 60 * 1000,
+    gcTime: 60 * 60 * 1000,
   });
 
   const catAlbum = catalogQuery.data?.album;
@@ -434,9 +443,16 @@ export function MobileArtistView({
   const qc = useQueryClient();
   const [avatarLightboxOpen, setAvatarLightboxOpen] = useState(false);
   const catalogQuery = useQuery({
-    queryKey: ['catalog', 'artist', catalogProvider, catalogId, false],
+    queryKey: [
+      'catalog',
+      'artist',
+      catalogProvider?.trim().toLowerCase(),
+      catalogId?.trim().toLowerCase(),
+    ],
     queryFn: () => api.getCatalogArtist(catalogProvider!, catalogId!, false),
     enabled: mode === 'catalog' && !!catalogProvider && !!catalogId,
+    staleTime: 30 * 60 * 1000,
+    gcTime: 60 * 60 * 1000,
   });
 
   const effectiveLocalId = localArtistId ?? catalogQuery.data?.artist.local_artist_id ?? undefined;
