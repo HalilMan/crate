@@ -7,13 +7,9 @@ import type { SurfaceTheme } from '../state/uiPrefs';
 
 export async function syncNativeThemeBar(theme: SurfaceTheme): Promise<void> {
   if (!Capacitor.isNativePlatform()) return;
-  const bgMap: Record<SurfaceTheme, string> = {
-    obsidian: '#111114',
-    linen: '#e1ddd5',
-  };
   try {
+    await StatusBar.setOverlaysWebView({ overlay: true });
     await StatusBar.setStyle({ style: theme === 'linen' ? Style.Light : Style.Dark });
-    await StatusBar.setBackgroundColor({ color: bgMap[theme] ?? '#111114' });
   } catch {
     // ignore on unsupported WebViews
   }

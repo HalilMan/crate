@@ -1166,7 +1166,11 @@ function Shell() {
  * Desktop NEVER morphs into MobileShell on window resize.
  */
 function useShouldUseMobileShell(): boolean {
-  return isNativeMobile();
+  if (isNativeMobile()) return true;
+  if (import.meta.env.DEV && typeof window !== 'undefined') {
+    return window.location.search.includes('mobile=1');
+  }
+  return false;
 }
 
 export default function App() {

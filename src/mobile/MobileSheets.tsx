@@ -5,9 +5,23 @@ import type { DownloadJob, ForensicsReport, SoulseekCandidate } from '../api/typ
 import { sanitizeSoulseekQuery } from '../components/CandidatePickerModal';
 import { useConnectionStore } from '../state/connection';
 import { useOfflineQueueStore } from '../state/offlineQueue';
-import { SURFACE_THEMES, useUiPrefsStore } from '../state/uiPrefs';
+import {
+  CURATED_ACCENT_SWATCHES,
+  SURFACE_THEMES,
+  useUiPrefsStore,
+  type PdDynamicColorMode,
+} from '../state/uiPrefs';
 import { APP_VERSION, useUpdaterStore } from '../state/updater';
-import { Badge, Button, Card, Icon, SearchInput, ToggleRow } from '../ui';
+import {
+  Badge,
+  Button,
+  Card,
+  CoverImage,
+  Icon,
+  SearchInput,
+  Segmented,
+  ToggleRow,
+} from '../ui';
 import { hapticMedium } from './mobileNative';
 import { MobileSheet } from './MobileSheet';
 import { PairingScreen } from './PairingScreen';
@@ -18,6 +32,100 @@ export interface MobileCertPayload {
   album?: string;
   peerSource?: string | null;
   report: ForensicsReport;
+}
+
+export interface MobileActionSheetItem {
+  label: string;
+  icon: string;
+  destructive?: boolean;
+  disabled?: boolean;
+  onSelect: () => void;
+}
+
+export function MobileActionSheet({
+  open,
+  onClose,
+  title,
+  subtitle,
+  coverUrl,
+  actions,
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  subtitle?: string;
+  coverUrl?: string | null;
+  actions: MobileActionSheetItem[];
+}) {
+  const normalActions = actions.filter((a) => !a.destructive);
+  const destructiveActions = actions.filter((a) => a.destructive);
+
+  return (
+    <MobileSheet open={open} onClose={onClose} title={title} subtitle={subtitle}>
+      <div className="space-y-3">
+        {coverUrl !== undefined && (
+          <div className="flex items-center gap-3 pb-1">
+            <CoverImage
+              src={coverUrl}
+              alt={title}
+              radius="sm"
+              className="h-12 w-12 shrink-0"
+            />
+            <div className="min-w-0 flex-1">
+              <p className="pd-body-md truncate font-semibold text-[var(--pd-ink-1)]">{title}</p>
+              {subtitle && (
+                <p className="pd-caption truncate text-[var(--pd-ink-2)]">{subtitle}</p>
+              )}
+            </div>
+          </div>
+        )}
+
+        <div className="space-y-1">
+          {normalActions.map((act) => (
+            <button
+              key={act.label}
+              type="button"
+              disabled={act.disabled}
+              onClick={() => {
+                onClose();
+                act.onSelect();
+              }}
+              style={{ borderRadius: 'var(--r-md)' }}
+              className="pd-press flex min-h-[48px] w-full items-center gap-3.5 px-3 text-left text-[var(--pd-ink-1)] transition-colors hover:bg-[var(--pd-surface-3)] disabled:opacity-45"
+            >
+              <Icon name={act.icon} size={22} className="text-[var(--pd-ink-2)]" />
+              <span className="pd-body-md font-medium">{act.label}</span>
+            </button>
+          ))}
+        </div>
+
+        {destructiveActions.length > 0 && (
+          <div
+            style={{ borderTop: '1px solid var(--pd-hairline)' }}
+            className="space-y-1 pt-2"
+          >
+            {destructiveActions.map((act) => (
+              <button
+                key={act.label}
+                type="button"
+                disabled={act.disabled}
+                onClick={() => {
+                  hapticMedium();
+                  onClose();
+                  act.onSelect();
+                }}
+                style={{ borderRadius: 'var(--r-md)' }}
+                className="pd-press flex min-h-[48px] w-full items-center gap-3.5 px-3 text-left text-[var(--pd-err)] transition-colors hover:bg-[var(--pd-surface-3)] disabled:opacity-45"
+              >
+                <Icon name={act.icon} size={22} className="text-[var(--pd-err)]" />
+                <span className="pd-body-md font-medium">{act.label}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </MobileSheet>
+  );
 }
 
 export function MobilePickSourceSheet({
@@ -33,7 +141,7 @@ export function MobilePickSourceSheet({
       open={true}
       onClose={onClose}
       title={job.target_track}
-      subtitle={`${job.target_artist} · Pick Soulseek Source`}
+      subtitle={`${job.target_artist} · Pick Soulseek source`}
     >
       <PickSourceBody key={job.id} job={job} onClose={onClose} />
     </MobileSheet>
@@ -90,12 +198,12 @@ function PickSourceBody({ job, onClose }: { job: DownloadJob; onClose: () => voi
         className="flex items-center gap-2"
       >
         <SearchInput
-          size="md"
+          size="lg"
           value={input}
           onValueChange={setInput}
           className="min-w-0 flex-1"
         />
-        <Button type="submit" variant="primary" size="md">
+        <Button type="submit" variant="primary" size="lg">
           Search
         </Button>
       </form>
@@ -114,6 +222,7 @@ function PickSourceBody({ job, onClose }: { job: DownloadJob; onClose: () => voi
           {candidates.map((c, idx) => (
             <Card
               key={`${c.username}-${c.filename}-${idx}`}
+              surface="surface-1"
               padding="sm"
               interactive
               onClick={() => {
@@ -121,7 +230,7 @@ function PickSourceBody({ job, onClose }: { job: DownloadJob; onClose: () => voi
                 hapticMedium();
                 selectMut.mutate(c);
               }}
-              className="flex w-full items-center justify-between gap-3 text-left"
+              className="flex min-h-[52px] w-full items-center justify-between gap-3 text-left"
             >
               <div className="min-w-0 flex-1">
                 <p className="pd-body-sm truncate font-medium text-[var(--pd-ink-1)]">
@@ -179,7 +288,7 @@ export function MobileCertSheet({
   return (
     <MobileSheet open={true} onClose={onClose} title={cert.title} subtitle="Mastering Certificate">
       <div className="space-y-4">
-        <Card padding="sm" className="flex items-center justify-between gap-2">
+        <Card surface="surface-1" padding="sm" className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <p className="pd-body-md truncate font-medium text-[var(--pd-ink-1)]">
               {cert.artist ?? '—'} {cert.album ? `· ${cert.album}` : ''}
@@ -225,7 +334,7 @@ export function MobileCertSheet({
         </div>
 
         <div className="grid grid-cols-2 gap-2.5">
-          <Card padding="sm">
+          <Card surface="surface-1" padding="sm">
             <p className="pd-caption text-[var(--pd-ink-3)]">Cutoff Frequency</p>
             <p className="pd-body-md pd-tabular mt-0.5 font-medium text-[var(--pd-ink-1)]">
               {report.detected_cutoff_hz
@@ -233,7 +342,7 @@ export function MobileCertSheet({
                 : 'Full Band'}
             </p>
           </Card>
-          <Card padding="sm">
+          <Card surface="surface-1" padding="sm">
             <p className="pd-caption text-[var(--pd-ink-3)]">FLAC MD5 / LSB</p>
             <p className="pd-body-md mt-0.5 font-medium text-[var(--pd-ink-1)]">
               {report.md5_valid === false
@@ -269,6 +378,8 @@ export function MobileSettingsSheet({
     setTheme,
     dynamicColorMode,
     setDynamicColorMode,
+    accentSwatch,
+    setAccentSwatch,
     studioTelemetry,
     setStudioTelemetry,
     autoCheckUpdates,
@@ -310,19 +421,19 @@ export function MobileSettingsSheet({
         setRepairing(false);
         onClose();
       }}
-      title={repairing ? 'Update Pairing' : 'Companion Settings'}
+      title={repairing ? 'Update Pairing' : 'Settings'}
       subtitle={headerSubtitle}
     >
       {repairing ? (
         <PairingScreen isModal onCancel={() => setRepairing(false)} />
       ) : (
         <div className="space-y-4">
-          <Card padding="md" className="space-y-3">
+          <Card surface="surface-1" radius="xl" padding="md" className="space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <Badge tone={isOnline ? 'ok' : 'neutral'} icon={isOnline ? 'wifi' : 'cloud_off'}>
+              <Badge tone={isOnline ? 'ok' : 'warn'} icon={isOnline ? 'wifi' : 'cloud_off'}>
                 {isOnline ? 'PC Connected' : 'PC Offline'}
               </Badge>
-              <Button variant="secondary" size="sm" onClick={() => void checkHealth()}>
+              <Button variant="secondary" size="lg" onClick={() => void checkHealth()}>
                 Ping
               </Button>
             </div>
@@ -332,16 +443,16 @@ export function MobileSettingsSheet({
             <div className="grid grid-cols-2 gap-2">
               <Button
                 variant="primary"
-                size="sm"
+                size="lg"
                 icon="qr_code_scanner"
                 fullWidth
                 onClick={() => setRepairing(true)}
               >
-                Re-Pair / QR
+                Re-Pair
               </Button>
               <Button
                 variant="danger"
-                size="sm"
+                size="lg"
                 icon="link_off"
                 fullWidth
                 onClick={() => {
@@ -356,21 +467,21 @@ export function MobileSettingsSheet({
           </Card>
 
           {isOnline && (
-            <Card padding="md" className="space-y-2.5">
+            <Card surface="surface-1" radius="xl" padding="md" className="space-y-2.5">
               <p className="pd-caption font-semibold text-[var(--pd-ink-2)]">Desktop Controls</p>
               <div className="grid grid-cols-2 gap-2">
                 <Button
                   variant="secondary"
-                  size="sm"
+                  size="lg"
                   icon={slskd?.paused_by_user ? 'play_arrow' : 'pause'}
                   fullWidth
                   onClick={() => pauseMut.mutate()}
                 >
-                  {slskd?.paused_by_user ? 'Resume Soulseek' : 'Pause Soulseek'}
+                  {slskd?.paused_by_user ? 'Resume' : 'Pause'}
                 </Button>
                 <Button
                   variant="secondary"
-                  size="sm"
+                  size="lg"
                   icon="refresh"
                   fullWidth
                   onClick={() => scanMut.mutate()}
@@ -381,10 +492,10 @@ export function MobileSettingsSheet({
             </Card>
           )}
 
-          <Card padding="md" className="space-y-3">
-            <div>
+          <Card surface="surface-1" radius="xl" padding="md" className="space-y-4">
+            <div className="space-y-2">
               <span className="pd-body-sm font-semibold text-[var(--pd-ink-1)]">Surface Theme</span>
-              <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div className="grid grid-cols-2 gap-2">
                 {SURFACE_THEMES.map((t) => {
                   const active = theme === t.id;
                   return (
@@ -397,16 +508,16 @@ export function MobileSettingsSheet({
                         border: active
                           ? '1px solid var(--pd-accent)'
                           : '1px solid var(--pd-hairline)',
-                        backgroundColor: active ? 'var(--pd-accent-soft)' : 'var(--pd-surface-3)',
+                        backgroundColor: active ? 'var(--pd-accent-soft)' : 'var(--pd-surface-2)',
                       }}
-                      className="pd-press flex items-center justify-between gap-2 px-3 py-2 text-left"
+                      className="pd-press flex min-h-[44px] items-center justify-between gap-2 px-3 text-left"
                     >
                       <span className="flex min-w-0 items-center gap-2">
                         <span
                           className="h-4 w-4 shrink-0 rounded-[4px] border border-black/20"
                           style={{ backgroundColor: t.canvas }}
                         />
-                        <span className="pd-caption truncate font-medium text-[var(--pd-ink-1)]">
+                        <span className="pd-body-sm truncate font-medium text-[var(--pd-ink-1)]">
                           {t.label}
                         </span>
                       </span>
@@ -420,17 +531,65 @@ export function MobileSettingsSheet({
               </div>
             </div>
 
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="pd-body-sm font-semibold text-[var(--pd-ink-1)]">
+                  Dynamic Color
+                </span>
+                <span className="pd-caption text-[var(--pd-ink-3)]">From artwork</span>
+              </div>
+              <Segmented<PdDynamicColorMode>
+                size="lg"
+                fullWidth
+                value={dynamicColorMode}
+                onChange={setDynamicColorMode}
+                options={[
+                  { value: 'off', label: 'Off' },
+                  { value: 'accent', label: 'Accent' },
+                  { value: 'full-tint', label: 'Full Tint' },
+                ]}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <span className="pd-body-sm font-semibold text-[var(--pd-ink-1)]">
+                Accent Swatch
+              </span>
+              <div className="grid grid-cols-6 gap-2">
+                {CURATED_ACCENT_SWATCHES.map((sw) => {
+                  const selected = accentSwatch === sw.id;
+                  return (
+                    <button
+                      key={sw.id}
+                      type="button"
+                      aria-label={sw.label}
+                      aria-pressed={selected}
+                      onClick={() => setAccentSwatch(sw.id)}
+                      className="pd-press flex h-11 w-full items-center justify-center rounded-full"
+                    >
+                      <span
+                        style={{
+                          backgroundColor: sw.hex,
+                          boxShadow: selected
+                            ? `0 0 0 2px var(--pd-surface-1), 0 0 0 4px ${sw.hex}`
+                            : undefined,
+                        }}
+                        className="flex h-8 w-8 items-center justify-center rounded-full transition-transform"
+                      >
+                        {selected && (
+                          <Icon name="check" size={16} className="text-white" />
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <div className="-mx-2 divide-y divide-[var(--pd-hairline)]">
               <ToggleRow
-                title="Dynamic Color"
-                description="Adapt accent colors from active album artwork"
-                icon="palette"
-                checked={dynamicColorMode !== 'off'}
-                onChange={(v) => setDynamicColorMode(v ? 'accent' : 'off')}
-              />
-              <ToggleRow
                 title="Studio Telemetry"
-                description="Show inline bit depth, kHz, and codec specs"
+                description="Show inline bit depth, kHz, and transfer speeds"
                 icon="monitoring"
                 checked={studioTelemetry}
                 onChange={setStudioTelemetry}
@@ -446,7 +605,7 @@ export function MobileSettingsSheet({
 
             <div
               style={{ borderTop: '1px solid var(--pd-hairline)' }}
-              className="pd-caption pd-tabular flex items-center justify-between pt-2.5 text-[var(--pd-ink-2)]"
+              className="pd-caption pd-tabular flex items-center justify-between pt-3 text-[var(--pd-ink-2)]"
             >
               <span>Offline Queue</span>
               <span className="inline-flex items-center gap-1 text-[var(--pd-ink-1)]">
@@ -456,9 +615,9 @@ export function MobileSettingsSheet({
             </div>
           </Card>
 
-          <Card padding="md" className="space-y-3">
+          <Card surface="surface-1" radius="xl" padding="md" className="space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <div>
+              <div className="min-w-0">
                 <p className="pd-body-sm font-semibold text-[var(--pd-ink-1)]">
                   Crate Android{' '}
                   <span className="pd-tabular text-[var(--pd-accent)]">v{APP_VERSION}</span>
@@ -473,7 +632,7 @@ export function MobileSettingsSheet({
               </div>
               <Button
                 variant="secondary"
-                size="sm"
+                size="lg"
                 icon="refresh"
                 loading={androidChecking}
                 onClick={() => void checkAndroid(true)}
@@ -497,14 +656,14 @@ export function MobileSettingsSheet({
                 target="_blank"
                 rel="noopener noreferrer"
                 style={{
-                  height: 'var(--pd-h-md)',
+                  height: 'var(--pd-h-lg)',
                   borderRadius: 'var(--r-pill)',
                   backgroundColor: 'var(--pd-accent)',
                   color: 'var(--pd-accent-ink)',
                 }}
                 className="pd-press pd-body-sm flex w-full items-center justify-center gap-1.5 font-medium"
               >
-                <Icon name="download" size={18} /> Download &amp; Install v{androidUpdate.version}
+                <Icon name="download" size={20} /> Download &amp; Install v{androidUpdate.version}
               </a>
             )}
 
@@ -514,7 +673,7 @@ export function MobileSettingsSheet({
             >
               <Button
                 variant="secondary"
-                size="sm"
+                size="lg"
                 fullWidth
                 onClick={() => {
                   onClose();
@@ -525,7 +684,7 @@ export function MobileSettingsSheet({
               </Button>
               <Button
                 variant="secondary"
-                size="sm"
+                size="lg"
                 fullWidth
                 onClick={() => {
                   onClose();

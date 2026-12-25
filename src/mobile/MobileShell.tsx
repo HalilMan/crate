@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { App as CapApp } from '@capacitor/app';
 import { useBackendWebSocket } from '../api/ws';
 import type { DownloadJob } from '../api/types';
 import { useCandidatePickerStore } from '../components/CandidatePickerModal';
-import { MiniPlayerBar } from '../components/MiniPlayerBar';
+import { MiniPlayerBar, usePlayerStore } from '../components/MiniPlayerBar';
 import { QuickTourOverlay } from '../components/QuickTourOverlay';
 import { ToastHost } from '../components/ToastHost';
 import { UpdateToastBanner } from '../components/UpdateToastBanner';
@@ -39,6 +39,34 @@ type MobileView =
   | { tab: 'artist_local'; id: number }
   | { tab: 'artist_catalog'; provider: string; id: string };
 
+function viewScrollKey(view: MobileView, depth: number): string {
+  if (view.tab === 'shelf') return `root:shelf:${view.sub}`;
+  if (view.tab === 'desk' || view.tab === 'dig' || view.tab === 'deck') {
+    return `root:${view.tab}`;
+  }
+  return `stack:${depth}:${view.tab}:${'id' in view ? view.id : ''}`;
+}
+
+function viewHeaderTitle(view: MobileView): string {
+  switch (view.tab) {
+    case 'desk':
+      return 'Home';
+    case 'dig':
+      return 'Search';
+    case 'shelf':
+      return 'Library';
+    case 'deck':
+      return 'Downloads';
+    case 'album_local':
+    case 'album_catalog':
+    case 'album_offline':
+      return 'Album';
+    case 'artist_local':
+    case 'artist_catalog':
+      return 'Artist';
+  }
+}
+
 export function MobileShell() {
   const {
     hydrated,
@@ -51,8 +79,10 @@ export function MobileShell() {
   } = useConnectionStore();
   const { hydrate: hydrateOffline, items: offlineItems, flushToPc } = useOfflineQueueStore();
   const pushToast = useDownloadsUiStore((s) => s.pushToast);
+  const hasMiniPlayer = usePlayerStore((s) => Boolean(s.current));
 
   const [stack, setStack] = useState<MobileView[]>([{ tab: 'desk' }]);
+  const [scrolled, setScrolled] = useState(false);
   const [pickerJob, setPickerJob] = useState<DownloadJob | null>(null);
   const storePickerJob = useCandidatePickerStore((s) => s.job);
   const closeStorePicker = useCandidatePickerStore((s) => s.closePicker);
@@ -61,6 +91,11 @@ export function MobileShell() {
   const autoCheckUpdates = useUiPrefsStore((s) => s.autoCheckUpdates);
   const openWhatsNew = useUiPrefsStore((s) => s.openWhatsNew);
   const checkAndroid = useUpdaterStore((s) => s.checkAndroid);
+
+  const mainScrollRef = useRef<HTMLElement | null>(null);
+  const scrollPositionsRef = useRef<Map<string, number>>(new Map());
+  const stackRef = useRef(stack);
+  stackRef.current = stack;
 
   const activePickerJob = pickerJob ?? storePickerJob;
   const closeAnyPicker = useCallback(() => {
@@ -152,6 +187,9 @@ export function MobileShell() {
       j.status,
     ),
   ).length;
+  const needsActionCount = jobs.filter(
+    (j) => j.status === 'awaiting_selection' || j.status === 'needs_review' || j.status === 'failed',
+  ).length;
 
   // Watch transfer state transitions for native notifications
   const prevStatusesRef = useRef<Map<string, DownloadJob['status']>>(new Map());
@@ -180,29 +218,58 @@ export function MobileShell() {
     prevStatusesRef.current = nextMap;
   }, [jobs]);
 
-  const scrollRef = useRef<HTMLDivElement | null>(null);
-
-  const pushView = useCallback((next: MobileView) => {
-    setStack((s) => [...s.slice(-16), next]);
-    scrollRef.current?.scrollTo(0, 0);
+  const saveCurrentScroll = useCallback(() => {
+    const curStack = stackRef.current;
+    const top = curStack[curStack.length - 1];
+    if (!top) return;
+    const key = viewScrollKey(top, curStack.length);
+    scrollPositionsRef.current.set(key, mainScrollRef.current?.scrollTop ?? 0);
   }, []);
+
+  const restoreScrollFor = useCallback((view: MobileView, depth: number, forceZero = false) => {
+    const key = viewScrollKey(view, depth);
+    const target = forceZero ? 0 : (scrollPositionsRef.current.get(key) ?? 0);
+    window.requestAnimationFrame(() => {
+      if (mainScrollRef.current) {
+        mainScrollRef.current.scrollTop = target;
+      }
+      setScrolled(target > 4);
+    });
+  }, []);
+
+  const pushView = useCallback(
+    (next: MobileView) => {
+      saveCurrentScroll();
+      setStack((s) => {
+        const nextStack = [...s.slice(-16), next];
+        restoreScrollFor(next, nextStack.length, true);
+        return nextStack;
+      });
+    },
+    [saveCurrentScroll, restoreScrollFor],
+  );
 
   const switchRootTab = useCallback(
     (tab: 'desk' | 'dig' | 'shelf' | 'deck', shelfSub: MobileShelfSub = 'albums') => {
-      if (tab === 'shelf') {
-        setStack([{ tab: 'shelf', sub: shelfSub }]);
-      } else {
-        setStack([{ tab }]);
-      }
-      scrollRef.current?.scrollTo(0, 0);
+      saveCurrentScroll();
+      const nextView: MobileView =
+        tab === 'shelf' ? { tab: 'shelf', sub: shelfSub } : { tab };
+      setStack([nextView]);
+      restoreScrollFor(nextView, 1);
     },
-    [],
+    [saveCurrentScroll, restoreScrollFor],
   );
 
   const goBack = useCallback(() => {
-    setStack((s) => (s.length > 1 ? s.slice(0, -1) : s));
-    scrollRef.current?.scrollTo(0, 0);
-  }, []);
+    saveCurrentScroll();
+    setStack((s) => {
+      if (s.length <= 1) return s;
+      const nextStack = s.slice(0, -1);
+      const prevView = nextStack[nextStack.length - 1];
+      if (prevView) restoreScrollFor(prevView, nextStack.length);
+      return nextStack;
+    });
+  }, [saveCurrentScroll, restoreScrollFor]);
 
   // Android Hardware Back Gesture
   useEffect(() => {
@@ -221,22 +288,26 @@ export function MobileShell() {
         setSettingsOpen(false);
         return;
       }
-      setStack((s) => {
-        if (s.length > 1) return s.slice(0, -1);
-        if (s[0]?.tab !== 'desk') return [{ tab: 'desk' }];
-        void CapApp.exitApp();
-        return s;
-      });
+      const curStack = stackRef.current;
+      if (curStack.length > 1) {
+        goBack();
+        return;
+      }
+      if (curStack[0]?.tab !== 'desk') {
+        switchRootTab('desk');
+        return;
+      }
+      void CapApp.exitApp();
     }).then((h) => {
       handle = h;
     });
     return () => {
       void handle?.remove();
     };
-  }, [activePickerJob, closeAnyPicker, certTarget, settingsOpen]);
+  }, [activePickerJob, closeAnyPicker, certTarget, settingsOpen, goBack, switchRootTab]);
 
   if (!hydrated) {
-    return <div className="h-full bg-[var(--pd-surface-0)]" />;
+    return <div className="h-[100dvh] w-full bg-[var(--pd-surface-0)]" />;
   }
 
   if (isNativeMobile() && (!serverBaseUrl || !authToken)) {
@@ -261,241 +332,332 @@ export function MobileShell() {
         ? 'dig'
         : currentView.tab;
 
+  const downloadsBadge = activeCount + offlineItems.length;
+  const downloadsBadgeWarn = offlineItems.length > 0 || (activeCount === 0 && needsActionCount > 0);
+  const titleText = viewHeaderTitle(currentView);
+
   return (
     <div
-      ref={scrollRef}
-      className="h-full overflow-y-auto overflow-x-hidden bg-[var(--pd-surface-0)] text-[var(--pd-ink-1)]"
+      style={
+        {
+          '--p1a-mini-offset': hasMiniPlayer ? '72px' : '0px',
+        } as CSSProperties
+      }
+      className="p1a-shell relative flex h-[100dvh] w-full flex-col overflow-hidden bg-[var(--pd-surface-0)] text-[var(--pd-ink-1)]"
     >
-      {/* Sticky Top Header seated cleanly below safe-top */}
+      {/* P1A 56px Page-Title Top App Bar (opaque surface-0, warning-only PC pill, zero Crate logo) */}
       <header
         style={{
-          backgroundColor: 'var(--pd-surface-1)',
-          borderBottom: '1px solid var(--pd-hairline)',
+          paddingTop: 'var(--p1a-safe-top)',
+          backgroundColor: 'var(--pd-surface-0)',
+          borderBottom: scrolled ? '1px solid var(--pd-hairline)' : '1px solid transparent',
         }}
-        className="sticky top-0 z-30 safe-top"
+        className="z-30 shrink-0 transition-[border-color] duration-150"
       >
-        <div className="mx-auto flex max-w-lg items-center justify-between gap-2 px-4 py-2.5">
-          <div className="flex items-center gap-2.5">
+        <div
+          style={{
+            height: 'var(--p1a-topbar-h)',
+            paddingLeft: 'var(--p1a-gutter)',
+            paddingRight: 'var(--p1a-gutter)',
+          }}
+          className="mx-auto flex w-full max-w-lg items-center justify-between gap-2"
+        >
+          <div className="flex min-w-0 items-center gap-1.5">
             {canBack ? (
-              <IconButton
-                icon="arrow_back"
-                size="sm"
-                variant="secondary"
-                onClick={goBack}
-                label="Back"
-              />
+              <>
+                <IconButton
+                  icon="arrow_back"
+                  size="lg"
+                  variant="ghost"
+                  pill
+                  onClick={goBack}
+                  label="Back"
+                  className="-ml-2"
+                />
+                <h1
+                  style={{
+                    fontFamily: 'var(--pd-font-display)',
+                    fontSize: '21px',
+                    lineHeight: 1.2,
+                    fontWeight: 700,
+                    letterSpacing: '-0.02em',
+                  }}
+                  className="truncate text-[var(--pd-ink-1)]"
+                >
+                  {titleText}
+                </h1>
+              </>
             ) : (
-              <img
-                src="/app-icons/icon1.png"
-                alt="Crate"
-                className="h-8 w-8 rounded-[8px] object-cover"
-              />
+              <h1 className="pd-display-md truncate text-[var(--pd-ink-1)]">{titleText}</h1>
             )}
-            <span className="pd-heading-sm text-[var(--pd-ink-1)]">Crate</span>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setSettingsOpen(true)}
-              style={{
-                height: 'var(--pd-h-sm)',
-                borderRadius: 'var(--r-pill)',
-                backgroundColor: isOnline
-                  ? 'color-mix(in srgb, var(--pd-ok) 12%, transparent)'
-                  : 'var(--pd-surface-2)',
-                color: isOnline ? 'var(--pd-ok)' : 'var(--pd-ink-2)',
-              }}
-              className="pd-press pd-micro inline-flex items-center gap-1.5 px-3"
-            >
-              <span
-                className="h-2 w-2 rounded-full"
-                style={{ backgroundColor: isOnline ? 'var(--pd-ok)' : 'var(--pd-ink-3)' }}
-              />
-              <span>{isOnline ? 'PC Online' : 'PC Offline'}</span>
-            </button>
+          <div className="flex shrink-0 items-center gap-1">
+            {!isOnline && (
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(true)}
+                className="pd-press inline-flex min-h-[44px] items-center px-1"
+                aria-label="PC offline — open connection settings"
+              >
+                <span
+                  style={{
+                    borderRadius: 'var(--r-pill)',
+                    backgroundColor: 'color-mix(in srgb, var(--pd-warn) 14%, transparent)',
+                    color: 'var(--pd-warn)',
+                  }}
+                  className="pd-micro pd-tabular inline-flex h-8 items-center gap-1.5 px-3"
+                >
+                  <span
+                    className="h-2 w-2 rounded-full"
+                    style={{ backgroundColor: 'var(--pd-warn)' }}
+                  />
+                  <span>
+                    PC Offline
+                    {offlineItems.length > 0 ? ` · ${offlineItems.length}` : ''}
+                  </span>
+                </span>
+              </button>
+            )}
             <IconButton
               icon="settings"
-              size="sm"
-              variant="secondary"
+              size="lg"
+              variant="ghost"
+              pill
               onClick={() => setSettingsOpen(true)}
               label="Settings"
+              className="-mr-2"
             />
           </div>
         </div>
       </header>
 
-      {/* Main Content */}
-      <main className="mx-auto max-w-lg px-4 pt-4 pb-32">
-        {authError && (
-          <button
-            type="button"
-            onClick={() => setSettingsOpen(true)}
-            style={{
-              borderRadius: 'var(--r-lg)',
-              backgroundColor: 'color-mix(in srgb, var(--pd-err) 12%, transparent)',
-              border: '1px solid color-mix(in srgb, var(--pd-err) 35%, transparent)',
-            }}
-            className="pd-press mb-3 flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left"
+      {/* Locked Single Scroll Container with Dynamic Mini Player Clearance */}
+      <main
+        ref={mainScrollRef}
+        onScroll={(e) => {
+          const next = e.currentTarget.scrollTop > 4;
+          if (next !== scrolled) setScrolled(next);
+        }}
+        style={{
+          paddingLeft: 'var(--p1a-gutter)',
+          paddingRight: 'var(--p1a-gutter)',
+          paddingTop: '12px',
+          paddingBottom:
+            'calc(var(--p1a-nav-h) + var(--p1a-safe-bottom) + var(--p1a-mini-offset, 0px) + 20px)',
+        }}
+        className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
+      >
+        <div className="mx-auto w-full max-w-lg">
+          {authError && (
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              style={{
+                borderRadius: 'var(--r-lg)',
+                backgroundColor: 'color-mix(in srgb, var(--pd-err) 12%, transparent)',
+                border: '1px solid color-mix(in srgb, var(--pd-err) 35%, transparent)',
+              }}
+              className="pd-press mb-4 flex min-h-[48px] w-full items-center gap-2.5 px-3.5 py-2.5 text-left"
+            >
+              <Icon name="warning" size={20} filled className="shrink-0 text-[var(--pd-err)]" />
+              <span className="pd-body-sm font-medium text-[var(--pd-ink-1)]">
+                Access token rejected (401) — tap to Re-Pair
+              </span>
+            </button>
+          )}
+          <div
+            key={
+              currentView.tab === 'shelf'
+                ? `shelf-${currentView.sub ?? 'albums'}`
+                : 'id' in currentView
+                  ? `${currentView.tab}-${currentView.id}`
+                  : currentView.tab
+            }
+            className="pd-view-enter"
           >
-            <Icon name="warning" size={18} filled className="shrink-0 text-[var(--pd-err)]" />
-            <span className="pd-body-sm font-medium text-[var(--pd-ink-1)]">
-              Access token rejected (401) — tap to Re-Pair
-            </span>
-          </button>
-        )}
-        <div
-          key={
-            currentView.tab === 'shelf'
-              ? `shelf-${currentView.sub ?? 'albums'}`
-              : 'id' in currentView
-                ? `${currentView.tab}-${currentView.id}`
-                : currentView.tab
-          }
-          className="pd-view-enter"
-        >
-        {currentView.tab === 'desk' && (
-          <MobileDeskTab
-            onSwitchTab={switchRootTab}
-            onOpenLocalAlbum={(id) => pushView({ tab: 'album_local', id })}
-            onOpenCatalogAlbum={(provider, id, localAlbumId) =>
-              pushView({ tab: 'album_catalog', provider, id, localAlbumId })
-            }
-            onOpenCert={setCertTarget}
-            onOpenSettings={() => setSettingsOpen(true)}
-          />
-        )}
-        {currentView.tab === 'dig' && (
-          <MobileDigTab
-            onOpenCatalogArtist={(provider, id) =>
-              pushView({ tab: 'artist_catalog', provider, id })
-            }
-            onOpenCatalogAlbum={(provider, id, localAlbumId) =>
-              pushView({ tab: 'album_catalog', provider, id, localAlbumId })
-            }
-            onOpenOfflineAlbum={(provider, id) =>
-              pushView({ tab: 'album_offline', provider, id })
-            }
-            onOpenPicker={setPickerJob}
-          />
-        )}
-        {currentView.tab === 'shelf' && (
-          <MobileShelfTab
-            sub={currentView.sub}
-            onChangeSub={(sub) => setStack([{ tab: 'shelf', sub }])}
-            onOpenLocalAlbum={(id) => pushView({ tab: 'album_local', id })}
-            onOpenLocalArtist={(id) => pushView({ tab: 'artist_local', id })}
-            onOpenCert={setCertTarget}
-          />
-        )}
-        {currentView.tab === 'deck' && (
-          <MobileDeckTab onOpenPicker={setPickerJob} onOpenCert={setCertTarget} />
-        )}
-        {currentView.tab === 'album_local' && (
-          <MobileAlbumView
-            mode="local"
-            localAlbumId={currentView.id}
-            onOpenLocalArtist={(id) => pushView({ tab: 'artist_local', id })}
-            onOpenPicker={setPickerJob}
-            onOpenCert={setCertTarget}
-          />
-        )}
-        {currentView.tab === 'album_catalog' && (
-          <MobileAlbumView
-            mode="catalog"
-            catalogProvider={currentView.provider}
-            catalogId={currentView.id}
-            localAlbumId={currentView.localAlbumId ?? undefined}
-            onOpenLocalArtist={(id) => pushView({ tab: 'artist_local', id })}
-            onOpenPicker={setPickerJob}
-            onOpenCert={setCertTarget}
-          />
-        )}
-        {currentView.tab === 'album_offline' && (
-          <MobileAlbumView
-            mode="offline"
-            catalogProvider={currentView.provider}
-            catalogId={currentView.id}
-            onOpenPicker={setPickerJob}
-            onOpenCert={setCertTarget}
-          />
-        )}
-        {currentView.tab === 'artist_local' && (
-          <MobileArtistView
-            mode="local"
-            localArtistId={currentView.id}
-            onOpenLocalAlbum={(id) => pushView({ tab: 'album_local', id })}
-            onOpenCatalogAlbum={(provider, id, localAlbumId) =>
-              pushView({ tab: 'album_catalog', provider, id, localAlbumId })
-            }
-          />
-        )}
-        {currentView.tab === 'artist_catalog' && (
-          <MobileArtistView
-            mode="catalog"
-            catalogProvider={currentView.provider}
-            catalogId={currentView.id}
-            onOpenLocalAlbum={(id) => pushView({ tab: 'album_local', id })}
-            onOpenCatalogAlbum={(provider, id, localAlbumId) =>
-              pushView({ tab: 'album_catalog', provider, id, localAlbumId })
-            }
-          />
-        )}
+            {currentView.tab === 'desk' && (
+              <MobileDeskTab
+                scrollRef={mainScrollRef}
+                onSwitchTab={switchRootTab}
+                onOpenLocalAlbum={(id) => pushView({ tab: 'album_local', id })}
+                onOpenCatalogAlbum={(provider, id, localAlbumId) =>
+                  pushView({ tab: 'album_catalog', provider, id, localAlbumId })
+                }
+                onOpenCert={setCertTarget}
+                onOpenSettings={() => setSettingsOpen(true)}
+              />
+            )}
+            {currentView.tab === 'dig' && (
+              <MobileDigTab
+                onOpenCatalogArtist={(provider, id) =>
+                  pushView({ tab: 'artist_catalog', provider, id })
+                }
+                onOpenCatalogAlbum={(provider, id, localAlbumId) =>
+                  pushView({ tab: 'album_catalog', provider, id, localAlbumId })
+                }
+                onOpenOfflineAlbum={(provider, id) =>
+                  pushView({ tab: 'album_offline', provider, id })
+                }
+                onOpenPicker={setPickerJob}
+              />
+            )}
+            {currentView.tab === 'shelf' && (
+              <MobileShelfTab
+                scrollRef={mainScrollRef}
+                sub={currentView.sub}
+                onChangeSub={(sub) => {
+                  saveCurrentScroll();
+                  const nextView: MobileView = { tab: 'shelf', sub };
+                  setStack([nextView]);
+                  restoreScrollFor(nextView, 1);
+                }}
+                onOpenLocalAlbum={(id) => pushView({ tab: 'album_local', id })}
+                onOpenLocalArtist={(id) => pushView({ tab: 'artist_local', id })}
+                onOpenCert={setCertTarget}
+              />
+            )}
+            {currentView.tab === 'deck' && (
+              <MobileDeckTab
+                scrollRef={mainScrollRef}
+                onOpenPicker={setPickerJob}
+                onOpenCert={setCertTarget}
+              />
+            )}
+            {currentView.tab === 'album_local' && (
+              <MobileAlbumView
+                mode="local"
+                localAlbumId={currentView.id}
+                onOpenLocalArtist={(id) => pushView({ tab: 'artist_local', id })}
+                onOpenPicker={setPickerJob}
+                onOpenCert={setCertTarget}
+              />
+            )}
+            {currentView.tab === 'album_catalog' && (
+              <MobileAlbumView
+                mode="catalog"
+                catalogProvider={currentView.provider}
+                catalogId={currentView.id}
+                localAlbumId={currentView.localAlbumId ?? undefined}
+                onOpenLocalArtist={(id) => pushView({ tab: 'artist_local', id })}
+                onOpenPicker={setPickerJob}
+                onOpenCert={setCertTarget}
+              />
+            )}
+            {currentView.tab === 'album_offline' && (
+              <MobileAlbumView
+                mode="offline"
+                catalogProvider={currentView.provider}
+                catalogId={currentView.id}
+                onOpenPicker={setPickerJob}
+                onOpenCert={setCertTarget}
+              />
+            )}
+            {currentView.tab === 'artist_local' && (
+              <MobileArtistView
+                mode="local"
+                localArtistId={currentView.id}
+                onOpenLocalAlbum={(id) => pushView({ tab: 'album_local', id })}
+                onOpenCatalogAlbum={(provider, id, localAlbumId) =>
+                  pushView({ tab: 'album_catalog', provider, id, localAlbumId })
+                }
+              />
+            )}
+            {currentView.tab === 'artist_catalog' && (
+              <MobileArtistView
+                mode="catalog"
+                catalogProvider={currentView.provider}
+                catalogId={currentView.id}
+                onOpenLocalAlbum={(id) => pushView({ tab: 'album_local', id })}
+                onOpenCatalogAlbum={(provider, id, localAlbumId) =>
+                  pushView({ tab: 'album_catalog', provider, id, localAlbumId })
+                }
+              />
+            )}
+          </div>
         </div>
       </main>
 
       <MiniPlayerBar compact />
-      <ToastHost />
+      <ToastHost mobile />
 
-      {/* PD1 4-Tab Frosted Bottom Navigation */}
+      {/* P1A Full-Width Android 16 / M3E Bottom Navigation Bar */}
       <nav
         aria-label="Primary navigation"
-        className="pd-glass fixed bottom-0 left-0 right-0 z-30 border-x-0 border-b-0 px-2 pt-1.5 safe-bottom"
+        style={{
+          height: 'calc(var(--p1a-nav-h) + var(--p1a-safe-bottom))',
+          paddingBottom: 'var(--p1a-safe-bottom)',
+        }}
+        className="pd-glass fixed bottom-0 left-0 right-0 z-30 flex items-center border-x-0 border-b-0"
       >
-        <div className="mx-auto grid max-w-lg grid-cols-4 gap-1">
+        <div className="mx-auto flex h-full w-full max-w-lg items-center">
           {(
             [
-              { id: 'desk', label: 'Home', icon: 'home', badge: 0 },
-              { id: 'dig', label: 'Search', icon: 'search', badge: 0 },
-              { id: 'shelf', label: 'Library', icon: 'library_music', badge: 0 },
+              { id: 'desk', label: 'Home', icon: 'home', badge: 0, warn: false },
+              { id: 'dig', label: 'Search', icon: 'search', badge: 0, warn: false },
+              { id: 'shelf', label: 'Library', icon: 'library_music', badge: 0, warn: false },
               {
                 id: 'deck',
                 label: 'Downloads',
                 icon: 'download',
-                badge: activeCount + offlineItems.length,
+                badge: downloadsBadge,
+                warn: downloadsBadgeWarn,
               },
             ] as const
-          ).map(({ id, label, icon, badge }) => {
+          ).map(({ id, label, icon, badge, warn }) => {
             const active = activeRoot === id;
             return (
               <button
                 key={id}
                 data-tour-id={id}
                 type="button"
+                aria-current={active ? 'page' : undefined}
                 onClick={() => switchRootTab(id)}
-                style={{
-                  borderRadius: 'var(--r-md)',
-                  color: active ? 'var(--pd-accent)' : 'var(--pd-ink-2)',
-                  backgroundColor: active ? 'var(--pd-accent-soft)' : 'transparent',
-                }}
-                className="pd-press relative flex flex-col items-center justify-center gap-0.5 py-1.5 transition-colors"
+                className="flex min-h-[56px] flex-1 flex-col items-center justify-center gap-1"
               >
-                <div className="relative flex items-center justify-center">
-                  <Icon name={icon} size={22} filled={active} />
+                <div className="relative flex h-8 w-16 items-center justify-center">
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      borderRadius: 'var(--r-pill)',
+                      backgroundColor: 'var(--pd-accent-soft)',
+                      transition:
+                        'transform 220ms var(--pd-ease-spring), opacity 180ms var(--pd-ease-decel)',
+                    }}
+                    className={`absolute inset-0 ${
+                      active ? 'scale-x-100 opacity-100' : 'scale-x-50 opacity-0'
+                    }`}
+                  />
+                  <Icon
+                    name={icon}
+                    size={24}
+                    filled={active}
+                    className="relative z-10"
+                    style={{ color: active ? 'var(--pd-accent)' : 'var(--pd-ink-2)' }}
+                  />
                   {badge > 0 && (
                     <span
                       style={{
                         borderRadius: 'var(--r-pill)',
-                        backgroundColor: 'var(--pd-accent)',
-                        color: 'var(--pd-accent-ink)',
+                        backgroundColor: warn ? 'var(--pd-warn)' : 'var(--pd-accent)',
+                        color: warn ? '#141416' : 'var(--pd-accent-ink)',
                       }}
-                      className="pd-micro pd-tabular absolute -right-3 -top-1 inline-flex h-4 min-w-4 items-center justify-center px-1 text-[10px]"
+                      className="pd-micro pd-tabular absolute right-[10px] top-[2px] z-20 inline-flex h-[18px] min-w-[18px] items-center justify-center px-1 text-[11px] leading-none"
                     >
-                      {badge}
+                      {badge > 99 ? '99+' : badge}
                     </span>
                   )}
                 </div>
-                <span className="text-[11px] font-medium leading-tight">{label}</span>
+                <span
+                  style={{
+                    color: active ? 'var(--pd-accent)' : 'var(--pd-ink-2)',
+                  }}
+                  className={`text-[12px] leading-tight transition-colors ${
+                    active ? 'font-semibold' : 'font-medium'
+                  }`}
+                >
+                  {label}
+                </span>
               </button>
             );
           })}
@@ -507,7 +669,7 @@ export function MobileShell() {
       <MobileSettingsSheet open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       <WhatsNewModal />
       <QuickTourOverlay />
-      <UpdateToastBanner onViewUpdate={() => setSettingsOpen(true)} />
+      <UpdateToastBanner mobile onViewUpdate={() => setSettingsOpen(true)} />
     </div>
   );
 }

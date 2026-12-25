@@ -109,6 +109,16 @@ html[data-pd-theme="dark"],
   --pd-h-md: 38px;
   --pd-h-lg: 44px;
 
+  /* Platter 1 Adaptive (P1A) Mobile Layout Tokens */
+  --p1a-safe-top: env(safe-area-inset-top, 0px);
+  --p1a-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --p1a-gutter: 16px;
+  --p1a-topbar-h: 56px;
+  --p1a-nav-h: 68px;
+  --p1a-mini-h: 60px;
+  --p1a-mini-gap: 8px;
+  --p1a-mini-offset: 0px;
+
   /* Tactile Motion Curves */
   --pd-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --pd-dur-spring: 220ms;

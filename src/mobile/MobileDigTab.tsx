@@ -1,15 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { api } from '../api/client';
 import type {
   CatalogAlbumResult,
   CatalogTrackResult,
   DownloadJob,
+  PlaylistImportResponse,
   SoulseekCandidate,
 } from '../api/types';
 import { usePlayerStore } from '../components/MiniPlayerBar';
-import { PlaylistImportModal } from '../components/PlaylistImportModal';
-import { QualityBadge } from '../components/QualityBadge';
 import { mediaUrl, useConnectionStore } from '../state/connection';
 import {
   findJobForTrack,
@@ -18,8 +17,171 @@ import {
   useLiveDownloadJobs,
 } from '../state/downloadsUi';
 import { searchPublicCatalogOffline, useOfflineQueueStore } from '../state/offlineQueue';
-import { Badge, Button, Card, CoverImage, Icon, IconButton, SearchInput, Segmented } from '../ui';
+import { useUiPrefsStore } from '../state/uiPrefs';
+import {
+  Badge,
+  Button,
+  Card,
+  CoverImage,
+  Icon,
+  IconButton,
+  Input,
+  SearchInput,
+  Segmented,
+} from '../ui';
 import { hapticMedium } from './mobileNative';
+import { MobileSheet } from './MobileSheet';
+import { MobileActionSheet, type MobileActionSheetItem } from './MobileSheets';
+
+function MobilePlaylistImportSheet({
+  open,
+  onClose,
+}: {
+  open: boolean;
+  onClose: () => void;
+}) {
+  const [url, setUrl] = useState('');
+  const [result, setResult] = useState<PlaylistImportResponse | null>(null);
+  const enqueueMut = useEnqueueDownloads();
+
+  const importMut = useMutation({
+    mutationFn: (playlistUrl: string) => api.importPlaylist(playlistUrl),
+    onSuccess: (data) => setResult(data),
+  });
+
+  const missingTracks = result?.tracks.filter((t) => !t.local_track_id) ?? [];
+
+  const handleGrabMissing = () => {
+    if (!missingTracks.length) return;
+    hapticMedium();
+    enqueueMut.mutate({
+      items: missingTracks.map((t) => ({
+        target_artist: t.artist_name,
+        target_album: t.album_title || result?.playlist_name || 'Playlist Import',
+        target_track: t.title,
+        target_track_number: t.track_number,
+        target_duration_ms: t.duration_ms > 0 ? t.duration_ms : null,
+        target_isrc: t.isrc,
+        catalog_album_id: t.catalog_album_id,
+        catalog_track_id: t.catalog_track_id,
+        cover_url: t.cover_url,
+      })),
+      toastTitle: `Grabbing ${missingTracks.length} tracks`,
+      toastSubtitle: result?.playlist_name ?? 'Playlist Import',
+    });
+    onClose();
+  };
+
+  return (
+    <MobileSheet
+      open={open}
+      onClose={onClose}
+      title="Import Playlist"
+      subtitle="Spotify · Apple Music · Deezer"
+    >
+      <div className="space-y-4">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (url.trim()) importMut.mutate(url.trim());
+          }}
+          className="space-y-2.5"
+        >
+          <Input
+            size="lg"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            placeholder="Paste Spotify, Apple Music, or Deezer URL…"
+            autoCapitalize="none"
+            autoCorrect="off"
+          />
+          <Button
+            type="submit"
+            size="lg"
+            variant="primary"
+            fullWidth
+            loading={importMut.isPending}
+            disabled={!url.trim()}
+          >
+            Analyze Playlist
+          </Button>
+        </form>
+
+        {importMut.isError && (
+          <Card radius="lg" padding="sm" surface="surface-1">
+            <p className="selectable pd-body-sm text-[var(--pd-err)]">
+              {(importMut.error as Error).message}
+            </p>
+          </Card>
+        )}
+
+        {result && (
+          <div className="space-y-3">
+            <Card radius="lg" padding="md" surface="surface-1" className="space-y-3">
+              <div className="flex items-center gap-3">
+                <CoverImage
+                  src={result.cover_url}
+                  alt={result.playlist_name}
+                  radius="sm"
+                  className="h-12 w-12 shrink-0"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="pd-heading-sm truncate text-[var(--pd-ink-1)]">
+                    {result.playlist_name}
+                  </p>
+                  <p className="pd-caption pd-tabular text-[var(--pd-ink-2)]">
+                    {result.owned_count}/{result.total_tracks} owned · {result.missing_count}{' '}
+                    missing
+                  </p>
+                </div>
+              </div>
+              {missingTracks.length > 0 ? (
+                <Button
+                  size="lg"
+                  variant="primary"
+                  icon="download"
+                  fullWidth
+                  onClick={handleGrabMissing}
+                >
+                  Grab Missing ({missingTracks.length})
+                </Button>
+              ) : (
+                <Badge tone="ok" icon="check_circle">
+                  Complete in Library
+                </Badge>
+              )}
+            </Card>
+
+            <Card radius="lg" padding="none" surface="surface-1" className="overflow-hidden">
+              <div className="divide-y divide-[var(--pd-hairline)]">
+                {result.tracks.map((tr) => (
+                  <div key={tr.index} className="flex min-h-[48px] items-center gap-3 px-3.5 py-2">
+                    <span className="pd-caption pd-tabular w-6 shrink-0 text-right text-[var(--pd-ink-3)]">
+                      {tr.index}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="pd-body-sm truncate font-medium text-[var(--pd-ink-1)]">
+                        {tr.title}
+                      </p>
+                      <p className="pd-caption truncate text-[var(--pd-ink-2)]">
+                        {tr.artist_name}
+                      </p>
+                    </div>
+                    {tr.local_track_id ? (
+                      <Badge tone="ok">Owned</Badge>
+                    ) : (
+                      <Badge tone="accent">Missing</Badge>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </Card>
+          </div>
+        )}
+      </div>
+    </MobileSheet>
+  );
+}
 
 export function MobileDigTab({
   onOpenCatalogArtist,
@@ -34,6 +196,7 @@ export function MobileDigTab({
 }) {
   const pcStatus = useConnectionStore((s) => s.pcStatus);
   const isOnline = pcStatus === 'online';
+  const studioTelemetry = useUiPrefsStore((s) => s.studioTelemetry);
   const playTrack = usePlayerStore((s) => s.playTrack);
   const pushToast = useDownloadsUiStore((s) => s.pushToast);
   const enqueueMut = useEnqueueDownloads();
@@ -44,14 +207,12 @@ export function MobileDigTab({
   const [input, setInput] = useState('');
   const [submitted, setSubmitted] = useState('');
   const [playlistOpen, setPlaylistOpen] = useState(false);
-  const inputRef = useRef<HTMLInputElement | null>(null);
-
-  useEffect(() => {
-    const t = window.setTimeout(() => {
-      if (!submitted) inputRef.current?.focus();
-    }, 150);
-    return () => window.clearTimeout(t);
-  }, [submitted]);
+  const [menuTarget, setMenuTarget] = useState<{
+    title: string;
+    subtitle?: string;
+    coverUrl?: string | null;
+    actions: MobileActionSheetItem[];
+  } | null>(null);
 
   const effectiveMode = isOnline ? mode : 'catalog';
 
@@ -132,15 +293,35 @@ export function MobileDigTab({
     }
   };
 
+  const playCatalogTrack = (tr: CatalogTrackResult) => {
+    if (tr.local_track_id && isOnline) {
+      playTrack({
+        title: tr.title,
+        artist: tr.artist_name,
+        album: tr.album_title,
+        coverUrl: tr.cover_url,
+        srcUrl: mediaUrl(`/api/v1/stream/local/${tr.local_track_id}`) ?? '',
+      });
+    } else if (tr.preview_url) {
+      playTrack({
+        title: tr.title,
+        artist: tr.artist_name,
+        album: tr.album_title,
+        coverUrl: tr.cover_url,
+        srcUrl: tr.preview_url,
+        isPreview: true,
+      });
+    }
+  };
+
   const data = catalogQuery.data;
 
   return (
-    <div className="space-y-4">
-      <form onSubmit={handleSearch} className="space-y-2.5">
+    <div className="space-y-6">
+      <form onSubmit={handleSearch} className="space-y-3">
         <div className="flex items-center gap-2">
           <SearchInput
-            ref={inputRef}
-            size="md"
+            size="lg"
             value={input}
             onValueChange={(v) => {
               setInput(v);
@@ -153,27 +334,26 @@ export function MobileDigTab({
             }
             className="min-w-0 flex-1"
           />
-          <Button type="submit" variant="primary" size="md">
+          <Button type="submit" variant="primary" size="lg">
             Go
           </Button>
         </div>
 
-        {/* Uniform locked 32px (sm) toolbar row */}
         <div className="flex items-center justify-between gap-2">
           {isOnline ? (
             <>
               <Segmented<'catalog' | 'peers'>
-                size="sm"
+                size="lg"
                 value={mode}
                 onChange={setMode}
                 options={[
                   { value: 'catalog', label: 'Catalog' },
-                  { value: 'peers', label: 'Soulseek Peers' },
+                  { value: 'peers', label: 'Soulseek' },
                 ]}
               />
               <Button
                 variant="secondary"
-                size="sm"
+                size="lg"
                 icon="playlist_play"
                 onClick={() => setPlaylistOpen(true)}
               >
@@ -190,7 +370,11 @@ export function MobileDigTab({
 
       {effectiveMode === 'catalog' && catalogQuery.isFetching && (
         <div className="flex items-center justify-center gap-2 py-10 text-[var(--pd-ink-2)]">
-          <Icon name="progress_activity" size={20} className="animate-spin text-[var(--pd-accent)]" />
+          <Icon
+            name="progress_activity"
+            size={20}
+            className="animate-spin text-[var(--pd-accent)]"
+          />
           <span className="pd-body-sm">
             Searching {isOnline ? 'Crate Catalog' : 'Deezer / iTunes'}…
           </span>
@@ -198,7 +382,7 @@ export function MobileDigTab({
       )}
 
       {effectiveMode === 'catalog' && data && !catalogQuery.isFetching && (
-        <div className="space-y-5">
+        <div className="space-y-6">
           {data.corrected_query && (
             <Card
               padding="sm"
@@ -213,9 +397,9 @@ export function MobileDigTab({
           )}
 
           {data.artists.length > 0 && isOnline && (
-            <section className="space-y-2">
+            <section className="space-y-3">
               <h3 className="pd-heading-sm text-[var(--pd-ink-1)]">Artists</h3>
-              <div className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1">
+              <div className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 pd-scrollbar-none">
                 {data.artists.map((ar) => (
                   <button
                     key={ar.id}
@@ -240,13 +424,13 @@ export function MobileDigTab({
           )}
 
           {data.albums.length > 0 && (
-            <section className="space-y-2">
+            <section className="space-y-3">
               <h3 className="pd-heading-sm text-[var(--pd-ink-1)]">Releases</h3>
               <div className="grid grid-cols-2 gap-3">
                 {data.albums.slice(0, 8).map((al) => (
                   <Card
                     key={`${al.provider}-${al.id}`}
-                    radius="xl"
+                    radius="lg"
                     padding="none"
                     interactive
                     onClick={() => openAlbum(al)}
@@ -255,7 +439,7 @@ export function MobileDigTab({
                     <CoverImage
                       src={al.cover_url}
                       alt={al.title}
-                      radius="md"
+                      radius="sm"
                       className="aspect-square w-full"
                     />
                     <p className="pd-body-sm mt-2 truncate font-medium text-[var(--pd-ink-1)]">
@@ -269,7 +453,7 @@ export function MobileDigTab({
           )}
 
           {data.tracks.length > 0 && (
-            <section className="space-y-2">
+            <section className="space-y-3">
               <h3 className="pd-heading-sm text-[var(--pd-ink-1)]">Tracks</h3>
               <div className="space-y-2">
                 {data.tracks.map((tr) => {
@@ -290,47 +474,73 @@ export function MobileDigTab({
                       'verifying',
                       'importing',
                     ].includes(job.status);
+                  const canPlay = Boolean((tr.local_track_id && isOnline) || tr.preview_url);
+
+                  const openRowMenu = () => {
+                    const actions: MobileActionSheetItem[] = [];
+                    if (canPlay) {
+                      actions.push({
+                        label: tr.local_track_id ? 'Play Track' : 'Play 30s Preview',
+                        icon: 'play_arrow',
+                        onSelect: () => playCatalogTrack(tr),
+                      });
+                    }
+                    if (!tr.local_track_id) {
+                      actions.push({
+                        label: isOnline ? 'Grab Automatically' : 'Queue Offline',
+                        icon: 'download',
+                        onSelect: () => void grabTrack(tr, false),
+                      });
+                      if (isOnline) {
+                        actions.push({
+                          label: 'Pick Soulseek Source',
+                          icon: 'tune',
+                          onSelect: () => void grabTrack(tr, true),
+                        });
+                      }
+                    }
+                    if (tr.album_id) {
+                      actions.push({
+                        label: 'Open Album',
+                        icon: 'album',
+                        onSelect: () =>
+                          isOnline
+                            ? onOpenCatalogAlbum(tr.provider, tr.album_id)
+                            : onOpenOfflineAlbum(tr.provider, tr.album_id),
+                      });
+                    }
+                    setMenuTarget({
+                      title: tr.title,
+                      subtitle: `${tr.artist_name} · ${tr.album_title}`,
+                      coverUrl: tr.cover_url,
+                      actions,
+                    });
+                  };
 
                   return (
                     <Card
                       key={`${tr.provider}-${tr.id}`}
+                      radius="lg"
                       padding="none"
-                      className="flex items-center gap-2.5 p-2.5"
+                      className="flex min-h-[60px] items-center gap-2.5 p-2"
                     >
                       <button
                         type="button"
-                        onClick={() => {
-                          if (tr.local_track_id && isOnline) {
-                            playTrack({
-                              title: tr.title,
-                              artist: tr.artist_name,
-                              album: tr.album_title,
-                              coverUrl: tr.cover_url,
-                              srcUrl: mediaUrl(`/api/v1/stream/local/${tr.local_track_id}`) ?? '',
-                            });
-                          } else if (tr.preview_url) {
-                            playTrack({
-                              title: tr.title,
-                              artist: tr.artist_name,
-                              album: tr.album_title,
-                              coverUrl: tr.cover_url,
-                              srcUrl: tr.preview_url,
-                              isPreview: true,
-                            });
-                          }
-                        }}
-                        disabled={!tr.local_track_id && !tr.preview_url}
+                        onClick={() => playCatalogTrack(tr)}
+                        disabled={!canPlay}
+                        aria-label={`Play ${tr.title}`}
                         className="relative h-11 w-11 shrink-0 overflow-hidden rounded-[8px] bg-[var(--pd-surface-3)]"
                       >
-                        {tr.cover_url && (
-                          <img
-                            src={tr.cover_url}
-                            alt={tr.title}
-                            className="h-full w-full object-cover"
-                          />
-                        )}
-                        {(tr.local_track_id || tr.preview_url) && (
-                          <span className="absolute inset-0 flex items-center justify-center bg-black/40 text-white">
+                        <CoverImage
+                          src={tr.cover_url}
+                          alt={tr.title}
+                          radius="sm"
+                          fallbackIconName="music_note"
+                          fallbackIconSize={20}
+                          className="h-full w-full"
+                        />
+                        {canPlay && (
+                          <span className="absolute inset-0 flex items-center justify-center bg-black/35 text-white">
                             <Icon name="play_arrow" size={20} filled />
                           </span>
                         )}
@@ -343,39 +553,46 @@ export function MobileDigTab({
                         <p className="pd-caption truncate text-[var(--pd-ink-2)]">
                           {tr.artist_name} · {tr.album_title}
                         </p>
+                        {studioTelemetry && tr.local_track_id && tr.local_codec && (
+                          <p className="pd-micro pd-tabular text-[var(--pd-ok)]">
+                            {tr.local_codec.toUpperCase()}
+                          </p>
+                        )}
                       </div>
 
-                      {tr.local_track_id && isOnline ? (
-                        <QualityBadge tier={tr.local_quality_tier} codec={tr.local_codec} />
-                      ) : active && job ? (
-                        <Button variant="secondary" size="sm" onClick={() => onOpenPicker(job)}>
-                          {job.status === 'downloading'
-                            ? `${Math.max(0, Math.min(100, Math.round(job.progress || 0)))}%`
-                            : job.status === 'awaiting_selection'
-                              ? 'Pick'
-                              : job.status}
-                        </Button>
-                      ) : (
-                        <div className="flex shrink-0 items-center gap-1.5">
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            icon="download"
-                            onClick={() => void grabTrack(tr, false)}
-                          >
-                            {isOnline ? 'Grab' : 'Queue'}
+                      {/* 1 primary inline action + 44x44 more_vert overflow */}
+                      <div className="flex shrink-0 items-center gap-1">
+                        {tr.local_track_id && isOnline ? (
+                          <Badge tone="ok" icon="check_circle">
+                            Owned
+                          </Badge>
+                        ) : active && job ? (
+                          <Button variant="secondary" size="lg" onClick={() => onOpenPicker(job)}>
+                            {job.status === 'downloading'
+                              ? `${Math.max(0, Math.min(100, Math.round(job.progress || 0)))}%`
+                              : job.status === 'awaiting_selection'
+                                ? 'Pick'
+                                : 'Active'}
                           </Button>
-                          {isOnline && (
-                            <IconButton
-                              icon="tune"
-                              size="sm"
-                              variant="secondary"
-                              onClick={() => void grabTrack(tr, true)}
-                              label="Pick source"
-                            />
-                          )}
-                        </div>
-                      )}
+                        ) : (
+                          <IconButton
+                            icon="download"
+                            size="lg"
+                            variant="secondary"
+                            pill
+                            onClick={() => void grabTrack(tr, false)}
+                            label={isOnline ? `Grab ${tr.title}` : `Queue ${tr.title}`}
+                          />
+                        )}
+                        <IconButton
+                          icon="more_vert"
+                          size="lg"
+                          variant="ghost"
+                          pill
+                          onClick={openRowMenu}
+                          label={`More actions for ${tr.title}`}
+                        />
+                      </div>
                     </Card>
                   );
                 })}
@@ -386,7 +603,7 @@ export function MobileDigTab({
       )}
 
       {effectiveMode === 'peers' && (
-        <div className="space-y-2.5">
+        <div className="space-y-3">
           {peerSearchMut.isPending && (
             <div className="flex items-center justify-center gap-2 py-10 text-[var(--pd-ink-2)]">
               <Icon
@@ -399,36 +616,83 @@ export function MobileDigTab({
           )}
           {peerSearchMut.data && (
             <p className="pd-caption pd-tabular text-[var(--pd-ink-2)]">
-              {peerSearchMut.data.candidates.length} ranked results ·{' '}
-              {peerSearchMut.data.swarm_ceiling_label}
+              {peerSearchMut.data.candidates.length} ranked results
+              {studioTelemetry ? ` · ${peerSearchMut.data.swarm_ceiling_label}` : ''}
             </p>
           )}
-          {(peerSearchMut.data?.candidates ?? []).map((c, idx) => (
-            <Card
-              key={`${c.username}-${c.filename}-${idx}`}
-              padding="sm"
-              className="flex items-center justify-between gap-2.5"
-            >
-              <div className="min-w-0 flex-1">
-                <p className="pd-body-sm truncate font-medium text-[var(--pd-ink-1)]">
-                  {c.filename.split(/[/\\]/).pop()}
-                </p>
-                <p className="pd-caption pd-tabular truncate text-[var(--pd-ink-2)]">
-                  {c.username} · {c.codec.toUpperCase()}
-                  {c.bit_depth ? ` ${c.bit_depth}b` : ''}
-                  {c.sample_rate ? `/${Math.round(c.sample_rate / 1000)}k` : ''} ·{' '}
-                  {c.has_free_slot ? 'Open' : `Q${c.queue_length}`}
-                </p>
-              </div>
-              <Button variant="secondary" size="sm" onClick={() => grabPeerCandidate(c)}>
-                Grab
-              </Button>
-            </Card>
-          ))}
+          {(peerSearchMut.data?.candidates ?? []).map((c, idx) => {
+            const fileName = c.filename.split(/[/\\]/).pop() ?? c.filename;
+            const speedLabel =
+              c.upload_speed_bps >= 1048576
+                ? `${(c.upload_speed_bps / 1048576).toFixed(1)} MB/s`
+                : `${Math.round(c.upload_speed_bps / 1024)} KB/s`;
+
+            return (
+              <Card
+                key={`${c.username}-${c.filename}-${idx}`}
+                radius="lg"
+                padding="none"
+                className="flex min-h-[56px] items-center justify-between gap-2 p-2.5"
+              >
+                <div className="min-w-0 flex-1 pl-1">
+                  <p className="pd-body-sm truncate font-medium text-[var(--pd-ink-1)]">
+                    {fileName}
+                  </p>
+                  <p className="pd-caption pd-tabular truncate text-[var(--pd-ink-2)]">
+                    {c.codec.toUpperCase()}
+                    {c.bit_depth ? ` ${c.bit_depth}b` : ''}
+                    {c.sample_rate ? `/${Math.round(c.sample_rate / 1000)}k` : ''}
+                    {studioTelemetry
+                      ? ` · ${c.username} · ${c.has_free_slot ? 'Open' : `Q${c.queue_length}`} · ${speedLabel}`
+                      : ` · ${c.has_free_slot ? 'Open slot' : `Queue ${c.queue_length}`}`}
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  <IconButton
+                    icon="download"
+                    size="lg"
+                    variant="secondary"
+                    pill
+                    onClick={() => grabPeerCandidate(c)}
+                    label={`Grab ${fileName}`}
+                  />
+                  <IconButton
+                    icon="more_vert"
+                    size="lg"
+                    variant="ghost"
+                    pill
+                    onClick={() =>
+                      setMenuTarget({
+                        title: fileName,
+                        subtitle: `${c.username} · ${c.codec.toUpperCase()} · ${speedLabel}`,
+                        actions: [
+                          {
+                            label: 'Grab From Peer',
+                            icon: 'download',
+                            onSelect: () => grabPeerCandidate(c),
+                          },
+                        ],
+                      })
+                    }
+                    label="Peer file options"
+                  />
+                </div>
+              </Card>
+            );
+          })}
         </div>
       )}
 
-      <PlaylistImportModal open={playlistOpen} onClose={() => setPlaylistOpen(false)} />
+      <MobilePlaylistImportSheet open={playlistOpen} onClose={() => setPlaylistOpen(false)} />
+
+      <MobileActionSheet
+        open={Boolean(menuTarget)}
+        onClose={() => setMenuTarget(null)}
+        title={menuTarget?.title ?? ''}
+        subtitle={menuTarget?.subtitle}
+        coverUrl={menuTarget?.coverUrl}
+        actions={menuTarget?.actions ?? []}
+      />
     </div>
   );
 }

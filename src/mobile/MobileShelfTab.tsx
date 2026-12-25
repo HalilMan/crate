@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState, type RefObject } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
-import { QualityBadge } from '../components/QualityBadge';
 import { mediaUrl, useConnectionStore } from '../state/connection';
 import { useEnqueueDownloads } from '../state/downloadsUi';
 import {
@@ -9,6 +8,7 @@ import {
   saveOfflineShelfSnapshot,
   type OfflineShelfSnapshot,
 } from '../state/offlineShelfCache';
+import { useUiPrefsStore } from '../state/uiPrefs';
 import {
   Badge,
   Button,
@@ -21,18 +21,21 @@ import {
   Segmented,
   Skeleton,
 } from '../ui';
-import { hapticMedium, hapticTap } from './mobileNative';
+import { hapticMedium } from './mobileNative';
 import type { MobileCertPayload } from './MobileSheets';
+import { usePullToRefresh } from './usePullToRefresh';
 
 export type MobileShelfSub = 'albums' | 'artists' | 'wanted' | 'lab';
 
 export function MobileShelfTab({
+  scrollRef,
   sub,
   onChangeSub,
   onOpenLocalAlbum,
   onOpenLocalArtist,
   onOpenCert,
 }: {
+  scrollRef?: RefObject<HTMLElement | null>;
   sub: MobileShelfSub;
   onChangeSub: (sub: MobileShelfSub) => void;
   onOpenLocalAlbum: (id: number) => void;
@@ -41,13 +44,11 @@ export function MobileShelfTab({
 }) {
   const qc = useQueryClient();
   const isOnline = useConnectionStore((s) => s.pcStatus === 'online');
+  const studioTelemetry = useUiPrefsStore((s) => s.studioTelemetry);
   const enqueueMut = useEnqueueDownloads();
 
   const [filter, setFilter] = useState('');
-  const [pullDist, setPullDist] = useState(0);
   const [offlineSnap, setOfflineSnap] = useState<OfflineShelfSnapshot | null>(null);
-  const touchStartY = useRef<number | null>(null);
-  const pullCrossedRef = useRef(false);
 
   useEffect(() => {
     void loadOfflineShelfSnapshot().then((snap) => {
@@ -104,11 +105,13 @@ export function MobileShelfTab({
   });
 
   const handleRefresh = () => {
-    if (sub === 'albums') void refetchAlbums();
-    else if (sub === 'artists') void refetchArtists();
-    else if (sub === 'wanted') void refetchMissing();
-    else void refetchAudit();
+    if (sub === 'albums') return refetchAlbums();
+    if (sub === 'artists') return refetchArtists();
+    if (sub === 'wanted') return refetchMissing();
+    return refetchAudit();
   };
+
+  const ptr = usePullToRefresh(scrollRef, handleRefresh);
 
   const effectiveAlbums = isOnline ? albums : (offlineSnap?.albums ?? []);
   const effectiveArtists = isOnline ? artists : (offlineSnap?.artists ?? []);
@@ -157,75 +160,55 @@ export function MobileShelfTab({
     );
   }
 
+  const filterPlaceholder =
+    sub === 'lab' ? 'Filter mastering…' : `Filter ${sub}…`;
+
   return (
-    <div
-      className="space-y-4"
-      onTouchStart={(e) => {
-        if (window.scrollY <= 2) {
-          touchStartY.current = e.touches[0]?.clientY ?? null;
-          pullCrossedRef.current = false;
-        }
-      }}
-      onTouchMove={(e) => {
-        if (touchStartY.current === null) return;
-        const dy = (e.touches[0]?.clientY ?? 0) - touchStartY.current;
-        if (dy > 0 && dy < 110) {
-          setPullDist(dy);
-          if (dy > 64 && !pullCrossedRef.current) {
-            pullCrossedRef.current = true;
-            hapticTap();
-          } else if (dy <= 64 && pullCrossedRef.current) {
-            pullCrossedRef.current = false;
-          }
-        }
-      }}
-      onTouchEnd={() => {
-        if (pullDist > 64) handleRefresh();
-        touchStartY.current = null;
-        pullCrossedRef.current = false;
-        setPullDist(0);
-      }}
-    >
-      {pullDist > 18 && (
+    <div {...ptr.handlers} className="space-y-6">
+      {ptr.pullDist > 16 && (
         <div className="pd-caption flex items-center justify-center gap-1.5 py-1 text-[var(--pd-ink-2)]">
           <Icon
             name="refresh"
-            size={16}
-            className={pullDist > 64 ? 'text-[var(--pd-accent)]' : ''}
+            size={18}
+            className={ptr.ready ? 'text-[var(--pd-accent)]' : ''}
           />
-          <span>{pullDist > 64 ? 'Release to refresh' : 'Pull to refresh'}</span>
+          <span>{ptr.ready ? 'Release to refresh' : 'Pull to refresh'}</span>
         </div>
       )}
 
-      {/* Uniform locked 32px (sm) toolbar row */}
-      <div className="flex items-center justify-between gap-2">
+      {/* Uniform 44px controls */}
+      <div className="space-y-3">
         <Segmented<MobileShelfSub>
-          size="sm"
+          size="lg"
+          fullWidth
           value={sub}
           onChange={onChangeSub}
           options={[
             { value: 'albums', label: 'Albums' },
             { value: 'artists', label: 'Artists' },
             { value: 'wanted', label: 'Wanted' },
-            { value: 'lab', label: 'Lab' },
+            { value: 'lab', label: 'Mastering' },
           ]}
         />
-        <IconButton
-          icon="refresh"
-          size="sm"
-          variant="secondary"
-          onClick={handleRefresh}
-          label="Refresh"
-          iconClassName={albumsFetching || artistsFetching ? 'animate-spin' : ''}
-        />
-      </div>
 
-      <SearchInput
-        size="md"
-        value={filter}
-        onValueChange={setFilter}
-        placeholder={`Filter ${sub}…`}
-      />
+        <div className="flex items-center gap-2">
+          <SearchInput
+            size="lg"
+            value={filter}
+            onValueChange={setFilter}
+            placeholder={filterPlaceholder}
+            className="min-w-0 flex-1"
+          />
+          <IconButton
+            icon="refresh"
+            size="lg"
+            variant="secondary"
+            onClick={() => void handleRefresh()}
+            label="Refresh library"
+            iconClassName={albumsFetching || artistsFetching ? 'animate-spin' : ''}
+          />
+        </div>
+      </div>
 
       {!isOnline && (
         <Card
@@ -233,7 +216,7 @@ export function MobileShelfTab({
           style={{
             backgroundColor: 'color-mix(in srgb, var(--pd-warn) 10%, var(--pd-surface-2))',
           }}
-          className="flex items-center justify-between gap-2 px-3 py-2"
+          className="flex items-center justify-between gap-2 px-3.5 py-2.5"
         >
           <Badge tone="warn" icon="cloud_off">
             Cached · PC Offline
@@ -245,9 +228,9 @@ export function MobileShelfTab({
       )}
 
       {!isOnline && (sub === 'wanted' || sub === 'lab') ? (
-        <Card padding="lg" className="pd-body-sm text-center text-[var(--pd-ink-2)]">
-          Wanted &amp; Mastering require your PC online. Browse cached Albums &amp; Artists or
-          use Search to queue offline.
+        <Card radius="lg" padding="lg" className="pd-body-sm text-center text-[var(--pd-ink-2)]">
+          Wanted &amp; Mastering require your PC online. Browse cached Albums &amp; Artists or use
+          Search to queue offline.
         </Card>
       ) : (
         sub === 'albums' &&
@@ -255,7 +238,7 @@ export function MobileShelfTab({
           <div className="grid grid-cols-2 gap-3">
             {Array.from({ length: 6 }).map((_, i) => (
               <div key={i} className="space-y-2">
-                <Skeleton className="aspect-square w-full" radius="md" />
+                <Skeleton className="aspect-square w-full" radius="sm" />
                 <Skeleton className="h-3.5 w-3/4" radius="sm" />
                 <Skeleton className="h-3 w-1/2" radius="sm" />
               </div>
@@ -266,13 +249,15 @@ export function MobileShelfTab({
             {filteredAlbums.slice(0, 120).map((alb) => {
               const total = alb.expected_tracks ?? 0;
               const pct =
-                total > 0 ? Math.min(100, Math.round((alb.effective_owned_tracks / total) * 100)) : 100;
+                total > 0
+                  ? Math.min(100, Math.round((alb.effective_owned_tracks / total) * 100))
+                  : 100;
               const incomplete =
                 !alb.artist_is_local_only && total > 0 && alb.effective_owned_tracks < total;
               return (
                 <Card
                   key={alb.id}
-                  radius="xl"
+                  radius="lg"
                   padding="none"
                   interactive={isOnline}
                   onClick={() => {
@@ -280,14 +265,12 @@ export function MobileShelfTab({
                   }}
                   className="p-2 text-left"
                 >
-                  <div className="relative aspect-square">
-                    <CoverImage
-                      src={mediaUrl(`/api/v1/artwork/album/${alb.id}?size=320`)}
-                      alt={alb.title}
-                      radius="md"
-                      className="h-full w-full"
-                    />
-                  </div>
+                  <CoverImage
+                    src={mediaUrl(`/api/v1/artwork/album/${alb.id}?size=320`)}
+                    alt={alb.title}
+                    radius="sm"
+                    className="aspect-square w-full"
+                  />
                   <p className="pd-body-sm mt-2 truncate font-medium text-[var(--pd-ink-1)]">
                     {alb.title}
                   </p>
@@ -334,20 +317,20 @@ export function MobileShelfTab({
               {filteredArtists.map((ar) => (
                 <Card
                   key={ar.id}
-                  radius="xl"
+                  radius="lg"
                   padding="none"
                   interactive={isOnline}
                   onClick={() => {
                     if (isOnline) onOpenLocalArtist(ar.id);
                   }}
-                  className="p-2 text-left"
+                  className="p-2.5 text-center"
                 >
                   <CoverImage
                     src={mediaUrl(`/api/v1/artwork/artist/${ar.id}?size=320`)}
                     alt={ar.display_name}
                     radius="pill"
                     fallbackIconName="person"
-                    className="aspect-square w-full"
+                    className="mx-auto aspect-square w-full"
                   />
                   <p className="pd-body-sm mt-2 truncate font-medium text-[var(--pd-ink-1)]">
                     {ar.display_name}
@@ -363,13 +346,13 @@ export function MobileShelfTab({
 
       {isOnline && sub === 'wanted' && (
         <div className="space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <span className="pd-caption pd-tabular text-[var(--pd-ink-2)]">
               {missing?.total_missing_tracks ?? 0} missing tracks
             </span>
             <Button
               variant="secondary"
-              size="sm"
+              size="lg"
               icon="refresh"
               loading={scanMissingMut.isPending}
               onClick={() => scanMissingMut.mutate()}
@@ -380,8 +363,9 @@ export function MobileShelfTab({
           {filteredGroups.map((g) => (
             <Card
               key={g.catalog_album_id}
-              padding="sm"
-              className="flex items-center justify-between gap-3"
+              radius="lg"
+              padding="none"
+              className="flex min-h-[64px] items-center justify-between gap-3 p-2.5"
             >
               <div className="flex min-w-0 flex-1 items-center gap-3">
                 <CoverImage
@@ -401,7 +385,7 @@ export function MobileShelfTab({
               </div>
               <Button
                 variant="secondary"
-                size="sm"
+                size="lg"
                 icon="download"
                 onClick={() => {
                   hapticMedium();
@@ -430,61 +414,71 @@ export function MobileShelfTab({
       )}
 
       {isOnline && sub === 'lab' && (
-        <div className="space-y-2.5">
+        <div className="space-y-3">
           <p className="pd-caption pd-tabular text-[var(--pd-ink-2)]">
-            {filteredMp3.length} upgradeable MP3s · {audit?.verified_hires_count ?? 0} verified
+            {filteredMp3.length} upgradeable tracks · {audit?.verified_hires_count ?? 0} verified
             masters
           </p>
-          {filteredMp3.slice(0, 60).map((t) => (
-            <Card
-              key={t.id}
-              padding="sm"
-              className="flex items-center justify-between gap-2.5"
-            >
-              <button
-                type="button"
-                onClick={async () => {
-                  const res = await api.auditLocalTrack(t.id);
-                  onOpenCert({
-                    title: t.title,
-                    artist: t.artist_name,
-                    album: t.album_title,
-                    report: res.report,
-                  });
-                }}
-                className="min-w-0 flex-1 text-left"
+          <div className="space-y-2">
+            {filteredMp3.slice(0, 60).map((t) => (
+              <Card
+                key={t.id}
+                radius="lg"
+                padding="none"
+                className="flex min-h-[60px] items-center justify-between gap-2.5 p-2.5"
               >
-                <p className="pd-body-sm truncate font-medium text-[var(--pd-ink-1)]">{t.title}</p>
-                <p className="pd-caption truncate text-[var(--pd-ink-2)]">
-                  {t.artist_name} · {t.album_title}
-                </p>
-              </button>
-              <QualityBadge tier="lossy_upgradeable" codec={t.codec} />
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  hapticMedium();
-                  enqueueMut.mutate({
-                    items: [
-                      {
-                        target_artist: t.artist_name,
-                        target_album: t.album_title,
-                        target_track: t.title,
-                        target_track_number: t.track_number,
-                        target_disc_number: t.disc_number,
-                        target_duration_ms: t.duration_ms,
-                        target_isrc: t.isrc,
-                        replace_local_track_id: t.id,
-                      },
-                    ],
-                  });
-                }}
-              >
-                Upgrade
-              </Button>
-            </Card>
-          ))}
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const res = await api.auditLocalTrack(t.id);
+                    onOpenCert({
+                      title: t.title,
+                      artist: t.artist_name,
+                      album: t.album_title,
+                      report: res.report,
+                    });
+                  }}
+                  className="min-w-0 flex-1 text-left"
+                >
+                  <p className="pd-body-sm truncate font-medium text-[var(--pd-ink-1)]">
+                    {t.title}
+                  </p>
+                  <p className="pd-caption truncate text-[var(--pd-ink-2)]">
+                    {t.artist_name} · {t.album_title}
+                  </p>
+                  {studioTelemetry && t.codec && (
+                    <p className="pd-micro pd-tabular text-[var(--pd-warn)]">
+                      {t.codec.toUpperCase()}
+                      {t.bitrate_kbps ? ` · ${t.bitrate_kbps} kbps` : ''}
+                    </p>
+                  )}
+                </button>
+                <Button
+                  variant="secondary"
+                  size="lg"
+                  onClick={() => {
+                    hapticMedium();
+                    enqueueMut.mutate({
+                      items: [
+                        {
+                          target_artist: t.artist_name,
+                          target_album: t.album_title,
+                          target_track: t.title,
+                          target_track_number: t.track_number,
+                          target_disc_number: t.disc_number,
+                          target_duration_ms: t.duration_ms,
+                          target_isrc: t.isrc,
+                          replace_local_track_id: t.id,
+                        },
+                      ],
+                    });
+                  }}
+                >
+                  Upgrade
+                </Button>
+              </Card>
+            ))}
+          </div>
         </div>
       )}
     </div>

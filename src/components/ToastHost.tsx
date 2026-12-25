@@ -1,7 +1,7 @@
 import { Button, IconButton } from '../ui';
 import { useDownloadsUiStore } from '../state/downloadsUi';
 
-export function ToastHost() {
+export function ToastHost({ mobile = false }: { mobile?: boolean } = {}) {
   const { toasts, dismissToast } = useDownloadsUiStore();
 
   if (toasts.length === 0) return null;
@@ -9,7 +9,21 @@ export function ToastHost() {
   return (
     <div
       aria-live="polite"
-      className="pointer-events-none fixed bottom-20 right-4 z-[90] flex flex-col items-end gap-2 md:bottom-5 md:right-5"
+      style={
+        mobile
+          ? {
+              bottom:
+                'calc(var(--p1a-nav-h, 68px) + var(--p1a-safe-bottom, 0px) + var(--p1a-mini-offset, 0px) + 12px)',
+              left: 'var(--p1a-gutter, 16px)',
+              right: 'var(--p1a-gutter, 16px)',
+            }
+          : undefined
+      }
+      className={
+        mobile
+          ? 'pointer-events-none fixed z-[90] flex flex-col items-center gap-2'
+          : 'pointer-events-none fixed bottom-20 right-4 z-[90] flex flex-col items-end gap-2 md:bottom-5 md:right-5'
+      }
     >
       {toasts.map((t) => {
         const dotColor =
@@ -23,7 +37,9 @@ export function ToastHost() {
           <div
             key={t.id}
             style={{ borderRadius: 'var(--r-lg)' }}
-            className="pd-glass pd-pop-in pointer-events-auto flex w-80 max-w-[calc(100vw-2rem)] items-center gap-2.5 px-3.5 py-2.5"
+            className={`pd-glass pd-pop-in pointer-events-auto flex items-center gap-2.5 px-3.5 py-2.5 ${
+              mobile ? 'w-full max-w-lg min-h-[48px]' : 'w-80 max-w-[calc(100vw-2rem)]'
+            }`}
           >
             <span
               style={{ backgroundColor: dotColor }}

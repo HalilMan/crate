@@ -233,12 +233,12 @@ export function PairingScreen({
       className={
         isModal
           ? 'space-y-4'
-          : 'flex min-h-full flex-col justify-between px-5 py-6'
+          : 'flex min-h-full flex-col justify-between px-4 py-6'
       }
     >
-      <div className="mx-auto w-full max-w-md space-y-5">
+      <div className="mx-auto w-full max-w-md space-y-6">
         {!isModal && (
-          <div className="flex items-center gap-3 pt-2">
+          <div className="flex items-center gap-3.5 pt-2">
             <img
               src="/app-icons/icon1.png"
               alt="Crate"
@@ -251,10 +251,10 @@ export function PairingScreen({
           </div>
         )}
 
-        <Card padding="md" className="space-y-3">
+        <Card radius="xl" padding="md" className="space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Icon name="qr_code_scanner" size={20} className="text-[var(--pd-accent)]" />
+              <Icon name="qr_code_scanner" size={22} className="text-[var(--pd-accent)]" />
               <p className="pd-body-md font-medium text-[var(--pd-ink-1)]">Scan Desktop QR Code</p>
             </div>
             <span className="pd-caption text-[var(--pd-ink-3)]">Settings → Phone</span>
@@ -285,18 +285,19 @@ export function PairingScreen({
               </div>
               <IconButton
                 icon="close"
-                size="sm"
+                size="lg"
                 variant="secondary"
+                pill
                 onClick={stopCamera}
                 label="Stop scanner"
                 className="absolute right-3 top-3"
               />
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-2.5">
               <Button
                 variant="primary"
-                size="md"
+                size="lg"
                 icon="photo_camera"
                 fullWidth
                 onClick={() => setLiveScanOpen(true)}
@@ -305,7 +306,7 @@ export function PairingScreen({
               </Button>
               <Button
                 variant="secondary"
-                size="md"
+                size="lg"
                 icon="image"
                 fullWidth
                 onClick={() => void handlePhotoScan()}
@@ -318,13 +319,13 @@ export function PairingScreen({
           {scanError && <p className="pd-caption text-[var(--pd-warn)]">{scanError}</p>}
         </Card>
 
-        <Card padding="md" className="space-y-3.5">
+        <Card radius="xl" padding="md" className="space-y-4">
           <label className="block space-y-1.5">
             <span className="pd-caption text-[var(--pd-ink-2)]">
               Caddy HTTPS URL (or paste Pairing JSON)
             </span>
             <Input
-              size="md"
+              size="lg"
               value={urlInput}
               onChange={(e) => applyPastedInput(e.target.value)}
               placeholder="https://crate.yourdomain.com"
@@ -338,7 +339,7 @@ export function PairingScreen({
               <Icon name="key" size={16} /> Remote Access Token
             </span>
             <Input
-              size="md"
+              size="lg"
               value={tokenInput}
               onChange={(e) => setTokenInput(e.target.value)}
               placeholder="32-char token from Crate desktop"
@@ -363,10 +364,10 @@ export function PairingScreen({
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-2 pt-1">
+          <div className="grid grid-cols-2 gap-2.5 pt-1">
             <Button
               variant="secondary"
-              size="md"
+              size="lg"
               icon="wifi"
               loading={testing}
               disabled={saving}
@@ -377,7 +378,7 @@ export function PairingScreen({
             </Button>
             <Button
               variant="primary"
-              size="md"
+              size="lg"
               icon="check"
               loading={saving}
               disabled={testing}
@@ -390,7 +391,7 @@ export function PairingScreen({
 
           <Button
             variant="ghost"
-            size="sm"
+            size="lg"
             fullWidth
             disabled={saving || !urlInput.trim()}
             onClick={() => void handleSave(false)}
@@ -401,7 +402,7 @@ export function PairingScreen({
       </div>
 
       {!isModal && (
-        <p className="pd-caption pt-4 text-center text-[var(--pd-ink-3)]">
+        <p className="pd-caption pt-6 text-center text-[var(--pd-ink-3)]">
           Direct LAN &amp; Caddy HTTPS Supported · Keys Stay On Device
         </p>
       )}
@@ -411,7 +412,13 @@ export function PairingScreen({
   if (isModal) return content;
 
   return (
-    <div className="h-full overflow-y-auto overflow-x-hidden bg-[var(--pd-surface-0)] text-[var(--pd-ink-1)] safe-top safe-bottom">
+    <div
+      style={{
+        paddingTop: 'var(--p1a-safe-top)',
+        paddingBottom: 'var(--p1a-safe-bottom)',
+      }}
+      className="h-[100dvh] w-full overflow-y-auto overflow-x-hidden bg-[var(--pd-surface-0)] text-[var(--pd-ink-1)]"
+    >
       {content}
     </div>
   );
