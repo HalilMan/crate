@@ -1,4 +1,4 @@
-# PLATTER DYNAMIC 1 (PD1) - Crate 2.0 Design System & Architecture Spec
+# PLATTER 1 DYNAMIC (P1D) - Crate 2.0 Design System & Architecture Spec
 
 > Version: 1.0 (Crate 2.0 Foundation)
 > Scope: Windows 11, Linux (WebKitGTK 4.1), and Android (Capacitor 7)
@@ -8,7 +8,7 @@
 
 ## 1. Philosophy & Creative Direction
 
-**Platter Dynamic 1 (PD1)** is Crate's signature design language: **Lively Tonal Expressive**.
+**Platter 1 Dynamic (P1D)** is Crate's signature design language: **Lively Tonal Expressive**.
 It combines bold, joyful modern consumer energy (inspired by Deezer's confidence and Android 16 / Material 3 Expressive's engineering completeness) with restrained, consistent frosted-glass optical depth on floating chrome.
 
 ### Core Principles
@@ -24,7 +24,7 @@ It combines bold, joyful modern consumer energy (inspired by Deezer's confidence
 
 Monospace fonts are **banned** from standard UI badges, track durations, album counts, and telemetry readouts. All numbers align cleanly using proportional typography with CSS `font-variant-numeric: tabular-nums`.
 
-### Active PD1 Font Pairing (Locked Default)
+### Active P1D Font Pairing (Locked Default)
 - **Display Voice:** `Cabinet Grotesk` (Indian Type Foundry / Fontshare)
   - Used for: Page titles, Home Highlights hero headlines, Album/Artist detail titles, modal/empty-state hero headings.
   - Tracking: `-0.025em` on headings `>= 24px`, `-0.015em` on `18px-22px`.
@@ -223,7 +223,7 @@ Strictly applied to: **Floating Mini Player Capsule**, **Context Menus**, **Drop
 
 ## 9. First-Class Dynamic Context Menu (`src/ui/ContextMenu.tsx`)
 
-- Built as a flagship PD1 component (`.pd-glass`, `--r-lg: 16px`, `8px` inner padding, `--r-sm: 8px` menu rows, `Material Symbols Rounded` icons, right-aligned muted shortcut labels, full keyboard arrow/Enter/Esc navigation, viewport clamping).
+- Built as a flagship P1D component (`.pd-glass`, `--r-lg: 16px`, `8px` inner padding, `--r-sm: 8px` menu rows, `Material Symbols Rounded` icons, right-aligned muted shortcut labels, full keyboard arrow/Enter/Esc navigation, viewport clamping).
 - Suppresses the native Chromium context menu everywhere outside editable inputs/selectable text.
 - **Dynamic Context Sets:**
   - **Album Card / Header:** Open, Play Preview, Grab Missing / Upgrade Lossless, Pair with Album, Fix Cover Art, Reveal in Explorer, Copy Title.
@@ -238,7 +238,7 @@ Strictly applied to: **Floating Mini Player Capsule**, **Context Menus**, **Drop
 ## 10. True Platform Split & Android Mobile (`Capacitor 7`)
 
 - **Strict Platform Switch:** Switch between Desktop Shell and Mobile Shell strictly via `Capacitor.isNativePlatform()`. NEVER switch via CSS media queries or window width!
-- **Full PD1 Parity:** Mobile uses the exact same `Platter Dynamic 1` tokens, `Cabinet Grotesk` + `Rethink Sans`, `Material Symbols Rounded`, dynamic color, and `Icon1` vinyl branding (delete all remaining v1 Crate logos).
+- **Full P1D Parity:** Mobile uses the exact same `Platter 1 Dynamic` tokens, `Cabinet Grotesk` + `Rethink Sans`, `Material Symbols Rounded`, dynamic color, and `Icon1` vinyl branding (delete all remaining v1 Crate logos).
 - **4-Tab Native Bottom Bar** (`.pd-glass`, safe-area inset aware, tuned for remote PC digging while away from home):
   1. `Home` *(New Drops, Highlights, PC Online/Offline pill, Settings gear top-right)*
   2. `Search` *(Instant Dig: Catalog + Soulseek + Paste Spotify/Apple/Deezer URL)*

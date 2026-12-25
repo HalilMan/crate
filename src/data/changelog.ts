@@ -13,6 +13,28 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
+    version: '2.0.3',
+    date: 'December 2026',
+    headline: 'Unified Artist Discographies, Artwork Lightbox & Persistent Catalog Cache',
+    summary:
+      'Brings full catalog discographies into local Artist Detail pages, adds a full-res portaled Artwork & Avatar Lightbox on desktop and mobile, and introduces persistent SQLite + React Query caching for instant repeat visits.',
+    sections: [
+      {
+        category: 'New',
+        items: [
+          'Unified Artist Detail pages: opening an artist from Library now automatically resolves and merges their full catalog discography (including Not in Library)',
+          'Full-res portaled Artwork & Avatar Lightbox across desktop and mobile (click any hero album cover or artist photo to view full size)',
+        ],
+      },
+      {
+        category: 'Speed & Engine',
+        items: [
+          'Persistent SQLite catalog caching + React Query caching for instant repeat visits on unowned albums and artists (64/64 backend tests passing)',
+        ],
+      },
+    ],
+  },
+  {
     version: '2.0.2',
     date: 'December 2026',
     headline: 'Narrow-Width Polish, Readable Artist Follow & Calmer Downloads',

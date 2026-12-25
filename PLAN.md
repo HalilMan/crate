@@ -1,14 +1,14 @@
 # CRATE - Master Roadmap & Execution Plan
 
 > Repository: `C:\Users\roblo\Documents\PROJEKT CODE\Crate` (`https://github.com/HalilMan/crate`)
-> Design System Spec: `DESIGN_SYSTEM.md` (**Platter Dynamic 1 / PD1**)
-> Shipped Baseline: **`v2.0.2`** (v2.0.0 PD1 redesign + v2.0.1 Windows ICO & tooltip polish + v2.0.2 narrow-width UI, Artist Follow & calm Downloads polish)
+> Design System Spec: `DESIGN_SYSTEM.md` (**Platter 1 Dynamic / P1D**)
+> Shipped Baseline: **`v2.0.3`** (v2.0.0 P1D redesign + v2.0.1 Windows ICO & tooltip polish + v2.0.2 narrow-width UI, Artist Follow & calm Downloads polish + v2.0.3 unified Artist discographies, Artwork Lightbox & persistent catalog cache)
 
 ---
 
 ## Phase 0 - Pre-2.0 Audit & Sandbox (Do First Before Rebuilding Pages)
 - [ ] Rename local repo folder from `music-manager` to `Crate`, re-attach in Antigravity, and run `graphify update .`.
-- [ ] Save `DESIGN_SYSTEM.md` (`Platter Dynamic 1`) in repo root; update `GEMINI.md` (1-line pointer to `DESIGN_SYSTEM.md` so pure Rust chats stay lean) and update `.agents/skills/crate-ui-check/SKILL.md` to reference PD1.
+- [ ] Save `DESIGN_SYSTEM.md` (`Platter 1 Dynamic`) in repo root; update `GEMINI.md` (1-line pointer to `DESIGN_SYSTEM.md` so pure Rust chats stay lean) and update `.agents/skills/crate-ui-check/SKILL.md` to reference P1D.
 - [ ] **Live Perfectionist Visual & DOM Audit (1 dedicated AG chat):**
   - Enable `Chrome DevTools` plugin temporarily + `impeccable` skill on `Gemini 4 Neon Medium/High`.
   - Inspect running app at `900px`, `1280px`, `1920px` (Desktop) and `390px` (Android Mobile).
@@ -19,7 +19,7 @@
 
 ---
 
-## Milestone `v2.0.0` - Platter Dynamic 1 (Complete Ground-Up Redesign + Core UX) ✅ SHIPPED
+## Milestone `v2.0.0` - Platter 1 Dynamic (Complete Ground-Up Redesign + Core UX) ✅ SHIPPED
 
 ### 1. Unbreakable Desktop Shell & Platform Split
 - [x] Lock root viewport to `h-screen w-screen overflow-hidden flex` (never scroll `html`/`body` -> scrollbar can NEVER slide behind the titlebar).
@@ -28,7 +28,7 @@
 - [x] Add Noctis-style **Sidebar Customization** in Settings (toggle visibility & reorder sidebar items).
 - [x] Build locked non-scrolling `48px` right-side top strip (`Back / Forward` with full `ViewState[]` + sub-tab + scroll history + Mouse buttons 3/4, `Search Ctrl K`, drag region, warning-only Soulseek chip, update pill, and toggleable `Custom Titlebar` `– / ▢ / ×` window controls).
 
-### 2. Platter Dynamic 1 Tokens, Icons & Locked Primitives (`src/ui/`)
+### 2. Platter 1 Dynamic Tokens, Icons & Locked Primitives (`src/ui/`)
 - [x] Bundle & wire `Cabinet Grotesk` (Display) + `Rethink Sans` (UI + `tabular-nums`, zero monospace in standard UI).
 - [x] Replace all `lucide-react` / `@phosphor-icons/react` / legacy v1 `CrateIcons.tsx` SVGs with **Material Symbols Rounded** (variable `FILL 0 -> 1` morphing). Delete unused legacy icon files.
 - [x] Implement perfected Dark + Light roots, protected semantic colors (`ok`, `warn`, `err`, `hires`), `.pd-glass` frosted chrome recipe, and **Dynamic Color** (both **Accent-Only** and **Full-Window Subtle Tint** options with OKLCH WCAG AA contrast clamping + 6 curated Accent Swatches).
@@ -45,7 +45,7 @@
 - [x] **Full-Page Settings:** Left sub-rail (`Appearance`, `Sidebar & Navigation`, `Library & Folders`, `Downloads & Soulseek`, `Phone & Remote`, `Audio & Studio`, `About & Updates`), instant auto-save on toggles/dropdowns, dirty-only inline Save/Discard bar on text/path edits, 4-icon live Windows picker (`icon-1`–`icon-4`).
 
 ### 4. Android Companion Full Parity (`Capacitor 7`)
-- [x] Migrate entire `src/mobile/` onto `Platter Dynamic 1` tokens, `Cabinet Grotesk` + `Rethink Sans`, `Material Symbols Rounded`, Dynamic Color, Studio Telemetry, and new vinyl branding (remove all legacy v1 Crate logos).
+- [x] Migrate entire `src/mobile/` onto `Platter 1 Dynamic` tokens, `Cabinet Grotesk` + `Rethink Sans`, `Material Symbols Rounded`, Dynamic Color, Studio Telemetry, and new vinyl branding (remove all legacy v1 Crate logos).
 - [x] Rebuild native 4-tab frosted bottom navigation (**Home** with top-right Settings gear, **Search**, **Library**, **Downloads**) + fixed root scroll + compact mobile Mini Player.
 - [x] Enforce **Sane Haptics Policy**: trigger light/medium haptics ONLY on queued download confirm, pull-to-refresh threshold, and destructive confirm. Remove vibration on all regular taps.
 
@@ -78,9 +78,10 @@
 
 ## Milestone `v2.3.0+` - Packaging, Website & Ecosystem
 - [ ] **Windows Package Managers:** Publish & automate official manifests for **`winget`**, **`scoop`**, and **`chocolatey`** (1-command install and upgrade).
-- [ ] **Official Crate Website:** Build & self-host for 0 euros on existing Freebox + Dynu wildcard + Caddy setup (latest downloads, PD1 visual showcase, feature walkthrough, Discord invite).
+- [ ] **Official Crate Website:** Build & self-host for 0 euros on existing Freebox + Dynu wildcard + Caddy setup (latest downloads, P1D visual showcase, feature walkthrough, Discord invite).
 - [ ] **Discord Community Polish:** Permanent Discord invite link in `README.md`, website, and Crate's `About & Updates` page; GitHub webhook feeding `#github` and `#releases`.
 - [ ] **Deeper Noctis Synergy:** Improved read-only Noctis paired-album sync, shared cover/lyrics naming standards, and optional local companion hooks.
+- [ ] **Noctis Plugin (`Noctis.Plugins.Crate`):** Native missing-track, wishlist, and upgrade integration directly inside Noctis.
 - [ ] **Long-Term Exploration:** Signed macOS desktop build (`.dmg` / universal binary) when needed.
 
 ## Milestone `v2.6.0` / `v2.7.0` - Discovery & Personal Listening Stats
