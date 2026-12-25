@@ -2,7 +2,7 @@
 
 > Repository: `C:\Users\roblo\Documents\PROJEKT CODE\Crate` (`https://github.com/HalilMan/crate`)
 > Design System Spec: `DESIGN_SYSTEM.md` (**Platter 1 Dynamic / P1D**)
-> Shipped Baseline: **`v2.0.3`** (v2.0.0 P1D redesign + v2.0.1 Windows ICO & tooltip polish + v2.0.2 narrow-width UI, Artist Follow & calm Downloads polish + v2.0.3 unified Artist discographies, Artwork Lightbox & persistent catalog cache)
+> Shipped Baseline: **`v2.1.0`** (v2.0.0 P1D redesign + v2.0.1 Windows ICO & tooltip polish + v2.0.2 narrow-width UI, Artist Follow & calm Downloads polish + v2.0.3 unified Artist discographies, Artwork Lightbox & persistent catalog cache + v2.1.0 Platter 1 Adaptive Android overhaul, live adaptive icons, cover-extracted Highlights & catalog reliability fixes)
 
 ---
 
@@ -55,7 +55,15 @@
 
 ---
 
-## Milestone `v2.1.0` - Customization Depth & Pro Soulseek Phase 1
+## Milestone `v2.1.0` - Platter 1 Adaptive (`P1A`) & Core Reliability ✅ SHIPPED
+- [x] **Platter 1 Adaptive (`P1A`) Android Companion Overhaul:** Android 15/16 Edge-to-Edge, native 4-tab bottom bar with 56×32 active pill, container-free Album/Artist/Search views, full-page Settings, transparent detail headers, `MarqueeText` smooth overflow scroll, elastic horizontal rails, sleek 32px filter pills + tune trigger, circular artist avatars, centered download badge, long-press track & download actions, custom 5-bar/5-dot playing equalizer, and full-screen Now Playing sheet.
+- [x] **Android Live Icon Switching:** Option B Adaptive & One UI monochrome launcher icons (`icon-1`–`icon-4`) with safe `activity-alias` live switching (`AppIconPlugin`).
+- [x] **Home Highlights & Recommendations Polish:** Cover-extracted dynamic gradients on Home Highlights cards (Desktop & Mobile, borderless, 16px radius) + rotating Home Highlights & Recommendations.
+- [x] **Catalog Reliability & Fallbacks:** Fixed catalog metadata concurrency/timeouts/cache locking (`69/69` backend tests passing), Radar cache fix, and 1:1 square missing-cover fallback.
+
+---
+
+## Queued - Customization Depth & Pro Soulseek Phase 1
 - [ ] **Curated Typography Presets** in Settings -> Appearance:
   - Display presets: `Cabinet Grotesk`, `Bricolage Grotesque`
   - UI presets (Tier 1): `Rethink Sans` (default), `Clash Grotesk`, `Aspekta`
@@ -63,8 +71,7 @@
 - [ ] **Mini Player Customization:** Compact vs. expanded capsule styles, artwork glow intensity, auto-hide/position preferences.
 - [ ] **Browse Peer Shared Folders:** Right-click any peer or search result to browse their shared directory tree cleanly and queue entire albums/discographies.
 - [ ] **Uploads & Share Health Tab (inside Downloads):** Monitor active uploads, peer queues, upload speed caps, and shared folder health.
-- [ ] **Android Live Icon Switching:** Safe `activity-alias` launcher icon switching (`Icon1`-`Icon4`) on Android.
-- [ ] **Settings UX Check:** Re-evaluate full-page Settings after real v2.0 daily use (keep full-page or add optional modal preference).
+- [ ] **Settings UX Check:** Re-evaluate full-page Settings after real v2.1 daily use (keep full-page or add optional modal preference).
 
 ---
 

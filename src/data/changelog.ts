@@ -13,6 +13,37 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
+    version: '2.1.0',
+    date: 'December 2026',
+    headline: 'Platter 1 Adaptive (P1A) Mobile Overhaul, Adaptive Icons & Cover-Extracted Gradients',
+    summary:
+      'Delivers the complete Platter 1 Adaptive (P1A) Android companion redesign with Edge-to-Edge polish, live adaptive/monochrome launcher icon switching, cover-extracted dynamic gradients on Home Highlights, and major catalog reliability fixes.',
+    sections: [
+      {
+        category: 'Design',
+        items: [
+          'Platter 1 Adaptive (P1A) complete Android companion overhaul: Android 15/16 Edge-to-Edge, native 4-tab bottom bar with 56×32 active pill, container-free Album/Artist/Search views, full-page Settings, and transparent detail headers',
+          'MarqueeText smooth overflow scroll, elastic horizontal rails, sleek 32px filter pills with tune trigger, custom 5-bar/5-dot playing equalizer, and full-screen Now Playing sheet',
+          'Cover-extracted dynamic gradients on Home Highlights cards (Desktop & Mobile, borderless, 16px radius) with rotating Home Highlights & Recommendations',
+        ],
+      },
+      {
+        category: 'New',
+        items: [
+          'Option B Android Adaptive & One UI monochrome launcher icons (icon-1 to icon-4) with live launcher icon switching via activity-alias',
+          'Long-press track & download action menus across Android views',
+        ],
+      },
+      {
+        category: 'Fixes',
+        items: [
+          'Fixed catalog metadata concurrency, timeouts, and cache locking (69/69 backend tests passing)',
+          'Fixed New Releases Radar caching and added 1:1 square missing-cover fallback',
+        ],
+      },
+    ],
+  },
+  {
     version: '2.0.3',
     date: 'December 2026',
     headline: 'Unified Artist Discographies, Artwork Lightbox & Persistent Catalog Cache',
