@@ -946,3 +946,11 @@ html[data-pd-reduce-motion="true"] .pd-range:hover::-moz-range-thumb,
 .pd1-root[data-pd-reduce-motion="true"] .pd-range:hover::-moz-range-thumb {
   transform: none !important;
 }
+
+/* Suppress Chromium/Android WebView default grey play button placeholder on muted inline videos */
+video::-webkit-media-controls,
+video::-webkit-media-controls-start-playback-button,
+video::-webkit-media-controls-overlay-play-button {
+  display: none !important;
+  -webkit-appearance: none;
+}

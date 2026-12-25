@@ -62,6 +62,7 @@ export function PairingScreen({
   const [saving, setSaving] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
   const [liveScanOpen, setLiveScanOpen] = useState(false);
+  const [cameraReady, setCameraReady] = useState(false);
   const [scanError, setScanError] = useState<string | null>(null);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -72,6 +73,10 @@ export function PairingScreen({
       for (const t of streamRef.current.getTracks()) t.stop();
       streamRef.current = null;
     }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+    setCameraReady(false);
     setLiveScanOpen(false);
   };
 
@@ -82,6 +87,7 @@ export function PairingScreen({
     const canvas = document.createElement('canvas');
 
     const start = async () => {
+      setCameraReady(false);
       setScanError(null);
       if (!navigator.mediaDevices?.getUserMedia) {
         setScanError('Live camera unavailable — use Photo Scan instead.');
@@ -106,6 +112,7 @@ export function PairingScreen({
           if (!alive) return;
           const v = videoRef.current;
           if (v && v.readyState >= 2 && v.videoWidth > 0 && v.videoHeight > 0) {
+            setCameraReady(true);
             const w = Math.min(720, v.videoWidth);
             const h = Math.round((v.videoHeight / v.videoWidth) * w);
             canvas.width = w;
@@ -272,17 +279,58 @@ export function PairingScreen({
                 ref={videoRef}
                 playsInline
                 muted
-                className="aspect-square w-full object-cover"
+                controls={false}
+                disablePictureInPicture
+                onPlaying={() => {
+                  const v = videoRef.current;
+                  if (v && v.videoWidth > 0 && v.videoHeight > 0) {
+                    setCameraReady(true);
+                  }
+                }}
+                onLoadedData={() => {
+                  const v = videoRef.current;
+                  if (v && v.videoWidth > 0 && v.videoHeight > 0) {
+                    setCameraReady(true);
+                  }
+                }}
+                className={
+                  cameraReady
+                    ? 'aspect-square w-full object-cover opacity-100 transition-opacity duration-200'
+                    : 'aspect-square w-full object-cover opacity-0'
+                }
               />
-              <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                <div
-                  style={{
-                    borderRadius: 'var(--r-lg)',
-                    border: '2px solid var(--pd-accent)',
-                  }}
-                  className="h-48 w-48 shadow-[0_0_0_9999px_rgba(9,9,11,0.55)]"
-                />
-              </div>
+              {!cameraReady && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 bg-[var(--pd-surface-1)] px-6 text-center">
+                  <div
+                    style={{
+                      borderRadius: 'var(--r-pill)',
+                      backgroundColor: 'var(--pd-surface-2)',
+                    }}
+                    className="flex h-12 w-12 items-center justify-center text-[var(--pd-ink-2)]"
+                  >
+                    <Icon name={scanError ? 'videocam_off' : 'photo_camera'} size={24} />
+                  </div>
+                  <p className="pd-body-sm font-medium text-[var(--pd-ink-1)]">
+                    {scanError ? 'Camera unavailable' : 'Starting camera...'}
+                  </p>
+                  <p className="pd-caption text-[var(--pd-ink-2)]">
+                    {scanError
+                      ? 'Use Photo Scan or paste your pairing details below.'
+                      : 'Allow camera access to scan'}
+                  </p>
+                </div>
+              )}
+              {cameraReady && (
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                  <div
+                    style={{
+                      borderRadius: 'var(--r-lg)',
+                      border: '2px solid var(--pd-accent)',
+                    }}
+                    className="h-48 w-48 shadow-[0_0_0_9999px_rgba(9,9,11,0.55)]"
+                  />
+                </div>
+              )}
               <IconButton
                 icon="close"
                 size="lg"
