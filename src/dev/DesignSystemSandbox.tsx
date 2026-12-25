@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import '../styles/pd1.css';
 import './sandboxFonts.css';
+import { Card } from '../ui/Card';
 import {
   buildPd1DynamicPalette,
   type PdDynamicColorMode,
@@ -11,6 +12,8 @@ import {
    Types & Sample Data
    -------------------------------------------------------------------------- */
 
+type PreviewViewportMode = 'desktop' | 'phone';
+type PhoneTabId = 'home' | 'search' | 'library' | 'downloads';
 type UiFontKey = 'rethink' | 'clash' | 'aspekta';
 type ControlSize = 'sm' | 'md' | 'lg';
 
@@ -670,10 +673,810 @@ function getContextItems(kind: ContextMenuState['kind']): ContextMenuItem[] {
 }
 
 /* --------------------------------------------------------------------------
+   Platter 1 Adaptive (P1A) — Phone (390×844 S23 FE) Interactive Preview
+   -------------------------------------------------------------------------- */
+
+interface PhoneSheetState {
+  title: string;
+  subtitle: string;
+  kind: 'track' | 'download' | 'settings';
+}
+
+const PHONE_TABS: { id: PhoneTabId; label: string; icon: string; badge?: number }[] = [
+  { id: 'home', label: 'Home', icon: 'home' },
+  { id: 'search', label: 'Search', icon: 'search' },
+  { id: 'library', label: 'Library', icon: 'library_music' },
+  { id: 'downloads', label: 'Downloads', icon: 'download', badge: 2 },
+];
+
+const PHONE_DOWNLOADS = [
+  {
+    id: 'dl-1',
+    title: 'Midnight Telemetry',
+    artist: 'Kiasmos · FLAC 24/96',
+    status: 'downloading' as const,
+    progress: 68,
+    speed: '4.2 MB/s · peer_nordic',
+  },
+  {
+    id: 'dl-2',
+    title: 'Nocturne in Obsidian',
+    artist: 'Floating Points · Needs source pick',
+    status: 'warn' as const,
+    progress: 0,
+    speed: '3 candidates ready',
+  },
+];
+
+function PhoneAdaptivePreview({
+  selectedAlbum,
+  isPlaying,
+  scrubSec,
+  studioTelemetry,
+  onTogglePlay,
+  onNextAlbum,
+  onSelectAlbum,
+  onToggleTelemetry,
+  onToast,
+}: {
+  selectedAlbum: SampleAlbum;
+  isPlaying: boolean;
+  scrubSec: number;
+  studioTelemetry: boolean;
+  onTogglePlay: () => void;
+  onNextAlbum: () => void;
+  onSelectAlbum: (id: string) => void;
+  onToggleTelemetry: (v: boolean) => void;
+  onToast: (msg: string) => void;
+}) {
+  const [phoneTab, setPhoneTab] = useState<PhoneTabId>('home');
+  const [showMiniPlayer, setShowMiniPlayer] = useState(true);
+  const [pcOffline, setPcOffline] = useState(false);
+  const [playingRow, setPlayingRow] = useState<number>(2);
+  const [sheet, setSheet] = useState<PhoneSheetState | null>(null);
+
+  const activeTabMeta = PHONE_TABS.find((t) => t.id === phoneTab) ?? PHONE_TABS[0];
+  const progressPct = Math.min(100, Math.max(0, (scrubSec / 378) * 100));
+
+  const phoneVars: React.CSSProperties = {
+    ['--p1a-safe-top' as string]: '32px',
+    ['--p1a-safe-bottom' as string]: '18px',
+    ['--p1a-gutter' as string]: '16px',
+    ['--p1a-topbar-h' as string]: '56px',
+    ['--p1a-nav-h' as string]: '68px',
+    ['--p1a-mini-h' as string]: '60px',
+    ['--p1a-mini-gap' as string]: '8px',
+  };
+
+  const mainBottomPad = showMiniPlayer
+    ? 'calc(var(--p1a-nav-h) + var(--p1a-mini-h) + var(--p1a-mini-gap) + var(--p1a-safe-bottom) + 16px)'
+    : 'calc(var(--p1a-nav-h) + var(--p1a-safe-bottom) + 16px)';
+
+  return (
+    <div className="max-w-[1120px] mx-auto px-6 py-8 pb-16 flex flex-col lg:flex-row items-center lg:items-start justify-center gap-8">
+      {/* Realistic 390×844 S23 FE Hardware Frame */}
+      <div className="shrink-0 flex flex-col items-center gap-3">
+        <div
+          style={{
+            padding: '10px',
+            borderRadius: '44px',
+            backgroundColor: '#16161B',
+            border: '1px solid rgba(255, 255, 255, 0.14)',
+            boxShadow: '0 28px 64px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.05)',
+          }}
+        >
+          {/* Exact 390×844 Viewport */}
+          <div
+            style={{
+              ...phoneVars,
+              width: '390px',
+              height: '844px',
+              borderRadius: '34px',
+              backgroundColor: 'var(--pd-surface-0)',
+              color: 'var(--pd-ink-1)',
+            }}
+            className="relative overflow-hidden flex flex-col select-none"
+          >
+            {/* Simulated Android 15/16 Edge-to-Edge Status Bar (32px --p1a-safe-top) */}
+            <div
+              style={{ height: 'var(--p1a-safe-top)' }}
+              className="shrink-0 px-6 flex items-center justify-between text-[12px] font-semibold pd-tabular text-[var(--pd-ink-1)] relative z-20"
+            >
+              <span>06:47</span>
+              {/* S23 FE punch-hole camera */}
+              <span
+                aria-hidden="true"
+                className="w-3 h-3 rounded-full bg-black/90 ring-1 ring-white/10"
+              />
+              <span className="inline-flex items-center gap-1 text-[var(--pd-ink-1)]">
+                <PdIcon name="signal_cellular_4_bar" size={14} filled />
+                <PdIcon name="wifi" size={14} filled />
+                <PdIcon name="battery_5_bar" size={15} filled />
+              </span>
+            </div>
+
+            {/* 56px Page-Title Top App Bar (Zero "Crate" logo/wordmark) */}
+            <header
+              style={{
+                height: 'var(--p1a-topbar-h)',
+                paddingLeft: 'var(--p1a-gutter)',
+                paddingRight: '8px',
+                borderBottom: '1px solid var(--pd-hairline)',
+              }}
+              className="shrink-0 flex items-center justify-between gap-2 bg-[var(--pd-surface-0)] z-20"
+            >
+              <h1 className="pd-display-md text-[var(--pd-ink-1)] truncate">
+                {activeTabMeta.label}
+              </h1>
+
+              <div className="flex items-center gap-1 shrink-0">
+                {/* Warning-only PC status pill */}
+                {pcOffline && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPcOffline(false);
+                      onToast('Reconnected to PC');
+                    }}
+                    style={{
+                      minHeight: '32px',
+                      borderRadius: 'var(--r-pill)',
+                      backgroundColor: 'color-mix(in srgb, var(--pd-warn) 14%, transparent)',
+                      color: 'var(--pd-warn)',
+                    }}
+                    className="pd-press pd-micro px-2.5 inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <PdIcon name="cloud_off" size={15} filled />
+                    <span>PC Offline</span>
+                  </button>
+                )}
+
+                {/* Single 44×44px Settings button */}
+                <button
+                  type="button"
+                  aria-label="Mobile Settings"
+                  onClick={() =>
+                    setSheet({
+                      title: 'Settings',
+                      subtitle: 'Platter 1 Adaptive · Android 16',
+                      kind: 'settings',
+                    })
+                  }
+                  className="pd-press w-11 h-11 rounded-full inline-flex items-center justify-center text-[var(--pd-ink-1)] hover:bg-[var(--pd-surface-2)] cursor-pointer"
+                >
+                  <PdIcon name="settings" size={22} />
+                </button>
+              </div>
+            </header>
+
+            {/* Scrolling Phone Content (<main> with 16px gutters & dynamic bottom clearance) */}
+            <div
+              style={{
+                paddingLeft: 'var(--p1a-gutter)',
+                paddingRight: 'var(--p1a-gutter)',
+                paddingTop: '14px',
+                paddingBottom: mainBottomPad,
+              }}
+              className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-col gap-5"
+            >
+              {phoneTab === 'downloads' ? (
+                <section className="flex flex-col gap-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="pd-heading-sm text-[var(--pd-ink-1)]">Active Queue</span>
+                    <PdBadge tone="neutral">2 jobs</PdBadge>
+                  </div>
+
+                  {PHONE_DOWNLOADS.map((dl) => (
+                    <Card
+                      key={dl.id}
+                      padding="none"
+                      radius="lg"
+                      className="px-3 py-2.5 flex flex-col gap-2"
+                    >
+                      <div className="flex items-center gap-2 min-h-[44px]">
+                        <div className="min-w-0 flex-1">
+                          <div className="pd-body-md font-semibold text-[var(--pd-ink-1)] truncate">
+                            {dl.title}
+                          </div>
+                          <div className="pd-caption text-[var(--pd-ink-2)] truncate">
+                            {studioTelemetry ? dl.speed : dl.artist}
+                          </div>
+                        </div>
+
+                        {/* 1 primary action (44×44) + more_vert (44×44) */}
+                        <button
+                          type="button"
+                          aria-label={dl.status === 'warn' ? 'Pick source' : 'Pause download'}
+                          onClick={() => onToast(`${dl.title} — primary action`)}
+                          className="pd-press w-11 h-11 rounded-full inline-flex items-center justify-center bg-[var(--pd-surface-3)] text-[var(--pd-ink-1)] shrink-0 cursor-pointer"
+                        >
+                          <PdIcon
+                            name={dl.status === 'warn' ? 'tune' : 'pause'}
+                            size={20}
+                            filled
+                          />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`More actions for ${dl.title}`}
+                          onClick={() =>
+                            setSheet({
+                              title: dl.title,
+                              subtitle: dl.artist,
+                              kind: 'download',
+                            })
+                          }
+                          className="pd-press w-11 h-11 rounded-full inline-flex items-center justify-center text-[var(--pd-ink-2)] hover:bg-[var(--pd-surface-3)] shrink-0 cursor-pointer"
+                        >
+                          <PdIcon name="more_vert" size={22} />
+                        </button>
+                      </div>
+
+                      {dl.progress > 0 && (
+                        <div className="h-1.5 w-full rounded-full bg-[var(--pd-surface-3)] overflow-hidden">
+                          <div
+                            style={{
+                              width: `${dl.progress}%`,
+                              backgroundColor: 'var(--pd-accent)',
+                            }}
+                            className="h-full rounded-full"
+                          />
+                        </div>
+                      )}
+                    </Card>
+                  ))}
+                </section>
+              ) : (
+                <>
+                  {/* Concentric Album Cards Grid (Live src/ui/Card padding="none" + p-2 fix!) */}
+                  <section className="flex flex-col gap-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="pd-heading-sm text-[var(--pd-ink-1)]">
+                        {phoneTab === 'home'
+                          ? 'Recommended For You'
+                          : phoneTab === 'search'
+                            ? 'Top Catalog Matches'
+                            : 'Recently Added'}
+                      </span>
+                      <span className="pd-micro text-[var(--pd-ink-3)]">8px + 8px = 16px</span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      {SAMPLE_ALBUMS.slice(0, 2).map((alb) => {
+                        const isSelected = alb.id === selectedAlbum.id;
+                        return (
+                          <Card
+                            key={alb.id}
+                            padding="none"
+                            radius="lg"
+                            interactive
+                            onClick={() => {
+                              onSelectAlbum(alb.id);
+                              onToast(`Selected ${alb.title}`);
+                            }}
+                            style={{
+                              boxShadow: isSelected
+                                ? 'inset 0 0 0 1.5px var(--pd-accent)'
+                                : undefined,
+                            }}
+                            className="p-2 flex flex-col gap-2"
+                          >
+                            {/* 8px inner radius + 8px Card p-2 = 16px concentric outer radius */}
+                            <div
+                              style={{
+                                borderRadius: 'var(--r-sm)',
+                                background: alb.gradient,
+                              }}
+                              className="aspect-square w-full relative overflow-hidden flex items-center justify-center"
+                            >
+                              <div
+                                style={{
+                                  width: '34px',
+                                  height: '34px',
+                                  borderRadius: '9999px',
+                                  backgroundColor: 'rgba(9, 9, 11, 0.36)',
+                                  border: '2px solid rgba(255, 255, 255, 0.25)',
+                                }}
+                              />
+                            </div>
+                            <div className="px-0.5 pb-0.5 min-w-0">
+                              <div className="pd-body-sm font-semibold text-[var(--pd-ink-1)] truncate">
+                                {alb.title}
+                              </div>
+                              <div className="pd-caption text-[var(--pd-ink-2)] truncate">
+                                {alb.artist}
+                              </div>
+                            </div>
+                          </Card>
+                        );
+                      })}
+                    </div>
+                  </section>
+
+                  {/* 44px+ Track Rows (1 Primary Action + more_vert Overflow Sheet) */}
+                  <section className="flex flex-col gap-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="pd-heading-sm text-[var(--pd-ink-1)]">Quick Tracks</span>
+                      <span className="pd-micro text-[var(--pd-ink-3)]">
+                        {studioTelemetry ? 'Telemetry ON' : '1 action + more_vert'}
+                      </span>
+                    </div>
+
+                    <Card padding="none" radius="xl" className="p-2 flex flex-col gap-1">
+                      {SAMPLE_TRACKS.slice(0, 4).map((track) => {
+                        const rowPlaying = isPlaying && playingRow === track.num;
+                        return (
+                          <div
+                            key={track.num}
+                            style={{ borderRadius: 'var(--r-sm)' }}
+                            className="min-h-[52px] pl-2.5 pr-1 py-1 flex items-center gap-2 hover:bg-[var(--pd-surface-3)] transition-colors"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <span
+                                  className={`pd-body-md font-medium truncate ${
+                                    rowPlaying
+                                      ? 'text-[var(--pd-accent)]'
+                                      : 'text-[var(--pd-ink-1)]'
+                                  }`}
+                                >
+                                  {track.title}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
+                                <span className="pd-caption text-[var(--pd-ink-2)] truncate">
+                                  {track.artist}
+                                </span>
+                                {studioTelemetry && (
+                                  <span className="pd-micro pd-tabular text-[var(--pd-ink-3)] shrink-0">
+                                    · {track.codec} {track.bitSpec}
+                                  </span>
+                                )}
+                                {track.status === 'upgrade' && (
+                                  <span
+                                    style={{ color: 'var(--pd-warn)' }}
+                                    className="pd-micro shrink-0"
+                                  >
+                                    · Upgrade
+                                  </span>
+                                )}
+                                {track.status === 'suspect' && (
+                                  <span
+                                    style={{ color: 'var(--pd-err)' }}
+                                    className="pd-micro shrink-0"
+                                  >
+                                    · Suspect
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Primary Action (44×44px touch floor) */}
+                            <button
+                              type="button"
+                              aria-label={rowPlaying ? `Pause ${track.title}` : `Play ${track.title}`}
+                              onClick={() => {
+                                if (playingRow === track.num) {
+                                  onTogglePlay();
+                                } else {
+                                  setPlayingRow(track.num);
+                                  if (!isPlaying) onTogglePlay();
+                                }
+                              }}
+                              style={{
+                                backgroundColor: rowPlaying
+                                  ? 'var(--pd-accent-soft)'
+                                  : 'transparent',
+                                color: rowPlaying ? 'var(--pd-accent)' : 'var(--pd-ink-1)',
+                              }}
+                              className="pd-press w-11 h-11 rounded-full inline-flex items-center justify-center shrink-0 cursor-pointer hover:bg-[var(--pd-surface-3)]"
+                            >
+                              <PdIcon
+                                name={rowPlaying ? 'pause' : 'play_arrow'}
+                                size={22}
+                                filled={rowPlaying}
+                              />
+                            </button>
+
+                            {/* more_vert Overflow Sheet Trigger (44×44px touch floor) */}
+                            <button
+                              type="button"
+                              aria-label={`More actions for ${track.title}`}
+                              onClick={() =>
+                                setSheet({
+                                  title: track.title,
+                                  subtitle: `${track.artist} · ${track.codec} ${track.bitSpec}`,
+                                  kind: 'track',
+                                })
+                              }
+                              className="pd-press w-11 h-11 rounded-full inline-flex items-center justify-center text-[var(--pd-ink-2)] shrink-0 cursor-pointer hover:bg-[var(--pd-surface-3)]"
+                            >
+                              <PdIcon name="more_vert" size={22} />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </Card>
+                  </section>
+                </>
+              )}
+            </div>
+
+            {/* Compact 60px Rounded-16px .pd-glass Mobile Mini Player (8px above bottom nav) */}
+            {showMiniPlayer && (
+              <div
+                style={{
+                  position: 'absolute',
+                  left: 'var(--p1a-gutter)',
+                  right: 'var(--p1a-gutter)',
+                  bottom: 'calc(var(--p1a-nav-h) + var(--p1a-safe-bottom) + var(--p1a-mini-gap))',
+                  height: 'var(--p1a-mini-h)',
+                  borderRadius: 'var(--r-lg)',
+                  padding: '8px',
+                }}
+                className="pd-glass pd-pop-in z-20 flex items-center gap-2.5 overflow-hidden"
+              >
+                {/* 44×44 Cover Art (8px radius + 8px padding = 16px concentric) */}
+                <div
+                  style={{
+                    width: '44px',
+                    height: '44px',
+                    borderRadius: 'var(--r-sm)',
+                    background: selectedAlbum.gradient,
+                    boxShadow: '0 2px 10px var(--pd-accent-glow)',
+                  }}
+                  className="shrink-0 flex items-center justify-center"
+                >
+                  <div
+                    style={{
+                      width: '12px',
+                      height: '12px',
+                      borderRadius: '9999px',
+                      backgroundColor: 'rgba(9, 9, 11, 0.45)',
+                    }}
+                  />
+                </div>
+
+                {/* Track Title + Artist */}
+                <div className="min-w-0 flex-1">
+                  <div className="pd-body-sm font-semibold text-[var(--pd-ink-1)] truncate leading-tight">
+                    {selectedAlbum.title}
+                  </div>
+                  <div className="pd-caption text-[var(--pd-ink-2)] truncate leading-tight mt-0.5">
+                    {selectedAlbum.artist}
+                  </div>
+                </div>
+
+                {/* 44×44 Play/Pause + 44×44 Next */}
+                <div className="flex items-center shrink-0 -mr-1">
+                  <button
+                    type="button"
+                    aria-label={isPlaying ? 'Pause' : 'Play'}
+                    onClick={onTogglePlay}
+                    className="pd-press w-11 h-11 rounded-full inline-flex items-center justify-center cursor-pointer"
+                  >
+                    <span
+                      style={{
+                        width: '36px',
+                        height: '36px',
+                        borderRadius: 'var(--r-pill)',
+                        backgroundColor: 'var(--pd-accent)',
+                        color: 'var(--pd-accent-ink)',
+                      }}
+                      className="inline-flex items-center justify-center"
+                    >
+                      <PdIcon name={isPlaying ? 'pause' : 'play_arrow'} size={22} filled />
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Next track"
+                    onClick={onNextAlbum}
+                    className="pd-press w-11 h-11 rounded-full inline-flex items-center justify-center text-[var(--pd-ink-1)] cursor-pointer"
+                  >
+                    <PdIcon name="skip_next" size={24} filled />
+                  </button>
+                </div>
+
+                {/* Subtle 2px Progress Hairline clipped inside 16px radius */}
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-[var(--pd-hairline)]">
+                  <div
+                    style={{
+                      width: `${progressPct.toFixed(1)}%`,
+                      backgroundColor: 'var(--pd-accent)',
+                    }}
+                    className="h-full transition-all duration-200"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Android 16 / M3E Full-Width Bottom Navigation Bar (68px + 18px gesture inset) */}
+            <nav
+              aria-label="Mobile Navigation"
+              style={{
+                height: 'calc(var(--p1a-nav-h) + var(--p1a-safe-bottom))',
+                paddingBottom: 'var(--p1a-safe-bottom)',
+                borderLeft: 'none',
+                borderRight: 'none',
+                borderBottom: 'none',
+              }}
+              className="pd-glass absolute inset-x-0 bottom-0 z-20 flex items-center"
+            >
+              {PHONE_TABS.map((tab) => {
+                const active = phoneTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setPhoneTab(tab.id)}
+                    className="flex-1 h-full min-h-[56px] flex flex-col items-center justify-center gap-1 cursor-pointer"
+                  >
+                    {/* 64×32px --r-pill M3E active indicator + top-right badge */}
+                    <span
+                      style={{
+                        width: '64px',
+                        height: '32px',
+                        borderRadius: 'var(--r-pill)',
+                        backgroundColor: active ? 'var(--pd-accent-soft)' : 'transparent',
+                        transition: 'background-color 200ms var(--pd-ease-decel)',
+                      }}
+                      className="relative inline-flex items-center justify-center"
+                    >
+                      <PdIcon
+                        name={tab.icon}
+                        size={24}
+                        filled={active}
+                        className={active ? 'text-[var(--pd-accent)]' : 'text-[var(--pd-ink-2)]'}
+                      />
+                      {tab.badge && tab.badge > 0 && (
+                        <span
+                          style={{
+                            borderRadius: 'var(--r-pill)',
+                            backgroundColor: 'var(--pd-accent)',
+                            color: 'var(--pd-accent-ink)',
+                          }}
+                          className="pd-micro pd-tabular absolute top-0.5 right-2.5 min-w-[18px] h-[18px] px-1 inline-flex items-center justify-center leading-none"
+                        >
+                          {tab.badge}
+                        </span>
+                      )}
+                    </span>
+                    <span
+                      className={`text-[12px] leading-none ${
+                        active
+                          ? 'font-semibold text-[var(--pd-ink-1)]'
+                          : 'font-medium text-[var(--pd-ink-2)]'
+                      }`}
+                    >
+                      {tab.label}
+                    </span>
+                  </button>
+                );
+              })}
+
+              {/* Simulated Android 15/16 Gesture Pill */}
+              <div
+                aria-hidden="true"
+                style={{ height: 'var(--p1a-safe-bottom)' }}
+                className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-center"
+              >
+                <span className="w-[108px] h-1 rounded-full bg-[var(--pd-ink-1)]/35" />
+              </div>
+            </nav>
+
+            {/* Interactive Opaque MobileSheet Preview (var(--pd-surface-2), 28px top radius) */}
+            {sheet && (
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label={sheet.title}
+                onClick={() => setSheet(null)}
+                style={{ backgroundColor: 'rgba(0, 0, 0, 0.58)' }}
+                className="pd-backdrop-in absolute inset-0 z-40 flex items-end"
+              >
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  style={{
+                    backgroundColor: 'var(--pd-surface-2)',
+                    borderTopLeftRadius: '28px',
+                    borderTopRightRadius: '28px',
+                    borderTop: '1px solid var(--pd-hairline-strong)',
+                    paddingBottom: 'calc(var(--p1a-safe-bottom) + 12px)',
+                    boxShadow: '0 -16px 40px rgba(0, 0, 0, 0.42)',
+                  }}
+                  className="pd-sheet-in-bottom w-full flex flex-col overflow-hidden"
+                >
+                  {/* Drag Handle */}
+                  <div className="flex justify-center pt-3 pb-1">
+                    <span className="w-9 h-1 rounded-full bg-[var(--pd-ink-3)]/45" />
+                  </div>
+
+                  {/* Sheet Header */}
+                  <div
+                    style={{ borderBottom: '1px solid var(--pd-hairline)' }}
+                    className="flex items-center justify-between gap-2 pl-5 pr-3 pb-3 pt-1"
+                  >
+                    <div className="min-w-0">
+                      <h3 className="pd-heading-sm text-[var(--pd-ink-1)] truncate">
+                        {sheet.title}
+                      </h3>
+                      <p className="pd-caption text-[var(--pd-ink-2)] truncate">
+                        {sheet.subtitle}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label="Close sheet"
+                      onClick={() => setSheet(null)}
+                      className="pd-press w-11 h-11 rounded-full inline-flex items-center justify-center text-[var(--pd-ink-2)] hover:bg-[var(--pd-surface-3)] shrink-0 cursor-pointer"
+                    >
+                      <PdIcon name="close" size={20} />
+                    </button>
+                  </div>
+
+                  {/* Sheet Body (48px+ touch-target rows) */}
+                  <div className="px-3 py-2 flex flex-col gap-0.5">
+                    {sheet.kind === 'settings' ? (
+                      <>
+                        <div className="min-h-[48px] px-3 flex items-center justify-between gap-3">
+                          <span className="pd-body-md font-medium text-[var(--pd-ink-1)]">
+                            Studio Telemetry
+                          </span>
+                          <PdToggle checked={studioTelemetry} onChange={onToggleTelemetry} />
+                        </div>
+                        <div className="min-h-[48px] px-3 flex items-center justify-between gap-3">
+                          <span className="pd-body-md font-medium text-[var(--pd-ink-1)]">
+                            Simulate PC Offline Pill
+                          </span>
+                          <PdToggle checked={pcOffline} onChange={setPcOffline} />
+                        </div>
+                        <div className="min-h-[48px] px-3 flex items-center justify-between gap-3">
+                          <span className="pd-body-md font-medium text-[var(--pd-ink-1)]">
+                            Compact Mini Player
+                          </span>
+                          <PdToggle checked={showMiniPlayer} onChange={setShowMiniPlayer} />
+                        </div>
+                      </>
+                    ) : (
+                      [
+                        { id: 'play', label: 'Play Preview', icon: 'play_arrow', danger: false },
+                        {
+                          id: 'inspect',
+                          label: 'Mastering Details (Spectrogram)',
+                          icon: 'graphic_eq',
+                          danger: false,
+                        },
+                        {
+                          id: 'repick',
+                          label: 'Upgrade / Repick Source',
+                          icon: 'swap_horiz',
+                          danger: false,
+                        },
+                        {
+                          id: 'copy',
+                          label: 'Copy Track Info',
+                          icon: 'content_copy',
+                          danger: false,
+                        },
+                        {
+                          id: 'remove',
+                          label: 'Remove from Queue',
+                          icon: 'delete',
+                          danger: true,
+                        },
+                      ].map((action) => (
+                        <button
+                          key={action.id}
+                          type="button"
+                          onClick={() => {
+                            onToast(`${action.label} — ${sheet.title}`);
+                            setSheet(null);
+                          }}
+                          style={{
+                            borderRadius: 'var(--r-md)',
+                            color: action.danger ? 'var(--pd-err)' : 'var(--pd-ink-1)',
+                          }}
+                          className="pd-press min-h-[48px] px-3 flex items-center gap-3 text-left hover:bg-[var(--pd-surface-3)] transition-colors cursor-pointer"
+                        >
+                          <PdIcon
+                            name={action.icon}
+                            size={22}
+                            className={
+                              action.danger ? 'text-[var(--pd-err)]' : 'text-[var(--pd-ink-2)]'
+                            }
+                          />
+                          <span className="pd-body-md font-medium">{action.label}</span>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+        <span className="pd-caption pd-tabular text-[var(--pd-ink-3)]">
+          Galaxy S23 FE · 390×844 CSS px · Edge-to-Edge Android 16
+        </span>
+      </div>
+
+      {/* Interactive P1A Spec Inspector */}
+      <Card radius="xl" padding="lg" surface="surface-1" className="w-full max-w-[340px] flex flex-col gap-4">
+        <div>
+          <div className="pd-caption text-[var(--pd-accent)] mb-1">
+            Platter 1 Adaptive (P1A) · v2.1.0
+          </div>
+          <h2 className="pd-display-md text-[var(--pd-ink-1)]">Phone Sandbox</h2>
+          <p className="pd-body-sm text-[var(--pd-ink-2)] mt-1">
+            Interactive preview of P1A shell geometry, concentric{' '}
+            <code className="pd-mono-escape text-[var(--pd-ink-1)]">Card</code> padding, 44px touch
+            targets, and opaque bottom sheets.
+          </p>
+        </div>
+
+        <Card radius="lg" padding="md" surface="surface-2" className="flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="pd-body-sm font-medium text-[var(--pd-ink-1)]">Mini Player (60px)</span>
+            <PdToggle checked={showMiniPlayer} onChange={setShowMiniPlayer} />
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <span className="pd-body-sm font-medium text-[var(--pd-ink-1)]">PC Offline Warning</span>
+            <PdToggle checked={pcOffline} onChange={setPcOffline} />
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <span className="pd-body-sm font-medium text-[var(--pd-ink-1)]">Studio Telemetry</span>
+            <PdToggle checked={studioTelemetry} onChange={onToggleTelemetry} />
+          </div>
+          <div className="pt-1">
+            <PdButton
+              variant="primary"
+              size="md"
+              icon="bottom_sheets"
+              className="w-full"
+              onClick={() =>
+                setSheet({
+                  title: 'Midnight Telemetry',
+                  subtitle: 'Floating Points · FLAC 24/96',
+                  kind: 'track',
+                })
+              }
+            >
+              Preview MobileSheet
+            </PdButton>
+          </div>
+        </Card>
+
+        <Card radius="lg" padding="md" surface="surface-2" className="flex flex-col gap-2">
+          <div className="pd-caption text-[var(--pd-ink-2)]">Locked P1A Tokens</div>
+          {[
+            ['--p1a-topbar-h', '56px (Page Title)'],
+            ['--p1a-gutter', '16px'],
+            ['--p1a-nav-h', '68px (64×32 pill)'],
+            ['--p1a-mini-h', '60px (+8px gap)'],
+            ['Touch floor', '>= 44px'],
+            ['MobileSheet', 'Opaque s-2 · 28px top'],
+          ].map(([k, v]) => (
+            <div
+              key={k}
+              className="flex items-center justify-between gap-2 pd-caption pd-tabular border-b border-[var(--pd-hairline)] last:border-0 pb-1.5 last:pb-0"
+            >
+              <span className="text-[var(--pd-ink-2)]">{k}</span>
+              <span className="text-[var(--pd-ink-1)] font-semibold">{v}</span>
+            </div>
+          ))}
+        </Card>
+      </Card>
+    </div>
+  );
+}
+
+/* --------------------------------------------------------------------------
    Main Sandbox Page
    -------------------------------------------------------------------------- */
 
 export default function DesignSystemSandbox() {
+  const [previewMode, setPreviewMode] = useState<PreviewViewportMode>('desktop');
   const [theme, setTheme] = useState<PdThemeMode>('dark');
   const [dynamicMode, setDynamicMode] = useState<PdDynamicColorMode>('accent');
   const [selectedAlbumId, setSelectedAlbumId] = useState<string>(SAMPLE_ALBUMS[0].id);
@@ -879,6 +1682,16 @@ export default function DesignSystemSandbox() {
         <div className="flex flex-wrap items-center gap-2">
           <PdSegmented
             size="sm"
+            value={previewMode}
+            onChange={setPreviewMode}
+            options={[
+              { value: 'desktop', label: 'Desktop', icon: 'desktop_windows' },
+              { value: 'phone', label: 'Phone (390×844)', icon: 'smartphone' },
+            ]}
+          />
+
+          <PdSegmented
+            size="sm"
             value={theme}
             onChange={setTheme}
             options={[
@@ -974,9 +1787,25 @@ export default function DesignSystemSandbox() {
       </header>
 
       {/* ------------------------------------------------------------------
-          Scrolling Content Pane (ONLY this pane scrolls; pb-28 clears Mini Player)
+          Scrolling Content Pane (Desktop Spec vs. Phone 390×844 P1A Preview)
           ------------------------------------------------------------------ */}
       <main className="flex-1 overflow-y-auto overflow-x-hidden relative">
+        {previewMode === 'phone' ? (
+          <PhoneAdaptivePreview
+            selectedAlbum={selectedAlbum}
+            isPlaying={isPlaying}
+            scrubSec={scrubSec}
+            studioTelemetry={studioTelemetry}
+            onTogglePlay={() => setIsPlaying((p) => !p)}
+            onNextAlbum={() => stepSampleAlbum(1)}
+            onSelectAlbum={(id) => {
+              setSelectedAlbumId(id);
+              if (dynamicMode === 'off') setDynamicMode('accent');
+            }}
+            onToggleTelemetry={setStudioTelemetry}
+            onToast={showToast}
+          />
+        ) : (
         <div className="max-w-[1220px] mx-auto px-6 py-8 pb-32 flex flex-col gap-10">
           {/* ==============================================================
               SECTION 1: Typography Scale & Live UI Font Comparison
@@ -1627,12 +2456,14 @@ export default function DesignSystemSandbox() {
             </div>
           </section>
         </div>
+        )}
       </main>
 
       {/* ------------------------------------------------------------------
-          Floating Frosted Mini Player Capsule (PD1 Spec §7.2)
+          Floating Frosted Mini Player Capsule (Desktop Mode Only — PD1 Spec §7.2)
           Wide Spotify-style capsule + Full Transport + Wheel-Scrollable Volume
           ------------------------------------------------------------------ */}
+      {previewMode === 'desktop' && (
       <div className="pointer-events-none fixed inset-x-0 bottom-5 z-30 flex justify-center">
         <div
           style={{
@@ -1782,6 +2613,7 @@ export default function DesignSystemSandbox() {
           </div>
         </div>
       </div>
+      )}
 
       {/* ------------------------------------------------------------------
           Frosted Dynamic Context Menu (PD1 Spec §9: r-lg 16px / 8px pad / r-sm 8px)

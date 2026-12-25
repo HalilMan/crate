@@ -8,11 +8,11 @@ export interface CardProps extends HTMLAttributes<HTMLDivElement> {
   children: ReactNode;
 }
 
-const PAD_MAP = {
-  none: '0px',
-  sm: '12px',
-  md: '16px',
-  lg: '20px',
+const PAD_CLASS = {
+  none: '',
+  sm: 'p-3',
+  md: 'p-4',
+  lg: 'p-5',
 } as const;
 
 export function Card({
@@ -32,10 +32,9 @@ export function Card({
     <div
       style={{
         borderRadius: radius === 'xl' ? 'var(--r-xl)' : 'var(--r-lg)',
-        padding: PAD_MAP[padding],
         ...style,
       }}
-      className={`${surfaceClass} transition-colors duration-150 ${
+      className={`${surfaceClass} ${PAD_CLASS[padding]} transition-colors duration-150 ${
         interactive ? 'cursor-pointer hover:bg-[var(--pd-surface-3)]' : ''
       } ${className}`}
       {...rest}
