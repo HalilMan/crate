@@ -10,6 +10,7 @@ import type {
   AuditSummary,
   CatalogAlbumDetail,
   CatalogArtistDetail,
+  CatalogArtistResult,
   CatalogSearchResponse,
   DownloadJob,
   ForensicsReport,
@@ -123,6 +124,78 @@ export interface EnqueueTrackInput {
   require_selection?: boolean;
 }
 
+const GENERIC_ARTIST_NAMES = new Set([
+  'various artists',
+  'various',
+  'va',
+  'unknown artist',
+  'unknown',
+  'soundtrack',
+  'original soundtrack',
+  'ost',
+  'artist',
+  'none',
+  'untitled',
+]);
+
+export function normalizeArtistMatchName(raw: string): string {
+  return raw
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/&/g, ' and ')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function stripLeadingThe(norm: string): string {
+  return norm.startsWith('the ') ? norm.slice(4).trim() : norm;
+}
+
+export function pickMatchingCatalogArtist(
+  queryName: string,
+  candidates: CatalogArtistResult[],
+  localArtistId?: number | null,
+): CatalogArtistResult | null {
+  const trimmed = queryName.trim();
+  const normQuery = normalizeArtistMatchName(trimmed);
+  if (!normQuery || normQuery.length < 2 || GENERIC_ARTIST_NAMES.has(normQuery)) {
+    return null;
+  }
+
+  // 1. Direct local_artist_id link returned by backend
+  if (localArtistId != null) {
+    const linked = candidates.find((c) => c.local_artist_id === localArtistId);
+    if (linked) return linked;
+  }
+
+  const preferProvider = (matches: CatalogArtistResult[]): CatalogArtistResult =>
+    matches.find((m) => m.provider === 'deezer') ?? matches[0]!;
+
+  // 2. Exact case-insensitive match
+  const lowerQuery = trimmed.toLowerCase();
+  const exactRaw = candidates.filter((c) => c.name.trim().toLowerCase() === lowerQuery);
+  if (exactRaw.length > 0) return preferProvider(exactRaw);
+
+  // 3. Exact normalized match (diacritics, punctuation, & vs and)
+  const exactNorm = candidates.filter(
+    (c) => normalizeArtistMatchName(c.name) === normQuery,
+  );
+  if (exactNorm.length > 0) return preferProvider(exactNorm);
+
+  // 4. Leading "The " difference on sufficiently specific names (>= 4 chars core)
+  const coreQuery = stripLeadingThe(normQuery);
+  if (coreQuery.length >= 4 && !GENERIC_ARTIST_NAMES.has(coreQuery)) {
+    const exactCore = candidates.filter((c) => {
+      const cNorm = normalizeArtistMatchName(c.name);
+      return cNorm.length > 0 && stripLeadingThe(cNorm) === coreQuery;
+    });
+    if (exactCore.length > 0) return preferProvider(exactCore);
+  }
+
+  return null;
+}
+
 export const api = {
   // Library
   getLibraryStats: () => apiFetch<LibraryStats>('/api/v1/library/stats'),
@@ -193,6 +266,20 @@ export const api = {
   // Catalog ("what he meant to write")
   searchCatalog: (q: string) =>
     apiFetch<CatalogSearchResponse>(`/api/v1/catalog/search?q=${encodeURIComponent(q)}`),
+  resolveCatalogArtistByName: async (
+    artistName: string,
+    localArtistId?: number | null,
+  ): Promise<CatalogArtistResult | null> => {
+    const trimmed = artistName.trim();
+    const norm = normalizeArtistMatchName(trimmed);
+    if (!norm || norm.length < 2 || GENERIC_ARTIST_NAMES.has(norm)) {
+      return null;
+    }
+    const res = await apiFetch<CatalogSearchResponse>(
+      `/api/v1/catalog/search?q=${encodeURIComponent(trimmed)}`,
+    );
+    return pickMatchingCatalogArtist(trimmed, res.artists ?? [], localArtistId);
+  },
   getCatalogArtist: (provider: string, id: string, includeExtras = false) =>
     apiFetch<CatalogArtistDetail>(
       `/api/v1/catalog/artist/${encodeURIComponent(provider)}/${encodeURIComponent(id)}?include_extras=${includeExtras}`,

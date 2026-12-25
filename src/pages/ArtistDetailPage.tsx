@@ -16,6 +16,7 @@ import {
 } from '../state/downloadsUi';
 import { gridColsForCardSize, useUiPrefsStore, type CollectionLayout } from '../state/uiPrefs';
 import {
+  ArtworkLightbox,
   Badge,
   Button,
   Card,
@@ -123,6 +124,7 @@ export function ArtistDetailPage({
   onOpenCatalogAlbum: (provider: string, id: string, localAlbumId?: number | null) => void;
 }) {
   const [localTab, setLocalTab] = useState<ArtistDiscographyTab>(coerceTab(controlledTab));
+  const [avatarLightboxOpen, setAvatarLightboxOpen] = useState(false);
   const tab = controlledTab ? coerceTab(controlledTab) : localTab;
   const setTab = (next: ArtistDiscographyTab) => {
     setLocalTab(next);
@@ -147,7 +149,7 @@ export function ArtistDetailPage({
     enabled: !!localArtistId,
   });
 
-  const resolvedProvider =
+  const directProvider =
     mode === 'catalog'
       ? catalogProvider
       : localDirectQuery.data?.artist.deezer_id
@@ -155,18 +157,41 @@ export function ArtistDetailPage({
         : localDirectQuery.data?.artist.itunes_id
           ? 'itunes'
           : undefined;
-  const resolvedCatalogId =
+  const directCatalogId =
     mode === 'catalog'
       ? catalogId
       : (localDirectQuery.data?.artist.deezer_id ??
         localDirectQuery.data?.artist.itunes_id ??
         undefined);
 
+  const localArtistDisplayName = localDirectQuery.data?.artist.display_name?.trim() ?? '';
+  const needsCatalogResolve = Boolean(
+    localArtistId && !directCatalogId && localArtistDisplayName,
+  );
+
+  const resolvedCatalogMatchQuery = useQuery({
+    queryKey: ['catalog', 'resolve-artist', localArtistId, localArtistDisplayName.toLowerCase()],
+    queryFn: () => api.resolveCatalogArtistByName(localArtistDisplayName, localArtistId),
+    enabled: needsCatalogResolve,
+    staleTime: 30 * 60 * 1000,
+    gcTime: 60 * 60 * 1000,
+    retry: false,
+  });
+
+  const resolvedProvider = directProvider ?? resolvedCatalogMatchQuery.data?.provider;
+  const resolvedCatalogId = directCatalogId ?? resolvedCatalogMatchQuery.data?.id;
+
   const catalogQuery = useQuery({
     queryKey: ['catalog', 'artist', resolvedProvider, resolvedCatalogId],
     queryFn: () => api.getCatalogArtist(resolvedProvider!, resolvedCatalogId!, true),
     enabled: !!resolvedProvider && !!resolvedCatalogId,
+    staleTime: 10 * 60 * 1000,
+    retry: 1,
   });
+
+  const isResolvingCatalog =
+    (needsCatalogResolve && resolvedCatalogMatchQuery.isLoading) ||
+    (Boolean(resolvedProvider && resolvedCatalogId) && catalogQuery.isLoading);
 
   const effectiveLocalId = localArtistId ?? catalogQuery.data?.artist.local_artist_id ?? null;
 
@@ -773,7 +798,14 @@ export function ArtistDetailPage({
         }
       >
         <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
-          <div className="h-28 w-28 shrink-0 overflow-hidden rounded-full bg-[var(--pd-surface-3)]">
+          <button
+            type="button"
+            disabled={!headerArtPrimary && !headerArtFallback}
+            onClick={() => (headerArtPrimary || headerArtFallback) && setAvatarLightboxOpen(true)}
+            data-pd-tooltip={headerArtPrimary || headerArtFallback ? 'View full size' : undefined}
+            aria-label={`View full size photo of ${artistName}`}
+            className="h-28 w-28 shrink-0 cursor-zoom-in overflow-hidden rounded-full bg-[var(--pd-surface-3)] transition-all duration-200 hover:ring-2 hover:ring-[var(--pd-hairline-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pd-accent)] disabled:cursor-default disabled:hover:ring-0"
+          >
             <CoverImage
               src={headerArtPrimary}
               fallbackSrc={headerArtFallback}
@@ -783,7 +815,7 @@ export function ArtistDetailPage({
               fallbackIconName="person"
               fallbackIconSize={36}
             />
-          </div>
+          </button>
 
           <div className="min-w-0 flex-1">
             <h1 className="pd-display-lg selectable truncate text-[var(--pd-ink-1)]">
@@ -851,7 +883,10 @@ export function ArtistDetailPage({
             {
               value: 'not_in_library',
               label: 'Not in Library',
-              badge: notInLibraryReleases.length,
+              badge:
+                isResolvingCatalog && notInLibraryReleases.length === 0
+                  ? undefined
+                  : notInLibraryReleases.length,
             },
           ]}
         />
@@ -1079,12 +1114,60 @@ export function ArtistDetailPage({
 
       {/* TAB 5: NOT IN LIBRARY */}
       {tab === 'not_in_library' &&
-        renderReleases(
-          notInLibraryReleases,
-          'Everything is in your library',
-          `All known catalog releases for ${artistName} are already owned.`,
-        )}
+        (isResolvingCatalog && notInLibraryReleases.length === 0 ? (
+          <div className="space-y-4">
+            <div className="flex items-center gap-2 px-1">
+              <Icon
+                name="progress_activity"
+                size={18}
+                className="animate-spin text-[var(--pd-accent)]"
+              />
+              <span className="pd-caption text-[var(--pd-ink-2)]">
+                Checking catalog discography for {artistName}…
+              </span>
+            </div>
+            {artistLayout === 'list' ? (
+              <Card radius="xl" padding="md" className="space-y-2.5">
+                {Array.from({ length: 5 }).map((_, i) => (
+                  <Skeleton key={i} className="h-12 w-full" radius="sm" />
+                ))}
+              </Card>
+            ) : (
+              <div className={`grid gap-4 ${gridClass}`}>
+                {Array.from({ length: 5 }).map((_, i) => (
+                  <div key={i} className="space-y-2 p-2">
+                    <Skeleton className="aspect-square w-full" radius="md" />
+                    <Skeleton className="h-3.5 w-3/4" radius="sm" />
+                    <Skeleton className="h-3 w-1/2" radius="sm" />
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : (
+          renderReleases(
+            notInLibraryReleases,
+            catalogQuery.data
+              ? 'Everything is in your library'
+              : 'No additional catalog releases found',
+            catalogQuery.data
+              ? `All known catalog releases for ${artistName} are already owned.`
+              : `No matching online catalog discography was found for ${artistName}.`,
+          )
+        ))}
       </div>
+
+      <ArtworkLightbox
+        open={avatarLightboxOpen}
+        onClose={() => setAvatarLightboxOpen(false)}
+        src={headerArtPrimary}
+        previewSrc={headerArtPrimary}
+        fallbackSrc={headerArtFallback}
+        alt={artistName}
+        title={artistName}
+        subtitle="Artist"
+        shape="circle"
+      />
     </div>
   );
 }

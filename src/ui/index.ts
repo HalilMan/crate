@@ -1,3 +1,8 @@
+export {
+  ArtworkLightbox,
+  toFullResArtworkUrl,
+  type ArtworkLightboxProps,
+} from './ArtworkLightbox';
 export { Badge, type BadgeProps, type BadgeTone } from './Badge';
 export { Button, CONTROL_SIZE_MAP, type ButtonProps, type ButtonVariant, type ControlSize } from './Button';
 export { Card, HighlightCard, type CardProps, type HighlightCardProps } from './Card';

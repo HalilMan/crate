@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
 import type { DownloadJob, ForensicsReport } from '../api/types';
@@ -11,7 +12,7 @@ import {
   useLiveDownloadJobs,
 } from '../state/downloadsUi';
 import { getPublicAlbumOffline, useOfflineQueueStore } from '../state/offlineQueue';
-import { Badge, Button, Card, CoverImage, Icon, IconButton, Skeleton } from '../ui';
+import { ArtworkLightbox, Badge, Button, Card, CoverImage, Icon, IconButton, Skeleton } from '../ui';
 import { hapticMedium } from './mobileNative';
 import type { MobileCertPayload } from './MobileSheets';
 
@@ -45,6 +46,7 @@ export function MobileAlbumView({
   const enqueueMut = useEnqueueDownloads();
   const enqueueOffline = useOfflineQueueStore((s) => s.enqueueOffline);
   const { data: jobs = [] } = useLiveDownloadJobs();
+  const [coverLightboxOpen, setCoverLightboxOpen] = useState(false);
 
   const localQuery = useQuery({
     queryKey: ['library', 'album', localAlbumId],
@@ -116,7 +118,16 @@ export function MobileAlbumView({
   return (
     <div className="space-y-4">
       <Card padding="md" className="flex gap-3.5">
-        <CoverImage src={coverSrc} alt={title} radius="md" className="h-24 w-24 shrink-0" />
+        <button
+          type="button"
+          disabled={!coverSrc}
+          onClick={() => coverSrc && setCoverLightboxOpen(true)}
+          aria-label={`View full size cover for ${title}`}
+          style={{ borderRadius: 'var(--r-md)' }}
+          className="h-24 w-24 shrink-0 cursor-zoom-in overflow-hidden bg-[var(--pd-surface-3)] disabled:cursor-default"
+        >
+          <CoverImage src={coverSrc} alt={title} radius="md" className="h-full w-full object-cover" />
+        </button>
         <div className="min-w-0 flex-1">
           <h1 className="pd-heading-sm selectable line-clamp-2 text-[var(--pd-ink-1)]">{title}</h1>
           <button
@@ -390,6 +401,17 @@ export function MobileAlbumView({
           ))}
         </div>
       )}
+
+      <ArtworkLightbox
+        open={coverLightboxOpen}
+        onClose={() => setCoverLightboxOpen(false)}
+        src={coverSrc}
+        previewSrc={coverSrc}
+        alt={title}
+        title={title}
+        subtitle={artistName || undefined}
+        shape="square"
+      />
     </div>
   );
 }
@@ -410,6 +432,7 @@ export function MobileArtistView({
   onOpenCatalogAlbum: (provider: string, id: string, localAlbumId?: number | null) => void;
 }) {
   const qc = useQueryClient();
+  const [avatarLightboxOpen, setAvatarLightboxOpen] = useState(false);
   const catalogQuery = useQuery({
     queryKey: ['catalog', 'artist', catalogProvider, catalogId, false],
     queryFn: () => api.getCatalogArtist(catalogProvider!, catalogId!, false),
@@ -460,13 +483,22 @@ export function MobileArtistView({
         </Card>
       ) : (
         <Card padding="md" className="flex items-center gap-3.5">
-          <CoverImage
-            src={headerArt}
-            alt={artistName}
-            radius="md"
-            fallbackIconName="person"
-            className="h-20 w-20 shrink-0"
-          />
+          <button
+            type="button"
+            disabled={!headerArt}
+            onClick={() => headerArt && setAvatarLightboxOpen(true)}
+            aria-label={`View full size photo of ${artistName}`}
+            style={{ borderRadius: 'var(--r-md)' }}
+            className="h-20 w-20 shrink-0 cursor-zoom-in overflow-hidden bg-[var(--pd-surface-3)] disabled:cursor-default"
+          >
+            <CoverImage
+              src={headerArt}
+              alt={artistName}
+              radius="md"
+              fallbackIconName="person"
+              className="h-full w-full object-cover"
+            />
+          </button>
           <div className="min-w-0 flex-1">
             <h1 className="pd-display-md selectable truncate text-[var(--pd-ink-1)]">
               {artistName}
@@ -563,6 +595,17 @@ export function MobileArtistView({
           </div>
         </section>
       )}
+
+      <ArtworkLightbox
+        open={avatarLightboxOpen}
+        onClose={() => setAvatarLightboxOpen(false)}
+        src={headerArt}
+        previewSrc={headerArt}
+        alt={artistName}
+        title={artistName}
+        subtitle="Artist"
+        shape="circle"
+      />
     </div>
   );
 }

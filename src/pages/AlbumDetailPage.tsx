@@ -17,6 +17,7 @@ import {
 } from '../state/downloadsUi';
 import { useUiPrefsStore } from '../state/uiPrefs';
 import {
+  ArtworkLightbox,
   Badge,
   Button,
   Card,
@@ -91,6 +92,7 @@ export function AlbumDetailPage({
 }) {
   const qc = useQueryClient();
   const [mergeModalOpen, setMergeModalOpen] = useState(false);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
   const [coverBroken, setCoverBroken] = useState(false);
   const [coverBust, setCoverBust] = useState(0);
   const playTrack = usePlayerStore((s) => s.playTrack);
@@ -481,13 +483,18 @@ export function AlbumDetailPage({
         className="relative overflow-hidden p-6"
       >
         <div className="relative flex flex-col gap-6 sm:flex-row sm:items-end">
-          {/* Crisp square cover */}
-          <div
+          {/* Crisp square cover (click to zoom) */}
+          <button
+            type="button"
+            disabled={!coverSrc}
+            onClick={() => coverSrc && setLightboxOpen(true)}
+            data-pd-tooltip={coverSrc ? 'View full size' : undefined}
+            aria-label={`View full size cover for ${title}`}
             style={{
               borderRadius: '12px',
               boxShadow: '0 14px 32px rgba(0, 0, 0, 0.32)',
             }}
-            className="h-40 w-40 shrink-0 overflow-hidden bg-[var(--pd-surface-3)] sm:h-44 sm:w-44"
+            className="h-40 w-40 shrink-0 cursor-zoom-in overflow-hidden bg-[var(--pd-surface-3)] transition-all duration-200 hover:ring-2 hover:ring-[var(--pd-hairline-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pd-accent)] disabled:cursor-default disabled:hover:ring-0 sm:h-44 sm:w-44"
           >
             <CoverImage
               src={coverPrimary}
@@ -498,7 +505,7 @@ export function AlbumDetailPage({
               fallbackIconSize={44}
               onPrimaryErrorChange={setCoverBroken}
             />
-          </div>
+          </button>
 
           <div className="min-w-0 flex-1">
             <span className="pd-caption font-medium text-[var(--pd-ink-2)]">{releaseType}</span>
@@ -1034,6 +1041,18 @@ export function AlbumDetailPage({
           </div>
         )}
       </Modal>
+
+      <ArtworkLightbox
+        open={lightboxOpen}
+        onClose={() => setLightboxOpen(false)}
+        src={coverPrimary}
+        previewSrc={coverPrimary}
+        fallbackSrc={coverFallback}
+        alt={title}
+        title={title}
+        subtitle={artistName || undefined}
+        shape="square"
+      />
     </div>
   );
 }
