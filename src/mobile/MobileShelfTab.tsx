@@ -308,7 +308,7 @@ export function MobileShelfTab({
     );
   }
 
-  const filterPlaceholder = sub === 'lab' ? 'Filter mastering…' : `Filter ${sub}…`;
+  const filterPlaceholder = sub === 'lab' ? 'Filter quality…' : `Filter ${sub}…`;
   const supportsLayoutToggle = sub === 'albums' || sub === 'artists';
 
   return (
@@ -324,7 +324,7 @@ export function MobileShelfTab({
         </div>
       )}
 
-      {/* Uniform 44px controls — zero text truncation on tabs */}
+      {/* Uniform 44px controls — all 4 tabs fit inside 360px with zero scroll or truncation */}
       <div className="space-y-2.5">
         <Segmented<MobileShelfSub>
           size="lg"
@@ -335,7 +335,7 @@ export function MobileShelfTab({
             { value: 'albums', label: 'Albums' },
             { value: 'artists', label: 'Artists' },
             { value: 'wanted', label: 'Wanted' },
-            { value: 'lab', label: 'Mastering' },
+            { value: 'lab', label: 'Quality' },
           ]}
         />
 
@@ -759,10 +759,17 @@ export function MobileShelfTab({
                       </p>
                     )}
                   </button>
-                  <Button
-                    variant="secondary"
-                    size="md"
-                    className="min-h-[44px]"
+                  <IconButton
+                    icon="upgrade"
+                    size="lg"
+                    variant="ghost"
+                    pill
+                    label={`Upgrade ${t.title} to lossless`}
+                    style={{
+                      backgroundColor: 'var(--pd-accent-soft)',
+                      color: 'var(--pd-accent)',
+                    }}
+                    className="shrink-0 hover:brightness-110"
                     onClick={() => {
                       hapticMedium();
                       enqueueMut.mutate({
@@ -780,9 +787,7 @@ export function MobileShelfTab({
                         ],
                       });
                     }}
-                  >
-                    Upgrade
-                  </Button>
+                  />
                 </div>
               ))}
             </div>
@@ -802,7 +807,7 @@ export function MobileShelfTab({
               ? 'Library Artists'
               : sub === 'wanted'
                 ? 'Wanted Releases'
-                : 'Mastering Upgrades'
+                : 'Audio Quality'
         }
       >
         <div className="space-y-5">
@@ -943,29 +948,24 @@ export function MobileShelfTab({
 
           <div
             style={{ borderTop: '1px solid var(--pd-hairline)' }}
-            className="flex items-center gap-2 pt-3"
+            className="grid w-full grid-cols-2 gap-3 pt-3"
           >
-            {hasActiveFilter && (
-              <Button
-                variant="secondary"
-                size="lg"
-                fullWidth
-                onClick={resetCurrentFilters}
-              >
-                Reset
-              </Button>
-            )}
             <Button
               variant="secondary"
               size="lg"
-              icon="refresh"
               fullWidth
-              onClick={() => {
-                void handleRefresh();
-                setFilterSheetOpen(false);
-              }}
+              disabled={!hasActiveFilter}
+              onClick={resetCurrentFilters}
             >
-              Refresh
+              Reset
+            </Button>
+            <Button
+              variant="primary"
+              size="lg"
+              fullWidth
+              onClick={() => setFilterSheetOpen(false)}
+            >
+              Done
             </Button>
           </div>
         </div>

@@ -108,7 +108,7 @@ export function MobileSheet({
       aria-label={title}
       onClick={onClose}
       style={{ backgroundColor: `rgba(0, 0, 0, ${backdropAlpha.toFixed(2)})` }}
-      className={`fixed inset-0 z-[80] flex items-end justify-center backdrop-blur-[2px] ${
+      className={`fixed inset-0 z-[95] flex items-end justify-center backdrop-blur-[2px] ${
         closing ? 'pd-backdrop-out pointer-events-none' : 'pd-backdrop-in'
       }`}
     >

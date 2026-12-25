@@ -96,6 +96,7 @@ function MobileLongPressTrackRow({
   title,
   subtitle,
   active,
+  playing,
   muted,
   canPlay,
   onTap,
@@ -106,6 +107,7 @@ function MobileLongPressTrackRow({
   title: string;
   subtitle: string;
   active?: boolean;
+  playing?: boolean;
   muted?: boolean;
   canPlay?: boolean;
   onTap?: () => void;
@@ -142,7 +144,17 @@ function MobileLongPressTrackRow({
     >
       <div className="pd-caption pd-tabular flex w-7 shrink-0 items-center justify-center text-[var(--pd-ink-3)]">
         {active ? (
-          <Icon name="graphic_eq" size={18} filled className="text-[var(--pd-accent)]" />
+          <span
+            className="pd-eq-bars"
+            data-playing={playing ? 'true' : 'false'}
+            aria-label={playing ? 'Playing' : 'Paused'}
+          >
+            <span className="pd-eq-bar" />
+            <span className="pd-eq-bar" />
+            <span className="pd-eq-bar" />
+            <span className="pd-eq-bar" />
+            <span className="pd-eq-bar" />
+          </span>
         ) : (
           <span>{trackNumber}</span>
         )}
@@ -200,6 +212,7 @@ export function MobileAlbumView({
   const studioTelemetry = useUiPrefsStore((s) => s.studioTelemetry);
   const playTrack = usePlayerStore((s) => s.playTrack);
   const currentTrackUrl = usePlayerStore((s) => s.current?.srcUrl ?? null);
+  const isPlayerPlaying = usePlayerStore((s) => s.playing);
   const pushToast = useDownloadsUiStore((s) => s.pushToast);
   const enqueueMut = useEnqueueDownloads();
   const enqueueOffline = useOfflineQueueStore((s) => s.enqueueOffline);
@@ -765,7 +778,7 @@ export function MobileAlbumView({
             ? `radial-gradient(ellipse 115% 100% at 50% 0%, rgba(${ambientRgb}, 0.34), transparent 76%)`
             : `radial-gradient(ellipse 115% 100% at 50% 0%, var(--pd-accent-soft), transparent 76%)`,
         }}
-        className="-mx-4 px-4 pb-2.5"
+        className="-mx-4 px-4 pb-2"
       >
         <div className="flex items-start gap-4">
           <button
@@ -810,19 +823,17 @@ export function MobileAlbumView({
             <p className="pd-caption pd-tabular mt-1 text-[var(--pd-ink-2)]">
               {metaParts.join(' · ')}
             </p>
-            {catTracks.length > 0 && missingTracks.length === 0 && isOnline && (
-              <div className="mt-2">
-                <Badge tone="ok" icon="check_circle">
-                  Complete
-                </Badge>
-              </div>
+            {effectiveLocalId && missingTracks.length > 0 && isOnline && (
+              <p className="pd-micro pd-tabular mt-1 text-[var(--pd-accent)]">
+                {missingTracks.length} {missingTracks.length === 1 ? 'track' : 'tracks'} missing
+              </p>
             )}
           </div>
         </div>
 
-        {/* Compact single-row 44px Hero Actions (never wraps Preview onto a lonely second line) */}
+        {/* Compact single-row 44px Hero Actions sitting snugly beneath cover */}
         {(hasPlayAction || hasGrabAction) && (
-          <div className="mt-3.5 flex items-center gap-2">
+          <div className="mt-2.5 flex items-center gap-2">
             {showPrimaryPlay && hasPlayAction && (
               <Button
                 variant="primary"
@@ -1061,6 +1072,7 @@ export function MobileAlbumView({
                     title={t.title}
                     subtitle={subtitleParts.join(' · ')}
                     active={isPlayingRow}
+                    playing={isPlayingRow && isPlayerPlaying}
                     muted={!t.local_track_id && !activeJob}
                     canPlay={canPlay}
                     onTap={handlePlay}
@@ -1175,6 +1187,7 @@ export function MobileAlbumView({
                     title={t.title}
                     subtitle={subtitleParts.join(' · ')}
                     active={isPlayingRow}
+                    playing={isPlayingRow && isPlayerPlaying}
                     canPlay={canPlay}
                     onTap={handlePlay}
                     onLongPress={() =>

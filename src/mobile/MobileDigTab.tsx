@@ -518,51 +518,23 @@ export function MobileDigTab({
           </Button>
         </div>
 
-        <div className="flex items-center justify-between gap-2">
+        {/* Consolidated single-row middle toolbar: Catalog|Soulseek left, 3-icon capsule right */}
+        <div className="flex w-full min-w-0 items-center justify-between gap-2">
           {isOnline ? (
-            <>
-              <Segmented<'catalog' | 'peers'>
-                size="lg"
-                value={mode}
-                onChange={setMode}
-                options={[
-                  { value: 'catalog', label: 'Catalog' },
-                  { value: 'peers', label: 'Soulseek' },
-                ]}
-              />
-              <Button
-                variant="secondary"
-                size="md"
-                icon="playlist_play"
-                style={{ height: 'var(--pd-h-lg)', paddingLeft: '12px', paddingRight: '14px', gap: '6px' }}
-                onClick={() => setPlaylistOpen(true)}
-              >
-                Playlist
-              </Button>
-            </>
+            <Segmented<'catalog' | 'peers'>
+              size="lg"
+              value={mode}
+              onChange={setMode}
+              options={[
+                { value: 'catalog', label: 'Catalog' },
+                { value: 'peers', label: 'Soulseek' },
+              ]}
+            />
           ) : (
             <Badge tone="warn" icon="cloud_off">
-              Offline Catalog Mode
+              Offline Catalog
             </Badge>
           )}
-        </div>
-
-        {/* Compact Mobile Filter & Grid/List View Bar */}
-        <div className="flex items-center justify-between gap-2 pt-0.5">
-          <button
-            type="button"
-            onClick={() => setFilterSheetOpen(true)}
-            className="pd-press pd-caption inline-flex min-h-[44px] min-w-0 items-center gap-1.5 text-left text-[var(--pd-ink-2)] hover:text-[var(--pd-ink-1)]"
-          >
-            <Icon
-              name="filter_list"
-              size={18}
-              className={hasActiveFilter ? 'text-[var(--pd-accent)]' : 'text-[var(--pd-ink-3)]'}
-            />
-            <span className={`truncate ${hasActiveFilter ? 'font-semibold text-[var(--pd-accent)]' : ''}`}>
-              {activeFilterSummary}
-            </span>
-          </button>
 
           <div
             style={{
@@ -573,6 +545,19 @@ export function MobileDigTab({
             }}
             className="inline-flex shrink-0 items-center overflow-hidden"
           >
+            {isOnline && (
+              <>
+                <button
+                  type="button"
+                  aria-label="Import playlist"
+                  onClick={() => setPlaylistOpen(true)}
+                  className="pd-press inline-flex h-full w-11 items-center justify-center text-[var(--pd-ink-2)] transition-colors hover:text-[var(--pd-ink-1)]"
+                >
+                  <Icon name="queue_music" size={20} />
+                </button>
+                <span aria-hidden="true" className="h-5 w-px shrink-0 bg-[var(--pd-hairline-strong)]" />
+              </>
+            )}
             <button
               type="button"
               aria-label="Sort and filter search results"
@@ -602,6 +587,26 @@ export function MobileDigTab({
             )}
           </div>
         </div>
+
+        {/* Dismissible active filter pill — ONLY rendered when a filter/sort is actually active */}
+        {hasActiveFilter && (
+          <div className="flex items-center">
+            <button
+              type="button"
+              onClick={resetFilters}
+              aria-label={`Clear active filters: ${activeFilterSummary}`}
+              style={{
+                borderRadius: 'var(--r-pill)',
+                backgroundColor: 'var(--pd-accent-soft)',
+                color: 'var(--pd-accent)',
+              }}
+              className="pd-press pd-micro inline-flex min-h-[32px] items-center gap-1.5 px-3 py-1"
+            >
+              <span>{activeFilterSummary}</span>
+              <Icon name="close" size={14} />
+            </button>
+          </div>
+        )}
       </form>
 
       {effectiveMode === 'catalog' && catalogQuery.isFetching && (
@@ -1096,13 +1101,28 @@ export function MobileDigTab({
             </>
           )}
 
-          {hasActiveFilter && (
-            <div style={{ borderTop: '1px solid var(--pd-hairline)' }} className="pt-3">
-              <Button variant="secondary" size="lg" fullWidth onClick={resetFilters}>
-                Reset Filters
-              </Button>
-            </div>
-          )}
+          <div
+            style={{ borderTop: '1px solid var(--pd-hairline)' }}
+            className="grid w-full grid-cols-2 gap-3 pt-3"
+          >
+            <Button
+              variant="secondary"
+              size="lg"
+              fullWidth
+              disabled={!hasActiveFilter}
+              onClick={resetFilters}
+            >
+              Reset
+            </Button>
+            <Button
+              variant="primary"
+              size="lg"
+              fullWidth
+              onClick={() => setFilterSheetOpen(false)}
+            >
+              Done
+            </Button>
+          </div>
         </div>
       </MobileSheet>
 

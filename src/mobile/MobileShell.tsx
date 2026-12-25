@@ -814,7 +814,7 @@ export function MobileShell() {
                   onClick={() => switchRootTab(id)}
                   className="flex min-h-[56px] flex-1 flex-col items-center justify-center gap-1"
                 >
-                  <div className="relative flex h-8 w-16 items-center justify-center">
+                  <div className="relative flex h-8 w-14 items-center justify-center">
                     <span
                       aria-hidden="true"
                       style={{
@@ -841,7 +841,7 @@ export function MobileShell() {
                           backgroundColor: warn ? 'var(--pd-warn)' : 'var(--pd-accent)',
                           color: warn ? '#141416' : 'var(--pd-accent-ink)',
                         }}
-                        className="pd-micro pd-tabular absolute right-[10px] top-[2px] z-20 inline-flex h-[18px] min-w-[18px] items-center justify-center px-1 text-[11px] leading-none"
+                        className="pd-micro pd-tabular absolute right-[6px] top-[2px] z-20 inline-flex h-[18px] min-w-[18px] items-center justify-center px-1 text-[11px] leading-none"
                       >
                         {badge > 99 ? '99+' : badge}
                       </span>

@@ -133,12 +133,18 @@ export function Segmented<T extends string>({
               height: '100%',
               width: iconOnly && !fullWidth ? `calc(${spec.height} - 8px)` : undefined,
               borderRadius: 'var(--r-pill)',
-              fontSize: spec.fontSize,
+              fontSize: fullWidth && options.length >= 4 && size === 'lg' ? '13px' : spec.fontSize,
               backgroundColor: 'transparent',
               color: active ? 'var(--pd-ink-1)' : 'var(--pd-ink-2)',
             }}
             className={`pd-press relative z-[1] inline-flex shrink-0 items-center justify-center font-medium whitespace-nowrap cursor-pointer transition-colors ${
-              iconOnly ? 'px-0' : fullWidth ? 'gap-1 px-2.5' : 'gap-1.5 px-3'
+              iconOnly
+                ? 'px-0'
+                : fullWidth
+                  ? options.length >= 4
+                    ? 'gap-1 px-2'
+                    : 'gap-1 px-2.5'
+                  : 'gap-1.5 px-3'
             } ${fullWidth ? 'flex-auto' : ''} ${!active ? 'hover:text-[var(--pd-ink-1)]' : ''}`}
           >
             {opt.icon && <Icon name={opt.icon} size={spec.iconSize - 2} filled={active} />}
