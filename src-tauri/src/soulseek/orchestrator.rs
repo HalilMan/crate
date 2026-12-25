@@ -1420,13 +1420,13 @@ async fn execute_job_with_candidates(
                     first_cand_failed_peer = Some(cand.username.clone());
                 }
                 let reason = if queued_too_long_vs_free || queued_timeout {
-                    format!("Peer {} queued too long — switching peer", cand.username)
+                    format!("Peer {} queued too long, switching peer", cand.username)
                 } else if handshake_timeout {
-                    format!("Peer {} stuck at 0 bytes (no data) — switching peer", cand.username)
+                    format!("Peer {} stuck at 0 bytes (no data), switching peer", cand.username)
                 } else if too_slow {
-                    format!("Peer {} too slow (<20 KB/s) — switching peer", cand.username)
+                    format!("Peer {} too slow (<20 KB/s), switching peer", cand.username)
                 } else {
-                    format!("Peer {} stalled — switching peer", cand.username)
+                    format!("Peer {} stalled, switching peer", cand.username)
                 };
                 last_error = Some(reason.clone());
                 client.cancel_download(&cand.username, &transfer_id).await;

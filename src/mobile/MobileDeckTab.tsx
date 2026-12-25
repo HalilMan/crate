@@ -66,23 +66,85 @@ function formatJobStatus(status: DownloadJob['status'], pct: number): string {
   }
 }
 
+function deduplicateClauses(text: string): string {
+  const parts = text
+    .split(/\s*(?:·|;|\||\n)\s*/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of parts) {
+    const norm = part.toLowerCase().replace(/\s+/g, ' ');
+    if (!seen.has(norm)) {
+      seen.add(norm);
+      out.push(part);
+    }
+  }
+  return out.join(' · ');
+}
+
 function formatCalmJobError(
   msg: string,
   peer: string | null | undefined,
   studioTelemetry: boolean,
 ): string {
-  if (studioTelemetry) return msg;
-  if (/peer\s+\S+\s+stalled/i.test(msg)) {
-    return 'Peer stalled, switching peer';
+  let cleaned = msg.replace(/\s*[—–]\s*/g, ', ').replace(/\s{2,}/g, ' ').trim();
+  cleaned = deduplicateClauses(cleaned);
+
+  if (studioTelemetry) return cleaned;
+
+  if (/peer\s+\S+\s+stalled|stalled,\s*switching\s+peer/i.test(cleaned)) {
+    return 'Stalled, switching peer';
   }
+  if (/peer\s+\S+\s+queued\s+too\s+long/i.test(cleaned)) {
+    return 'Queued too long, switching peer';
+  }
+  if (/peer\s+\S+\s+stuck\s+at\s+0\s+bytes/i.test(cleaned)) {
+    return 'No response, switching peer';
+  }
+  if (/peer\s+\S+\s+too\s+slow/i.test(cleaned)) {
+    return 'Too slow, switching peer';
+  }
+
+  cleaned = cleaned
+    .replace(/\bpeer\s*:\s*\S+/gi, '')
+    .replace(/\bpeer\s+([a-z0-9._-]+)\b/gi, (_match, name: string) => {
+      const lower = name.toLowerCase();
+      if (
+        [
+          'stalled',
+          'queued',
+          'rejected',
+          'disconnected',
+          'timed',
+          'timeout',
+          'failed',
+          'offline',
+          'unavailable',
+          'busy',
+          'selection',
+          'source',
+        ].includes(lower)
+      ) {
+        return `Peer ${name}`;
+      }
+      return 'Peer';
+    });
+
   if (peer && peer.trim().length > 0) {
-    const escaped = peer.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const cleaned = msg
-      .replace(new RegExp(`\\bpeer\\s+${escaped}\\b`, 'gi'), 'Peer')
-      .replace(new RegExp(`\\b${escaped}\\b`, 'gi'), 'peer');
-    if (cleaned !== msg) return cleaned;
+    const escaped = peer.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    cleaned = cleaned
+      .replace(new RegExp(`\\bpeer\\s*[:\\s]+${escaped}\\b`, 'gi'), 'Peer')
+      .replace(new RegExp(`\\b${escaped}\\b`, 'gi'), '');
   }
-  return msg;
+
+  cleaned = cleaned
+    .replace(/^\s*[,·:-]+\s*/, '')
+    .replace(/\s*[,·:-]+\s*$/, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+
+  return deduplicateClauses(cleaned) || 'Transfer interrupted, retrying';
 }
 
 function SwipeableDeckRow({
@@ -545,9 +607,14 @@ export function MobileDeckTab({
       );
     }
 
-    const displayError = j.error_msg
+    const statusLabel = formatJobStatus(j.status, pct);
+    const rawDisplayError = j.error_msg
       ? formatCalmJobError(j.error_msg, j.chosen_peer, studioTelemetry)
       : null;
+    const displayError =
+      rawDisplayError && rawDisplayError.toLowerCase() !== statusLabel.toLowerCase()
+        ? rawDisplayError
+        : null;
 
     return (
       <SwipeableDeckRow
@@ -581,20 +648,20 @@ export function MobileDeckTab({
                           : 'neutral'
                   }
                 >
-                  {formatJobStatus(j.status, pct)}
+                  {statusLabel}
                 </Badge>
               </div>
               <p className="pd-caption mt-0.5 truncate text-[var(--pd-ink-2)]">
                 {j.target_artist} · {j.target_album}
               </p>
-              {studioTelemetry && j.chosen_peer && (
-                <p className="pd-micro pd-tabular mt-0.5 truncate text-[var(--pd-ink-3)]">
-                  Peer: {j.chosen_peer}
-                  {j.status === 'downloading' && j.speed_bps > 0
-                    ? ` · ${formatSpeed(j.speed_bps)}`
-                    : ''}
-                </p>
-              )}
+              {studioTelemetry &&
+                j.chosen_peer &&
+                (!displayError ||
+                  !displayError.toLowerCase().includes(j.chosen_peer.toLowerCase())) && (
+                  <p className="pd-micro pd-tabular mt-0.5 truncate text-[var(--pd-ink-3)]">
+                    Peer: {j.chosen_peer}
+                  </p>
+                )}
             </div>
 
             <div className="flex shrink-0 items-center gap-0.5">
@@ -708,7 +775,7 @@ export function MobileDeckTab({
           onChange={setFilter}
           options={[
             { value: 'active', label: 'Active', badge: counts.active > 0 ? counts.active : undefined },
-            { value: 'action', label: 'Action', badge: counts.action > 0 ? counts.action : undefined },
+            { value: 'action', label: 'Issues', badge: counts.action > 0 ? counts.action : undefined },
             { value: 'done', label: 'Done', badge: counts.done > 0 ? counts.done : undefined },
             { value: 'all', label: 'All', badge: counts.all > 0 ? counts.all : undefined },
           ]}
@@ -722,25 +789,39 @@ export function MobileDeckTab({
             placeholder="Filter track or peer…"
             wrapperClassName="min-w-0 flex-1"
           />
-          <IconButton
-            icon="layers"
-            size="lg"
-            variant="secondary"
-            active={groupByAlbum}
-            onClick={() => setGroupByAlbum((v) => !v)}
-            label="Group by album"
-            className="shrink-0"
-          />
-          {hasBulkActions && (
-            <IconButton
-              icon="more_vert"
-              size="lg"
-              variant="secondary"
+          <div
+            style={{
+              height: 'var(--pd-h-lg)',
+              borderRadius: 'var(--r-pill)',
+              backgroundColor: 'var(--pd-surface-2)',
+              border: '1px solid var(--pd-hairline-strong)',
+            }}
+            className="inline-flex shrink-0 items-center overflow-hidden"
+          >
+            <button
+              type="button"
+              aria-label="Group by album"
+              aria-pressed={groupByAlbum}
+              onClick={() => setGroupByAlbum((v) => !v)}
+              style={{
+                backgroundColor: groupByAlbum ? 'var(--pd-accent-soft)' : 'transparent',
+                color: groupByAlbum ? 'var(--pd-accent)' : 'var(--pd-ink-2)',
+              }}
+              className="pd-press inline-flex h-full w-11 items-center justify-center transition-colors hover:text-[var(--pd-ink-1)]"
+            >
+              <Icon name="layers" size={20} filled={groupByAlbum} />
+            </button>
+            <span aria-hidden="true" className="h-5 w-px shrink-0 bg-[var(--pd-hairline-strong)]" />
+            <button
+              type="button"
+              aria-label="Queue actions"
+              disabled={!hasBulkActions}
               onClick={openBulkMenu}
-              label="Queue actions"
-              className="shrink-0"
-            />
-          )}
+              className="pd-press inline-flex h-full w-11 items-center justify-center text-[var(--pd-ink-2)] transition-colors hover:text-[var(--pd-ink-1)] disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <Icon name="more_vert" size={20} />
+            </button>
+          </div>
         </div>
       </div>
 
@@ -758,15 +839,19 @@ export function MobileDeckTab({
           description="Queue tracks from Search or Library to start downloading."
         />
       ) : grouped ? (
-        <div className="space-y-3">
+        <div className="space-y-4">
           {grouped.map(([key, grp]) => {
             const isCollapsed = !!collapsedAlbums[key];
             const pct = Math.max(0, Math.min(100, Math.round(grp.avgProgress)));
             return (
-              <Card key={key} radius="lg" padding="none" className="overflow-hidden">
+              <section key={key} className="space-y-1">
                 <div
-                  style={{ backgroundColor: 'var(--pd-surface-3)' }}
-                  className="flex min-h-[56px] items-center gap-2 p-2.5"
+                  style={{
+                    borderRadius: 'var(--r-md)',
+                    backgroundColor: 'var(--pd-surface-1)',
+                    border: '1px solid var(--pd-hairline)',
+                  }}
+                  className="flex min-h-[56px] items-center gap-2 px-2.5 py-2"
                 >
                   <button
                     type="button"
@@ -865,10 +950,12 @@ export function MobileDeckTab({
                   className={`grid ${isCollapsed ? 'grid-rows-[0fr]' : 'grid-rows-[1fr]'}`}
                 >
                   <div className="overflow-hidden">
-                    <div className="divide-y divide-[var(--pd-hairline)] px-3">{grp.items.map(renderJobCard)}</div>
+                    <div className="divide-y divide-[var(--pd-hairline)]">
+                      {grp.items.map(renderJobCard)}
+                    </div>
                   </div>
                 </div>
-              </Card>
+              </section>
             );
           })}
         </div>

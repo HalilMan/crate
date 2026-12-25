@@ -21,6 +21,12 @@
   initial-value: #e84855;
 }
 
+@property --pd-accent-ink {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #ffffff;
+}
+
 @property --pd-surface-0 {
   syntax: "<color>";
   inherits: true;
@@ -139,12 +145,13 @@ html[data-pd-theme="dark"],
   -webkit-user-select: none;
   transition:
     --pd-accent 320ms var(--pd-ease-decel),
+    --pd-accent-ink 320ms var(--pd-ease-decel),
     --pd-surface-0 320ms var(--pd-ease-decel),
     --pd-surface-1 320ms var(--pd-ease-decel),
     --pd-surface-2 320ms var(--pd-ease-decel),
     --pd-surface-3 320ms var(--pd-ease-decel),
-    background-color var(--pd-dur-decel) var(--pd-ease-decel),
-    color var(--pd-dur-decel) var(--pd-ease-decel);
+    background-color 320ms var(--pd-ease-decel),
+    color 320ms var(--pd-ease-decel);
 }
 
 html[data-pd-theme="light"],
@@ -334,6 +341,18 @@ pre,
   height: 0 !important;
 }
 
+.p1a-shell {
+  transition:
+    background-color 320ms var(--pd-ease-decel),
+    color 320ms var(--pd-ease-decel);
+}
+
+.p1a-shell header {
+  transition:
+    background-color 320ms var(--pd-ease-decel),
+    border-color 150ms var(--pd-ease-decel);
+}
+
 .p1a-bottom-nav {
   background: color-mix(in srgb, var(--pd-surface-2) 82%, transparent);
   backdrop-filter: blur(22px) saturate(165%);
@@ -341,6 +360,9 @@ pre,
   border: none;
   border-top: 1px solid var(--pd-hairline);
   box-shadow: none;
+  transition:
+    background-color 320ms var(--pd-ease-decel),
+    border-color 320ms var(--pd-ease-decel);
 }
 
 /* --------------------------------------------------------------------------

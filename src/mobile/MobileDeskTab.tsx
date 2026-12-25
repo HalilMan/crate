@@ -20,9 +20,32 @@ import { useUpdaterStore } from '../state/updater';
 import { Badge, Button, Card, CoverImage, Icon, IconButton } from '../ui';
 import { hapticMedium, notifyMobile } from './mobileNative';
 import type { MobileCertPayload } from './MobileSheets';
+import { useElasticRail } from './useElasticRail';
 import { usePullToRefresh } from './usePullToRefresh';
 
 const RADAR_NOTIFIED_KEY = 'crate.radar.notified.v1';
+const HOME_ROTATION_KEY = 'crate.home.rotation.v1';
+
+let sessionRotationSeed: number | null = null;
+
+function getSessionRotationSeed(): number {
+  if (sessionRotationSeed !== null) return sessionRotationSeed;
+  try {
+    const prev = Number.parseInt(localStorage.getItem(HOME_ROTATION_KEY) ?? '0', 10);
+    const next = Number.isFinite(prev) ? (prev + 1) % 10000 : 1;
+    localStorage.setItem(HOME_ROTATION_KEY, String(next));
+    sessionRotationSeed = next;
+  } catch {
+    sessionRotationSeed = Math.floor(Date.now() / 1000) % 10000;
+  }
+  return sessionRotationSeed;
+}
+
+function rotateArray<T>(items: readonly T[], seed: number): T[] {
+  if (items.length <= 1) return [...items];
+  const shift = ((seed % items.length) + items.length) % items.length;
+  return [...items.slice(shift), ...items.slice(0, shift)];
+}
 
 export function MobileDeskTab({
   scrollRef,
@@ -56,6 +79,11 @@ export function MobileDeskTab({
 
   const [grabbingRadarId, setGrabbingRadarId] = useState<string | null>(null);
   const [grabbingRecId, setGrabbingRecId] = useState<string | null>(null);
+  const [rotationSeed, setRotationSeed] = useState<number>(() => getSessionRotationSeed());
+
+  const highlightsRail = useElasticRail();
+  const recommendedRail = useElasticRail();
+  const dropsRail = useElasticRail();
 
   useEffect(() => {
     void checkAndroidUpdate(false);
@@ -78,8 +106,8 @@ export function MobileDeskTab({
   });
 
   const { data: recentAlbums = [], refetch: refetchRecent } = useQuery({
-    queryKey: ['library', 'albums', 'recent', 8],
-    queryFn: () => api.getAlbums({ sort: 'recent', limit: 8 }),
+    queryKey: ['library', 'albums', 'recent', 12],
+    queryFn: () => api.getAlbums({ sort: 'recent', limit: 12 }),
     enabled: isOnline,
   });
 
@@ -119,6 +147,16 @@ export function MobileDeskTab({
   });
 
   const ptr = usePullToRefresh(scrollRef, async () => {
+    setRotationSeed((n) => {
+      const next = n + 1;
+      sessionRotationSeed = next;
+      try {
+        localStorage.setItem(HOME_ROTATION_KEY, String(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
     await checkHealth();
     if (isOnline) {
       await Promise.allSettled([
@@ -286,7 +324,8 @@ export function MobileDeskTab({
       onOpen: () => void;
     }> = [];
 
-    const leadDrop = radar?.releases?.[0];
+    const topDrops = (radar?.releases ?? []).slice(0, 4);
+    const leadDrop = topDrops.length > 0 ? topDrops[rotationSeed % topDrops.length] : null;
     if (leadDrop) {
       cards.push({
         key: `drop-${leadDrop.id}`,
@@ -304,7 +343,14 @@ export function MobileDeskTab({
       });
     }
 
-    const leadMissing = missing?.groups?.[0];
+    // Cycle among top Almost Complete candidates (fewest tracks left first)
+    const almostCandidates = [...(missing?.groups ?? [])]
+      .sort((a, b) => a.tracks.length - b.tracks.length)
+      .slice(0, 5);
+    const leadMissing =
+      almostCandidates.length > 0
+        ? almostCandidates[rotationSeed % almostCandidates.length]
+        : null;
     if (leadMissing) {
       cards.push({
         key: `missing-${leadMissing.catalog_album_id}`,
@@ -323,13 +369,21 @@ export function MobileDeskTab({
       });
     }
 
+    let usedUpgradeAlbumId: number | null = null;
     if ((stats?.mp3_count ?? 0) > 0) {
-      const sample = recentAlbums[0];
+      const lossyAlbums = recentAlbums.filter((a) => a.mp3_count > 0);
+      const upgradePool = lossyAlbums.length > 0 ? lossyAlbums : recentAlbums;
+      const sample =
+        upgradePool.length > 0 ? upgradePool[rotationSeed % upgradePool.length] : null;
+      usedUpgradeAlbumId = sample?.id ?? null;
       cards.push({
-        key: 'mastering-upgrades',
-        eyebrow: 'Lossless Upgrades',
-        title: `${stats?.mp3_count ?? 0} Lossy Tracks`,
-        subtitle: 'Upgrade MP3 rips to verified FLAC masters',
+        key: `mastering-upgrades-${sample?.id ?? 'all'}`,
+        eyebrow: 'Lossless Upgrade',
+        title: sample && sample.mp3_count > 0 ? sample.title : `${stats?.mp3_count ?? 0} Lossy Tracks`,
+        subtitle:
+          sample && sample.mp3_count > 0
+            ? `${sample.artist_name} · ${sample.mp3_count} MP3${sample.mp3_count === 1 ? '' : 's'} to upgrade`
+            : 'Upgrade MP3 rips to verified FLAC masters',
         gradient:
           'linear-gradient(145deg, color-mix(in srgb, var(--pd-warn) 34%, #18181f) 0%, #14141a 100%)',
         accentDot: 'var(--pd-warn)',
@@ -341,13 +395,28 @@ export function MobileDeskTab({
       });
     }
 
-    const vaultAlbum = recentAlbums[cards.length % Math.max(1, recentAlbums.length)];
+    // Cycle among Verified Master / lossless vault albums, avoiding duplicating the upgrade card
+    const verifiedMasters = recentAlbums.filter(
+      (a) => (a.hires_count > 0 || (a.flac_count > 0 && a.mp3_count === 0)) && a.id !== usedUpgradeAlbumId,
+    );
+    const fallbackVault = recentAlbums.filter((a) => a.id !== usedUpgradeAlbumId);
+    const masterPool =
+      verifiedMasters.length > 0
+        ? verifiedMasters
+        : fallbackVault.length > 0
+          ? fallbackVault
+          : recentAlbums;
+    const vaultAlbum =
+      masterPool.length > 0 ? masterPool[(rotationSeed + 1) % masterPool.length] : null;
     if (vaultAlbum) {
+      const isHiResMaster = vaultAlbum.hires_count > 0;
       cards.push({
         key: `vault-${vaultAlbum.id}`,
-        eyebrow: 'From Your Vault',
+        eyebrow: isHiResMaster ? 'Verified Master' : 'From Your Vault',
         title: vaultAlbum.title,
-        subtitle: `${vaultAlbum.artist_name} · ${stats?.hires_count ?? 0} Hi-Res verified`,
+        subtitle: isHiResMaster
+          ? `${vaultAlbum.artist_name} · Hi-Res verified`
+          : `${vaultAlbum.artist_name} · ${vaultAlbum.effective_owned_tracks} tracks`,
         gradient:
           'linear-gradient(145deg, color-mix(in srgb, var(--pd-ok) 30%, #18181f) 0%, #14141a 100%)',
         accentDot: 'var(--pd-ok)',
@@ -360,9 +429,13 @@ export function MobileDeskTab({
     }
 
     return cards;
-  }, [radar, missing, stats, recentAlbums]);
+  }, [radar, missing, stats, recentAlbums, rotationSeed]);
 
-  const recommendedAlbums = recommendations?.recommended ?? [];
+  const recommendedAlbums = useMemo(() => {
+    const raw = recommendations?.recommended ?? [];
+    if (raw.length <= 1) return raw;
+    return rotateArray(raw, rotationSeed);
+  }, [recommendations?.recommended, rotationSeed]);
   const showSoulseekWarning = isOnline && Boolean(slskd?.paused_by_user);
 
   return (
@@ -534,7 +607,12 @@ export function MobileDeskTab({
           {/* Section 1: Crate Highlights Horizontal Snap Rail */}
           {highlights.length > 0 && (
             <section className="space-y-3">
-              <div className="pd-scrollbar-none -mx-4 flex snap-x snap-mandatory scroll-pl-4 scroll-pr-4 gap-3 overflow-x-auto px-4 pb-1">
+              <div
+                ref={highlightsRail.railRef}
+                {...highlightsRail.railHandlers}
+                style={{ ...highlightsRail.railStyle, overflowAnchor: 'none' }}
+                className="pd-scrollbar-none -mx-4 flex snap-x snap-mandatory scroll-pl-4 scroll-pr-4 gap-3 overflow-x-auto px-4 pb-1"
+              >
                 {highlights.map((card) => (
                   <div
                     key={card.key}
@@ -611,7 +689,12 @@ export function MobileDeskTab({
               <div className="flex items-center justify-between gap-2">
                 <h2 className="pd-heading-sm text-[var(--pd-ink-1)]">Recommended For You</h2>
               </div>
-              <div className="pd-scrollbar-none -mx-4 flex scroll-pl-4 gap-3 overflow-x-auto px-4 pb-1">
+              <div
+                ref={recommendedRail.railRef}
+                {...recommendedRail.railHandlers}
+                style={recommendedRail.railStyle}
+                className="pd-scrollbar-none -mx-4 flex scroll-pl-4 gap-3 overflow-x-auto px-4 pb-1"
+              >
                 {recommendedAlbums.slice(0, 10).map((item) => (
                   <div
                     key={`${item.provider}-${item.id}`}
@@ -685,7 +768,12 @@ export function MobileDeskTab({
                   Refresh
                 </Button>
               </div>
-              <div className="pd-scrollbar-none -mx-4 flex scroll-pl-4 gap-3 overflow-x-auto px-4 pb-1">
+              <div
+                ref={dropsRail.railRef}
+                {...dropsRail.railHandlers}
+                style={dropsRail.railStyle}
+                className="pd-scrollbar-none -mx-4 flex scroll-pl-4 gap-3 overflow-x-auto px-4 pb-1"
+              >
                 {radar.releases.map((rel) => (
                   <div
                     key={`${rel.provider}-${rel.id}`}

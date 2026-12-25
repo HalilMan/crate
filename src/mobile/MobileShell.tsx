@@ -377,8 +377,9 @@ export function MobileShell() {
   }
 
   const canBack = stack.length > 1;
+  const isSettings = currentView.tab === 'settings';
   const activeRoot =
-    currentView.tab === 'settings'
+    isSettings
       ? (stack[0]?.tab === 'desk' ||
         stack[0]?.tab === 'dig' ||
         stack[0]?.tab === 'shelf' ||
@@ -401,7 +402,8 @@ export function MobileShell() {
     <div
       style={
         {
-          '--p1a-mini-offset': hasMiniPlayer ? '72px' : '0px',
+          '--p1a-nav-h': isSettings ? '0px' : '68px',
+          '--p1a-mini-offset': hasMiniPlayer && !isSettings ? '72px' : '0px',
         } as CSSProperties
       }
       className="p1a-shell relative flex h-[100dvh] w-full flex-col overflow-hidden bg-[var(--pd-surface-0)] text-[var(--pd-ink-1)]"
@@ -413,7 +415,7 @@ export function MobileShell() {
           backgroundColor: 'var(--pd-surface-0)',
           borderBottom: scrolled ? '1px solid var(--pd-hairline)' : '1px solid transparent',
         }}
-        className="z-30 shrink-0 transition-[border-color] duration-150"
+        className="z-30 shrink-0"
       >
         <div
           style={{
@@ -436,14 +438,18 @@ export function MobileShell() {
                   className="-ml-2"
                 />
                 <h1
-                  style={{
-                    fontFamily: 'var(--pd-font-display)',
-                    fontSize: '21px',
-                    lineHeight: 1.2,
-                    fontWeight: 700,
-                    letterSpacing: '-0.02em',
-                  }}
-                  className="truncate text-[var(--pd-ink-1)]"
+                  style={
+                    isSettings
+                      ? undefined
+                      : {
+                          fontFamily: 'var(--pd-font-display)',
+                          fontSize: '21px',
+                          lineHeight: 1.2,
+                          fontWeight: 700,
+                          letterSpacing: '-0.02em',
+                        }
+                  }
+                  className={`${isSettings ? 'pd-display-md' : ''} truncate text-[var(--pd-ink-1)]`}
                 >
                   {titleText}
                 </h1>
@@ -646,91 +652,93 @@ export function MobileShell() {
         </div>
       </main>
 
-      <MiniPlayerBar compact />
+      <MiniPlayerBar compact hidden={isSettings} />
       <ToastHost mobile />
 
-      {/* P1A Full-Width Android 16 / M3E Bottom Navigation Bar (top hairline only, zero outer box border) */}
-      <nav
-        aria-label="Primary navigation"
-        style={{
-          height: 'calc(var(--p1a-nav-h) + var(--p1a-safe-bottom))',
-          paddingBottom: 'var(--p1a-safe-bottom)',
-        }}
-        className="p1a-bottom-nav fixed bottom-0 left-0 right-0 z-30 flex items-center"
-      >
-        <div className="mx-auto flex h-full w-full max-w-lg items-center">
-          {(
-            [
-              { id: 'desk', label: 'Home', icon: 'home', badge: 0, warn: false },
-              { id: 'dig', label: 'Search', icon: 'search', badge: 0, warn: false },
-              { id: 'shelf', label: 'Library', icon: 'library_music', badge: 0, warn: false },
-              {
-                id: 'deck',
-                label: 'Downloads',
-                icon: 'download',
-                badge: downloadsBadge,
-                warn: downloadsBadgeWarn,
-              },
-            ] as const
-          ).map(({ id, label, icon, badge, warn }) => {
-            const active = activeRoot === id;
-            return (
-              <button
-                key={id}
-                data-tour-id={id}
-                type="button"
-                aria-current={active ? 'page' : undefined}
-                onClick={() => switchRootTab(id)}
-                className="flex min-h-[56px] flex-1 flex-col items-center justify-center gap-1"
-              >
-                <div className="relative flex h-8 w-16 items-center justify-center">
-                  <span
-                    aria-hidden="true"
-                    style={{
-                      borderRadius: 'var(--r-pill)',
-                      backgroundColor: 'var(--pd-accent-soft)',
-                      transition:
-                        'transform 220ms var(--pd-ease-spring), opacity 180ms var(--pd-ease-decel)',
-                    }}
-                    className={`absolute inset-0 ${
-                      active ? 'scale-x-100 opacity-100' : 'scale-x-50 opacity-0'
-                    }`}
-                  />
-                  <Icon
-                    name={icon}
-                    size={24}
-                    filled={active}
-                    className="relative z-10"
-                    style={{ color: active ? 'var(--pd-accent)' : 'var(--pd-ink-2)' }}
-                  />
-                  {badge > 0 && (
+      {/* P1A Full-Width Android 16 / M3E Bottom Navigation Bar (hidden on full-page Settings) */}
+      {!isSettings && (
+        <nav
+          aria-label="Primary navigation"
+          style={{
+            height: 'calc(var(--p1a-nav-h) + var(--p1a-safe-bottom))',
+            paddingBottom: 'var(--p1a-safe-bottom)',
+          }}
+          className="p1a-bottom-nav fixed bottom-0 left-0 right-0 z-30 flex items-center"
+        >
+          <div className="mx-auto flex h-full w-full max-w-lg items-center">
+            {(
+              [
+                { id: 'desk', label: 'Home', icon: 'home', badge: 0, warn: false },
+                { id: 'dig', label: 'Search', icon: 'search', badge: 0, warn: false },
+                { id: 'shelf', label: 'Library', icon: 'library_music', badge: 0, warn: false },
+                {
+                  id: 'deck',
+                  label: 'Downloads',
+                  icon: 'download',
+                  badge: downloadsBadge,
+                  warn: downloadsBadgeWarn,
+                },
+              ] as const
+            ).map(({ id, label, icon, badge, warn }) => {
+              const active = activeRoot === id;
+              return (
+                <button
+                  key={id}
+                  data-tour-id={id}
+                  type="button"
+                  aria-current={active ? 'page' : undefined}
+                  onClick={() => switchRootTab(id)}
+                  className="flex min-h-[56px] flex-1 flex-col items-center justify-center gap-1"
+                >
+                  <div className="relative flex h-8 w-16 items-center justify-center">
                     <span
+                      aria-hidden="true"
                       style={{
                         borderRadius: 'var(--r-pill)',
-                        backgroundColor: warn ? 'var(--pd-warn)' : 'var(--pd-accent)',
-                        color: warn ? '#141416' : 'var(--pd-accent-ink)',
+                        backgroundColor: 'var(--pd-accent-soft)',
+                        transition:
+                          'transform 220ms var(--pd-ease-spring), opacity 180ms var(--pd-ease-decel)',
                       }}
-                      className="pd-micro pd-tabular absolute right-[10px] top-[2px] z-20 inline-flex h-[18px] min-w-[18px] items-center justify-center px-1 text-[11px] leading-none"
-                    >
-                      {badge > 99 ? '99+' : badge}
-                    </span>
-                  )}
-                </div>
-                <span
-                  style={{
-                    color: active ? 'var(--pd-accent)' : 'var(--pd-ink-2)',
-                  }}
-                  className={`text-[12px] leading-tight transition-colors ${
-                    active ? 'font-semibold' : 'font-medium'
-                  }`}
-                >
-                  {label}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </nav>
+                      className={`absolute inset-0 ${
+                        active ? 'scale-x-100 opacity-100' : 'scale-x-50 opacity-0'
+                      }`}
+                    />
+                    <Icon
+                      name={icon}
+                      size={24}
+                      filled={active}
+                      className="relative z-10"
+                      style={{ color: active ? 'var(--pd-accent)' : 'var(--pd-ink-2)' }}
+                    />
+                    {badge > 0 && (
+                      <span
+                        style={{
+                          borderRadius: 'var(--r-pill)',
+                          backgroundColor: warn ? 'var(--pd-warn)' : 'var(--pd-accent)',
+                          color: warn ? '#141416' : 'var(--pd-accent-ink)',
+                        }}
+                        className="pd-micro pd-tabular absolute right-[10px] top-[2px] z-20 inline-flex h-[18px] min-w-[18px] items-center justify-center px-1 text-[11px] leading-none"
+                      >
+                        {badge > 99 ? '99+' : badge}
+                      </span>
+                    )}
+                  </div>
+                  <span
+                    style={{
+                      color: active ? 'var(--pd-accent)' : 'var(--pd-ink-2)',
+                    }}
+                    className={`text-[12px] leading-tight transition-colors ${
+                      active ? 'font-semibold' : 'font-medium'
+                    }`}
+                  >
+                    {label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </nav>
+      )}
 
       <MobilePickSourceSheet job={activePickerJob} onClose={closeAnyPicker} />
       <MobileCertSheet cert={certTarget} onClose={() => setCertTarget(null)} />

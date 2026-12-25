@@ -174,10 +174,12 @@ export function MiniPlayerBar({
   onOpenAlbum,
   onOpenArtist,
   compact = false,
+  hidden = false,
 }: {
   onOpenAlbum?: (track: PlayerTrack) => void;
   onOpenArtist?: (track: PlayerTrack) => void;
   compact?: boolean;
+  hidden?: boolean;
 } = {}) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const volumeZoneRef = useRef<HTMLDivElement | null>(null);
@@ -282,7 +284,7 @@ export function MiniPlayerBar({
     />
   );
 
-  if (!mounted || !displayTrack) {
+  if (hidden || !mounted || !displayTrack) {
     return audioEl;
   }
 

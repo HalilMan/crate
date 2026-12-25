@@ -186,6 +186,56 @@ pub struct HomeRecommendationsResponse {
     pub discography_gaps: Vec<HomeRecommendationItem>,
 }
 
+static RECOMMENDATION_ROTATION_COUNTER: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(0);
+
+/// Interleave recommendations across distinct artists so adjacent cards feature
+/// different artists, then rotate by `seed` so each new session or refresh surfaces
+/// fresh records rather than locking on the same first two covers.
+pub fn rotate_recommendations(
+    items: Vec<HomeRecommendationItem>,
+    seed: u64,
+) -> Vec<HomeRecommendationItem> {
+    if items.len() <= 1 {
+        return items;
+    }
+
+    let mut artist_order: Vec<String> = Vec::new();
+    let mut buckets: HashMap<String, Vec<HomeRecommendationItem>> = HashMap::new();
+    for item in items {
+        let key = normalize_title(&item.artist_name);
+        if !buckets.contains_key(&key) {
+            artist_order.push(key.clone());
+        }
+        buckets.entry(key).or_default().push(item);
+    }
+
+    let mut interleaved: Vec<HomeRecommendationItem> = Vec::new();
+    let mut round = 0usize;
+    loop {
+        let mut pushed = false;
+        for key in &artist_order {
+            if let Some(list) = buckets.get(key) {
+                if round < list.len() {
+                    interleaved.push(list[round].clone());
+                    pushed = true;
+                }
+            }
+        }
+        if !pushed {
+            break;
+        }
+        round += 1;
+    }
+
+    let len = interleaved.len();
+    if len > 1 {
+        let shift = (seed as usize) % len;
+        interleaved.rotate_left(shift);
+    }
+    interleaved
+}
+
 pub fn filter_unowned_recommendations(
     items: Vec<HomeRecommendationItem>,
     owned_album_keys: &HashSet<String>,
@@ -1319,6 +1369,8 @@ impl CatalogService {
         const CACHE_KEY: &str = "home:recommendations_v1";
         const TTL_SECS: i64 = 6 * 3600;
         let now = Utc::now().timestamp();
+        let rot_seed = RECOMMENDATION_ROTATION_COUNTER
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 
         let bundle = self.load_local_lookup().await?;
         let owned_album_keys: HashSet<String> = bundle.albums.keys().cloned().collect();
@@ -1328,25 +1380,32 @@ impl CatalogService {
         if !force_refresh {
             if let Some(raw) = self.get_cached(CACHE_KEY).await {
                 if let Ok(mut parsed) = serde_json::from_str::<HomeRecommendationsResponse>(&raw) {
-                    parsed.recommended = filter_unowned_recommendations(
+                    let rec_pool = filter_unowned_recommendations(
                         parsed.recommended,
                         &owned_album_keys,
                         &owned_catalog_ids,
-                        12,
+                        16,
                     );
-                    parsed.discography_gaps = filter_unowned_recommendations(
+                    let mut rotated_recs = rotate_recommendations(rec_pool, rot_seed);
+                    rotated_recs.truncate(12);
+                    parsed.recommended = rotated_recs;
+
+                    let gap_pool = filter_unowned_recommendations(
                         parsed.discography_gaps,
                         &owned_album_keys,
                         &owned_catalog_ids,
-                        12,
+                        16,
                     );
+                    let mut rotated_gaps = rotate_recommendations(gap_pool, rot_seed);
+                    rotated_gaps.truncate(12);
+                    parsed.discography_gaps = rotated_gaps;
                     return Ok(parsed);
                 }
             }
         }
 
-        // Pick up to 4 seed artists: followed artists first, then most-collected artists
-        let seeds: Vec<(i64, String, Option<String>)> = self
+        // Pick up to 8 candidate seed artists (followed first, then most-collected) and rotate 4
+        let mut seeds: Vec<(i64, String, Option<String>)> = self
             .db
             .run(|conn| {
                 let mut st = conn.prepare(
@@ -1359,12 +1418,18 @@ impl CatalogService {
                      ) tc ON tc.artist_id = ar.id
                      WHERE ar.is_local_only = 0
                      ORDER BY ar.track_discography DESC, COALESCE(tc.track_cnt, 0) DESC, ar.display_name COLLATE NOCASE ASC
-                     LIMIT 4",
+                     LIMIT 8",
                 )?;
                 let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
                 Ok(rows.flatten().collect::<Vec<_>>())
             })
             .await?;
+
+        if seeds.len() > 4 {
+            let shift = (rot_seed as usize) % seeds.len();
+            seeds.rotate_left(shift);
+            seeds.truncate(4);
+        }
 
         if seeds.is_empty() {
             return Ok(HomeRecommendationsResponse {
@@ -1595,24 +1660,33 @@ impl CatalogService {
             }
         }
 
-        let recommended =
-            filter_unowned_recommendations(raw_recs, &owned_album_keys, &owned_catalog_ids, 12);
-        let discography_gaps =
-            filter_unowned_recommendations(raw_gaps, &owned_album_keys, &owned_catalog_ids, 12);
+        let recommended_pool =
+            filter_unowned_recommendations(raw_recs, &owned_album_keys, &owned_catalog_ids, 16);
+        let gaps_pool =
+            filter_unowned_recommendations(raw_gaps, &owned_album_keys, &owned_catalog_ids, 16);
 
-        let res = HomeRecommendationsResponse {
+        let cache_payload = HomeRecommendationsResponse {
             generated_at: now,
-            recommended,
-            discography_gaps,
+            recommended: recommended_pool.clone(),
+            discography_gaps: gaps_pool.clone(),
         };
 
-        if !res.recommended.is_empty() || !res.discography_gaps.is_empty() {
-            if let Ok(json) = serde_json::to_string(&res) {
+        if !cache_payload.recommended.is_empty() || !cache_payload.discography_gaps.is_empty() {
+            if let Ok(json) = serde_json::to_string(&cache_payload) {
                 self.set_cached(CACHE_KEY, "deezer", &json, TTL_SECS).await;
             }
         }
 
-        Ok(res)
+        let mut recommended = rotate_recommendations(recommended_pool, rot_seed);
+        recommended.truncate(12);
+        let mut discography_gaps = rotate_recommendations(gaps_pool, rot_seed);
+        discography_gaps.truncate(12);
+
+        Ok(HomeRecommendationsResponse {
+            generated_at: now,
+            recommended,
+            discography_gaps,
+        })
     }
 
     pub async fn load_local_lookup(&self) -> Result<LocalLookupBundle> {
@@ -2542,6 +2616,40 @@ mod tests {
         assert_eq!(filtered.len(), 2);
         assert_eq!(filtered[0].id, "201");
         assert_eq!(filtered[1].id, "203");
+    }
+
+    #[test]
+    fn test_rotate_recommendations_spreads_artists_and_rotates_by_seed() {
+        let mk = |id: &str, artist: &str, title: &str| HomeRecommendationItem {
+            provider: "deezer".to_string(),
+            id: id.to_string(),
+            title: title.to_string(),
+            artist_id: artist.to_string(),
+            artist_name: artist.to_string(),
+            cover_url: None,
+            release_type: "album".to_string(),
+            release_date: Some("2024-01-01".to_string()),
+            track_count: Some(10),
+            explicit: false,
+            reason: "Inspired by Test".to_string(),
+        };
+
+        let items = vec![
+            mk("1", "Artist A", "Album A1"),
+            mk("2", "Artist A", "Album A2"),
+            mk("3", "Artist B", "Album B1"),
+            mk("4", "Artist C", "Album C1"),
+        ];
+
+        let r0 = rotate_recommendations(items.clone(), 0);
+        assert_eq!(r0.len(), 4);
+        assert_eq!(r0[0].artist_name, "Artist A");
+        assert_eq!(r0[1].artist_name, "Artist B");
+        assert_eq!(r0[2].artist_name, "Artist C");
+
+        let r1 = rotate_recommendations(items, 1);
+        assert_eq!(r1[0].id, r0[1].id);
+        assert_ne!(r1[0].id, r0[0].id);
     }
 
     #[tokio::test]

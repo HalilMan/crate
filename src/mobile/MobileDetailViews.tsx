@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
 import type { DownloadJob, ForensicsReport } from '../api/types';
 import { usePlayerStore } from '../components/MiniPlayerBar';
 import { QualityBadge } from '../components/QualityBadge';
+import { useAmbientArtworkColor } from '../lib/artworkColor';
 import { mediaUrl, useConnectionStore } from '../state/connection';
 import {
   findJobForTrack,
@@ -12,9 +13,18 @@ import {
   useLiveDownloadJobs,
 } from '../state/downloadsUi';
 import { getPublicAlbumOffline, useOfflineQueueStore } from '../state/offlineQueue';
+import { useUiPrefsStore } from '../state/uiPrefs';
 import { ArtworkLightbox, Badge, Button, Card, CoverImage, Icon, IconButton, Skeleton } from '../ui';
 import { hapticMedium } from './mobileNative';
 import type { MobileCertPayload } from './MobileSheets';
+
+function rgbTripletToHex(rgb: string | null): string | null {
+  if (!rgb) return null;
+  const parts = rgb.split(',').map((p) => Number.parseInt(p.trim(), 10));
+  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return null;
+  const toHex = (n: number) => Math.max(0, Math.min(255, n)).toString(16).padStart(2, '0');
+  return `#${toHex(parts[0])}${toHex(parts[1])}${toHex(parts[2])}`.toUpperCase();
+}
 
 function fmtMs(ms?: number | null): string {
   if (!ms) return '—';
@@ -91,6 +101,17 @@ export function MobileAlbumView({
   const coverSrc =
     catAlbum?.cover_url ??
     (effectiveLocalId ? mediaUrl(`/api/v1/artwork/album/${effectiveLocalId}`) : null);
+  const ambientRgb = useAmbientArtworkColor(coverSrc);
+
+  // Feed Dynamic Color seed while viewing this album (smooth 320ms fondu, resets on unmount)
+  useEffect(() => {
+    const setSeed = useUiPrefsStore.getState().setDynamicColorSeed;
+    const hex = rgbTripletToHex(ambientRgb);
+    if (hex) setSeed(hex, 'view');
+    return () => {
+      useUiPrefsStore.getState().setDynamicColorSeed(null, 'view');
+    };
+  }, [ambientRgb]);
 
   const handleGrabMissing = async () => {
     const targets = missingTracks.length ? missingTracks : catTracks;
@@ -482,6 +503,17 @@ export function MobileArtistView({
   const headerArt = effectiveLocalId
     ? mediaUrl(`/api/v1/artwork/artist/${effectiveLocalId}`)
     : (catalogQuery.data?.artist.image_url ?? null);
+  const ambientRgb = useAmbientArtworkColor(headerArt);
+
+  // Feed Dynamic Color seed while viewing this artist (smooth 320ms fondu, resets on unmount)
+  useEffect(() => {
+    const setSeed = useUiPrefsStore.getState().setDynamicColorSeed;
+    const hex = rgbTripletToHex(ambientRgb);
+    if (hex) setSeed(hex, 'view');
+    return () => {
+      useUiPrefsStore.getState().setDynamicColorSeed(null, 'view');
+    };
+  }, [ambientRgb]);
 
   const releases = catalogQuery.data
     ? [...catalogQuery.data.albums, ...catalogQuery.data.eps, ...catalogQuery.data.singles]

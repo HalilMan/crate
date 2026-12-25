@@ -425,35 +425,78 @@ export function MobileSettingsPage({
     );
   }
 
+  const statusToneColor = isOnline ? 'var(--pd-ok)' : 'var(--pd-warn)';
+  const connectionOrigin = serverBaseUrl
+    ? serverBaseUrl.replace(/^https?:\/\//i, '').replace(/\/+$/, '')
+    : isOnline
+      ? 'local origin'
+      : 'no server saved';
+
   return (
     <div className="space-y-5 pb-4">
       <Card surface="surface-1" radius="xl" padding="md" className="space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <Badge tone={isOnline ? 'ok' : 'warn'} icon={isOnline ? 'wifi' : 'cloud_off'}>
-            {isOnline ? 'PC Connected' : 'PC Offline'}
-          </Badge>
-          <Button variant="secondary" size="lg" onClick={() => void checkHealth()}>
+        <div
+          style={{
+            borderRadius: 'var(--r-md)',
+            backgroundColor: `color-mix(in srgb, ${statusToneColor} 12%, transparent)`,
+            border: `1px solid color-mix(in srgb, ${statusToneColor} 26%, transparent)`,
+          }}
+          className="flex min-h-[52px] items-center justify-between gap-2.5 px-3 py-2"
+        >
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+            <Icon
+              name={isOnline ? 'wifi' : 'cloud_off'}
+              size={20}
+              filled
+              style={{ color: statusToneColor }}
+              className="shrink-0"
+            />
+            <div className="min-w-0 flex-1">
+              <p className="pd-body-sm font-semibold leading-tight text-[var(--pd-ink-1)]">
+                <span style={{ color: statusToneColor }}>
+                  {isOnline ? 'PC Connected' : 'PC Offline'}
+                </span>
+                {!serverBaseUrl && (
+                  <span className="font-normal text-[var(--pd-ink-2)]"> · {connectionOrigin}</span>
+                )}
+              </p>
+              {serverBaseUrl && (
+                <p className="pd-caption selectable mt-0.5 truncate text-[var(--pd-ink-2)]">
+                  {connectionOrigin}
+                </p>
+              )}
+            </div>
+          </div>
+          <Button
+            variant="secondary"
+            size="md"
+            style={{ minHeight: '44px', paddingLeft: '14px', paddingRight: '14px' }}
+            className="shrink-0"
+            onClick={() => void checkHealth()}
+          >
             Ping
           </Button>
         </div>
-        <p className="pd-caption selectable truncate text-[var(--pd-ink-2)]">
-          {serverBaseUrl || (isOnline ? 'Connected via local origin' : 'No Caddy URL saved')}
-        </p>
+
         <div className="grid grid-cols-2 gap-2">
           <Button
             variant="primary"
             size="lg"
             icon="qr_code_scanner"
             fullWidth
+            style={{ paddingLeft: '12px', paddingRight: '12px' }}
+            className="gap-1.5"
             onClick={() => setRepairing(true)}
           >
-            Re-Pair
+            Reconnect
           </Button>
           <Button
             variant="danger"
             size="lg"
             icon="link_off"
             fullWidth
+            style={{ paddingLeft: '12px', paddingRight: '12px' }}
+            className="gap-1.5"
             onClick={() => {
               hapticMedium();
               void clearConnection();
@@ -474,6 +517,8 @@ export function MobileSettingsPage({
               size="lg"
               icon={slskd?.paused_by_user ? 'play_arrow' : 'pause'}
               fullWidth
+              style={{ paddingLeft: '12px', paddingRight: '12px' }}
+              className="gap-1.5"
               onClick={() => pauseMut.mutate()}
             >
               {slskd?.paused_by_user ? 'Resume' : 'Pause'}
@@ -483,6 +528,8 @@ export function MobileSettingsPage({
               size="lg"
               icon="refresh"
               fullWidth
+              style={{ paddingLeft: '12px', paddingRight: '12px' }}
+              className="gap-1.5"
               onClick={() => scanMut.mutate()}
             >
               Scan Disk
@@ -501,6 +548,7 @@ export function MobileSettingsPage({
                 <button
                   key={t.id}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => setTheme(t.id)}
                   style={{
                     borderRadius: 'var(--r-md)',
@@ -520,10 +568,13 @@ export function MobileSettingsPage({
                       {t.label}
                     </span>
                   </span>
-                  <span
-                    className="h-2.5 w-2.5 shrink-0 rounded-full"
-                    style={{ backgroundColor: t.accent }}
-                  />
+                  {active && (
+                    <Icon
+                      name="check"
+                      size={18}
+                      className="shrink-0 text-[var(--pd-accent)]"
+                    />
+                  )}
                 </button>
               );
             })}
@@ -585,20 +636,26 @@ export function MobileSettingsPage({
           </div>
         </div>
 
-        <div className="-mx-2 divide-y divide-[var(--pd-hairline)]">
+        <div
+          style={{ borderTop: '1px solid var(--pd-hairline)' }}
+          className="space-y-1 pt-2"
+        >
           <ToggleRow
             title="Studio Telemetry"
             description="Show inline bit depth, kHz, and transfer speeds"
             icon="monitoring"
             checked={studioTelemetry}
             onChange={setStudioTelemetry}
+            className="!px-1.5"
           />
+          <div className="mx-1.5 h-px bg-[var(--pd-hairline)]" />
           <ToggleRow
             title="Reduce Motion"
             description="Collapse spring animations to quick fades"
             icon="animation"
             checked={reduceMotion}
             onChange={setReduceMotion}
+            className="!px-1.5"
           />
         </div>
 
@@ -640,12 +697,13 @@ export function MobileSettingsPage({
           </Button>
         </div>
 
-        <div style={{ borderTop: '1px solid var(--pd-hairline)' }} className="-mx-2 pt-1">
+        <div style={{ borderTop: '1px solid var(--pd-hairline)' }} className="pt-1.5">
           <ToggleRow
             title="Auto-check updates on launch"
             icon="system_update"
             checked={autoCheckUpdates}
             onChange={setAutoCheckUpdates}
+            className="!px-1.5"
           />
         </div>
 
